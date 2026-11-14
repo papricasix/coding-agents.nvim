@@ -18,6 +18,7 @@
 - Answering an agent's diff left its terminal in normal mode, so the next keys meant for the agent failed with `E21: Cannot make changes`. Focus now goes back to the terminal you were typing in, in insert mode, and from the tab where you answered an agent's diff back to the agent.
 - A connection to the editor that was refused printed `handle … is already closing` errors.
 - An OpenCode started from inside a Claude or OpenCode terminal (by its shell tool, say) took over that editor's port, was refused for having no token, and printed a `Missing authentication header` warning every 10 seconds for as long as it ran. That refusal is now logged quietly, and `:checkhealth` says how many there were and when the last one was.
+- OpenCode's subagents (OpenCode 2.3 and newer, where every subagent runs in the background) were listed in the agents view's Tasks pane as finished the moment they started, dimmed, with 0 tokens and 0:00. They now show as running, with their time and tokens counting up, until OpenCode reports them done, failed or stopped. A run sent more work keeps its row, and older OpenCode's finished subagents show what they cost instead of 0 tokens.
 - `agents.resume_mode = "fork"` started a brand new conversation, with the session id typed in as its first message, instead of a copy of the session: `--fork-session` was passed without the `--resume` it belongs to.
 
 ## [1.2.1] - 2026-10-16

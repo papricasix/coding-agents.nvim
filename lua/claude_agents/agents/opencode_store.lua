@@ -109,17 +109,29 @@ local root_of = {}
 --- the child only once it has ended. `false`: looked for, not found.
 local child_of_call = {}
 
+---Whether a finished `subagent` call only started its run. Since 2.3 every
+---subagent runs in the background: the call returns at once, its metadata still
+---saying `running`, and the run's end reaches the caller later as a message of
+---its own (`subagent_report`). Before, the call stayed open until the run ended.
+---@param state table The call's state.
+---@return boolean
+local function background_launch(state)
+  local metadata = type(state.metadata) == "table" and state.metadata or {}
+  return state.status == "completed" and metadata.status == "running"
+end
+
 ---A `subagent` call's descriptor, before the session it started is known.
 ---@param id string The call's id.
 ---@param input table The call's input, as OpenCode records it.
 ---@param time table The part's `time`.
+---@param background boolean|nil The call only started the run (`background_launch`).
 ---@return table
-local function subagent_meta(id, input, time)
+local function subagent_meta(id, input, time, background)
   return {
     agentType = input.agent or "general",
     description = input.description,
     toolUseId = id,
-    requestShape = "foreground",
+    requestShape = background and "background" or "foreground",
     started = time.ran or time.created,
   }
 end
@@ -128,13 +140,16 @@ end
 ---@param store_id string The session that made the call.
 ---@param child string
 ---@param meta table
-local function note_subagent(store_id, child, meta)
+---@param keep boolean|nil Only fill in what is not known yet: the call sent a run that already exists more work.
+local function note_subagent(store_id, child, meta, keep)
   local root = root_of[store_id] or store_id
   root_of[child] = root
   subagents_of[root] = subagents_of[root] or {}
   local known = subagents_of[root][child] or {}
   for key, value in pairs(meta) do
-    known[key] = value
+    if not (keep and known[key] ~= nil) then
+      known[key] = value
+    end
   end
   if store_id ~= root then
     known.parentAgentId = store_id
@@ -293,15 +308,27 @@ local function tool_use_result(name, input, state, time)
   elseif name == "shell" then
     return { stdout = text, stderr = "", interrupted = false, isImage = false }
   elseif name == "subagent" then
+    if background_launch(state) then
+      -- Claude's answer to a background `Agent` call: the run started, nothing
+      -- about how it ends. The Tasks pane then reads it as running until its
+      -- report arrives (`subagent_report`).
+      return {
+        isAsync = true,
+        status = "async_launched",
+        agentId = metadata.sessionID,
+        description = input.description,
+        prompt = input.prompt,
+      }
+    end
     -- What a foreground run's result records about it, which the Tasks pane
-    -- reads its cost and end from.
+    -- reads its end from. No `totalTokens`: OpenCode records none on the call,
+    -- and the pane counts the run's own transcript instead.
     local started, ended = time.ran or time.created, time.completed
     return {
       status = "completed",
       agentId = metadata.sessionID,
       content = { { type = "text", text = text } },
       totalDurationMs = (started and ended) and math.max(0, ended - started) or 0,
-      totalTokens = 0,
     }
   end
   return text
@@ -406,7 +433,10 @@ local function write_tool(store, message, part)
   if part.name == "subagent" then
     local child = type(metadata.sessionID) == "string" and metadata.sessionID or child_of_call[id]
     if child then
-      note_subagent(store.id, child, subagent_meta(id, raw_input, time))
+      -- A call naming a session sends a run that exists more work: it stays
+      -- listed as the call that started it.
+      local follow_up = raw_input.sessionID == child
+      note_subagent(store.id, child, subagent_meta(id, raw_input, time, background_launch(state)), follow_up)
     elseif child_of_call[id] == nil and state.status == "running" then
       store.unlinked = store.unlinked or {}
       table.insert(store.unlinked, subagent_meta(id, raw_input, time))
@@ -444,6 +474,74 @@ local function write_tool(store, message, part)
   end)
 end
 
+---What a finished assistant message cost, in the shape of Claude's `usage`.
+---@param message table
+---@return table|nil
+local function usage_of(message)
+  local tokens = type(message.tokens) == "table" and message.tokens or nil
+  if not tokens then
+    return nil
+  end
+  local cache = type(tokens.cache) == "table" and tokens.cache or {}
+  return {
+    input_tokens = tokens.input or 0,
+    output_tokens = tokens.output or 0,
+    cache_read_input_tokens = cache.read or 0,
+    cache_creation_input_tokens = cache.write or 0,
+  }
+end
+
+--- A run's report, by the `state` it names, as the status Claude's notification
+--- gives it and the words of its summary.
+local REPORT_ENDS = {
+  completed = { status = "completed", words = "finished" },
+  error = { status = "failed", words = "failed" },
+  cancelled = { status = "cancelled", words = "was stopped" },
+  -- The run stopped while background work of its own still runs, and carries on
+  -- when that reports: the summary the fold reads as not an end.
+  running = { status = "completed", words = "is waiting on its own background work" },
+}
+
+---The notification Claude writes when a background run stops, for OpenCode's
+---report of one: when a subagent goes idle (2.3), the session that started it
+---gets a `synthetic` message, `<subagent sessionID="…" state="…"
+---description="…">` around the run's reply, with `metadata = { source =
+---"subagent", childID, agent, state }`. `state` in the text also says
+---`running` where the metadata says `completed`; the text is what the model
+---reads, so it wins. Written as Claude's queued copy (`queue-operation`), which
+---the fold reads and nothing takes for a prompt.
+---@param store ClaudeCodeOpencodeStore
+---@param message table
+---@return table|nil record
+local function subagent_report(store, message)
+  local metadata = type(message.metadata) == "table" and message.metadata or {}
+  local child = metadata.childID
+  if metadata.source ~= "subagent" or type(child) ~= "string" then
+    return nil
+  end
+  local text = type(message.text) == "string" and message.text or ""
+  local state = text:match('^%s*<subagent [^>]-state="([^"]*)"') or metadata.state
+  local ending = REPORT_ENDS[state] or { status = "stopped", words = "ended" }
+  local root = root_of[store.id] or store.id
+  local meta = subagents_of[root] and subagents_of[root][child] or {}
+  local description = message.description or meta.description or "subagent"
+  description = (tostring(description):gsub("[<>\n]", " "))
+  local lines = { "<task-notification>", "<task-id>" .. child .. "</task-id>" }
+  if type(meta.toolUseId) == "string" then
+    lines[#lines + 1] = "<tool-use-id>" .. meta.toolUseId .. "</tool-use-id>"
+  end
+  lines[#lines + 1] = "<status>" .. ending.status .. "</status>"
+  lines[#lines + 1] = ('<summary>Agent "%s" %s</summary>'):format(description, ending.words)
+  lines[#lines + 1] = "</task-notification>"
+  local time = type(message.time) == "table" and message.time or {}
+  return {
+    type = "queue-operation",
+    operation = "enqueue",
+    timestamp = M.iso(time.created),
+    content = table.concat(lines, "\n"),
+  }
+end
+
 ---@param store ClaudeCodeOpencodeStore
 ---@param message table Session.Message.Info
 function M._write_message(store, message)
@@ -473,28 +571,20 @@ function M._write_message(store, message)
     store.complete[mid] = true
   elseif message.type == "assistant" then
     local done = time.completed ~= nil or message.finish ~= nil
+    local usage = done and usage_of(message) or nil
+    local has_text = false
     for index, part in ipairs(type(message.content) == "table" and message.content or {}) do
       if type(part) == "table" then
         if part.type == "tool" and type(part.id) == "string" then
           write_tool(store, message, part)
         elseif done and part.type == "text" and type(part.text) == "string" and part.text ~= "" then
+          has_text = true
           once(store, mid .. ":text:" .. index, function()
-            local record = {
+            write(store, {
               type = "assistant",
               timestamp = M.iso(time.completed or time.created),
-              message = { role = "assistant", content = { { type = "text", text = part.text } } },
-            }
-            local tokens = type(message.tokens) == "table" and message.tokens or nil
-            if tokens then
-              local cache = type(tokens.cache) == "table" and tokens.cache or {}
-              record.message.usage = {
-                input_tokens = tokens.input or 0,
-                output_tokens = tokens.output or 0,
-                cache_read_input_tokens = cache.read or 0,
-                cache_creation_input_tokens = cache.write or 0,
-              }
-            end
-            write(store, record)
+              message = { role = "assistant", content = { { type = "text", text = part.text } }, usage = usage },
+            })
           end)
         elseif done and part.type == "reasoning" and type(part.text) == "string" and part.text ~= "" then
           once(store, mid .. ":reasoning:" .. index, function()
@@ -508,6 +598,18 @@ function M._write_message(store, message)
       end
     end
     if done then
+      -- A turn that only called tools still cost something, and a subagent's
+      -- running count is its newest turn's: Claude writes usage on every
+      -- assistant line, so a line of its own carries it here.
+      if usage and not has_text then
+        once(store, mid .. ":usage", function()
+          write(store, {
+            type = "assistant",
+            timestamp = M.iso(time.completed or time.created),
+            message = { role = "assistant", content = {}, usage = usage },
+          })
+        end)
+      end
       local all_tools_done = true
       for _, part in ipairs(type(message.content) == "table" and message.content or {}) do
         if type(part) == "table" and part.type == "tool" then
@@ -529,6 +631,14 @@ function M._write_message(store, message)
           timestamp = M.iso(time.created),
           message = { role = "user", content = INTERRUPT },
         })
+      end)
+    end
+    store.complete[mid] = true
+  elseif message.type == "synthetic" then
+    local report = subagent_report(store, message)
+    if report then
+      once(store, mid, function()
+        write(store, report)
       end)
     end
     store.complete[mid] = true

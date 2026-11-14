@@ -96,6 +96,83 @@ describe("agents.opencode_store", function()
     }
   end
 
+  ---A turn that starts a subagent, as OpenCode 2.3 records it: every run is a
+  ---background one, so the call returns at once, naming the session it started,
+  ---and the run's end reaches the session later as a message of its own.
+  local function a_background_subagent()
+    return {
+      { id = "msg_1", type = "user", text = "go", time = { created = 1792179001000 } },
+      {
+        id = "msg_2",
+        type = "assistant",
+        time = { created = 1792179002000, completed = 1792179003000 },
+        finish = "tool-calls",
+        tokens = { input = 2, output = 100, cache = { read = 1000, write = 10 } },
+        content = {
+          {
+            type = "tool",
+            id = "toolu_sub",
+            name = "subagent",
+            state = {
+              status = "completed",
+              input = { agent = "explore", description = "Look around", prompt = "List files" },
+              content = {
+                { type = "text", text = "The subagent is working in the background (sessionID: ses_child)." },
+              },
+              metadata = { sessionID = "ses_child", status = "running", truncated = false },
+            },
+            time = { created = 1792179002000, ran = 1792179002500, completed = 1792179002505 },
+          },
+        },
+      },
+      { id = "msg_3", type = "idle", outcome = "succeeded", time = { created = 1792179003100 } },
+    }
+  end
+
+  ---OpenCode's report that the run went idle, as the session that started it gets it.
+  ---@param state string The `state` the report's text names.
+  ---@param at number Epoch ms.
+  local function a_report(state, at)
+    return {
+      id = "msg_4",
+      type = "synthetic",
+      description = "Look around",
+      text = '<subagent sessionID="ses_child" state="'
+        .. state
+        .. '" description="Look around">\nThree files.\n</subagent>',
+      metadata = {
+        source = "subagent",
+        childID = "ses_child",
+        agent = "Explore",
+        state = state == "running" and "completed" or state,
+      },
+      time = { created = at },
+    }
+  end
+
+  ---The run's own session: one turn that only called a tool.
+  local function a_child_turn()
+    return {
+      { id = "cmsg_1", type = "user", text = "List files", time = { created = 1792179002600 } },
+      {
+        id = "cmsg_2",
+        type = "assistant",
+        time = { created = 1792179003000, completed = 1792179030000 },
+        finish = "tool-calls",
+        tokens = { input = 2, output = 50, cache = { read = 4000, write = 100 } },
+        content = {
+          {
+            type = "tool",
+            id = "c_t1",
+            name = "glob",
+            state = { status = "completed", input = { pattern = "*" }, content = { { type = "text", text = "a.txt" } } },
+            time = { created = 1792179004000, completed = 1792179005000 },
+          },
+        },
+      },
+    }
+  end
+
   local fake_api = {
     call = function(method, path, opts, cb)
       if method == "GET" and path == "/api/session" then
@@ -304,6 +381,117 @@ describe("agents.opencode_store", function()
       _G.json_decode(transcript._io.read_sync("opencode://ses_root/subagents/agent-ses_child.meta.json", 4096))
     expect(meta.toolUseId).to_be("toolu_sub")
     expect(transcript._io.stat("opencode://ses_root/subagents/agent-ses_other.meta.json")).to_be_nil()
+  end)
+
+  describe("a subagent run in the background (OpenCode 2.3)", function()
+    local subagents
+
+    local root = "opencode://ses_root.jsonl"
+    local child = "opencode://ses_root/subagents/agent-ses_child.jsonl"
+
+    before_each(function()
+      package.loaded["claude_agents.agents.subagents"] = nil
+      subagents = require("claude_agents.agents.subagents")
+      messages.ses_root = a_background_subagent()
+      messages.ses_child = a_child_turn()
+      fold(root)
+      fold(child)
+    end)
+
+    ---OpenCode reports the run idle, and the session is read again.
+    local function report(state)
+      table.insert(messages.ses_root, a_report(state, 1792179031000))
+      store.handle({ type = "session.inbox.delivered", data = { sessionID = "ses_root" } })
+      fold(root)
+    end
+
+    it("is running while it works, counting its time and its own tokens", function()
+      local rows = subagents.rows(root, { now = 1792179060 })
+      expect(#rows).to_be(1)
+      expect(rows[1].state).to_be("running")
+      -- The run's newest turn, which only called a tool: input, cache and output.
+      expect(rows[1].tokens).to_be(2 + 4000 + 100 + 50)
+      assert.is_true(rows[1].runtime_s > 50)
+      local meta = _G.json_decode(transcript._io.read_sync(child:gsub("%.jsonl$", ".meta.json"), 4096))
+      expect(meta.requestShape).to_be("background")
+    end)
+
+    it("answers its call the way Claude answers a background launch", function()
+      local sum = fold(root)
+      expect(sum.agent_results.toolu_sub).to_be_nil()
+      assert_contains(store.content(root), '"status":"async_launched"')
+    end)
+
+    it("ends when OpenCode reports it idle", function()
+      report("completed")
+      local rows = subagents.rows(root, { now = 1792179090 })
+      expect(rows[1].state).to_be("done")
+      expect(rows[1].tokens).to_be(4152)
+      -- From its first line to its last, not until the report was read.
+      assert.is_true(rows[1].runtime_s > 20 and rows[1].runtime_s < 30)
+      local sum = transcript.get(root)
+      expect(sum.task_notes.ses_child.tool_use_id).to_be("toolu_sub")
+      -- Written as the queued copy, which nothing takes for something the user typed.
+      local kinds = {}
+      for line in store.content(root):gmatch("[^\n]+") do
+        local record = _G.json_decode(line)
+        if type(record.content) == "string" and record.content:find("<task-notification>", 1, true) then
+          kinds[#kinds + 1] = record.type
+        end
+      end
+      expect(#kinds).to_be(1)
+      expect(kinds[1]).to_be("queue-operation")
+    end)
+
+    it("reads a failed and a cancelled run as such", function()
+      report("error")
+      expect(subagents.rows(root, { now = 1792179090 })[1].state).to_be("failed")
+      messages.ses_root[#messages.ses_root] = a_report("cancelled", 1792179032000)
+      messages.ses_root[#messages.ses_root].id = "msg_5"
+      store.handle({ type = "session.inbox.delivered", data = { sessionID = "ses_root" } })
+      fold(root)
+      expect(subagents.rows(root, { now = 1792179090 })[1].state).to_be("stopped")
+    end)
+
+    it("keeps a run that waits on background work of its own running", function()
+      report("running")
+      expect(subagents.rows(root, { now = 1792179090 })[1].state).to_be("running")
+    end)
+
+    it("keeps listing a run sent more work as the call that started it", function()
+      table.insert(messages.ses_root, {
+        id = "msg_5",
+        type = "assistant",
+        time = { created = 1792179040000, completed = 1792179041000 },
+        finish = "tool-calls",
+        content = {
+          {
+            type = "tool",
+            id = "toolu_more",
+            name = "subagent",
+            state = {
+              status = "completed",
+              input = { agent = "explore", description = "Look again", prompt = "And docs/", sessionID = "ses_child" },
+              metadata = { sessionID = "ses_child", status = "running" },
+            },
+            time = { created = 1792179040000, ran = 1792179040500, completed = 1792179040505 },
+          },
+        },
+      })
+      store.handle({ type = "session.tool.success", data = { sessionID = "ses_root" } })
+      fold(root)
+      local meta = _G.json_decode(transcript._io.read_sync(child:gsub("%.jsonl$", ".meta.json"), 4096))
+      expect(meta.toolUseId).to_be("toolu_sub")
+      expect(meta.description).to_be("Look around")
+    end)
+  end)
+
+  it("claims no cost for a foreground run that its call does not record", function()
+    local sum = fold(store.path("ses_root"))
+    local result = sum.agent_results.toolu_sub
+    expect(result.status).to_be("completed")
+    expect(result.tokens).to_be_nil()
+    expect(result.duration_ms).to_be(2000)
   end)
 
   it("writes a declined call in the words the fold reads as declined", function()
