@@ -113,3 +113,15 @@ OpenCode service ── HTTP ──▶ opencode/api.lua (sessions, permission re
 - [CLAUDE.md](../CLAUDE.md): the deep reference, every rule and why it holds.
 - [protocol.md](protocol.md): the wire protocol Claude Code speaks to editors.
 - [DEVELOPMENT.md](../DEVELOPMENT.md): the toolchain and the tests (`mise run all` before a commit).
+
+## Codex
+
+`backend.lua` also recognizes Codex's UUIDv7 thread IDs. `codex/launch.lua` creates and persists a thread before launching `codex resume <id> --remote unix://<socket>`. `codex/threads.lua` names, forks and removes unused threads. Providers use the same launch contract as OpenCode.
+
+`codex/server.lua` owns one lazy app-server per Neovim. `codex/ws.lua` implements the masked WebSocket client over a Unix socket, and `codex/rpc.lua` handles requests, notifications and server requests. Streamed text deltas are opted out. The server exits at `VimLeavePre`.
+
+`codex/bridge.lua` subscribes to launched threads, translates notifications into the shared hook vocabulary, and follows child threads under their launch's root. `codex/tools.lua` translates tool items for both live events and history. Approval requests report waiting state; only the TUI answers them. Plan updates go to `plan_view`.
+
+`agents/codex_store.lua` reads complete records incrementally from `$CODEX_HOME/sessions`, normalizes rollout `item_completed` records, and exposes virtual transcripts and subagent descriptors under `codex://`. The common transcript parser handles counts, Activity, search and Tasks. Titles come from `session_index.jsonl`; listing uses filesystem reads without starting a server. Deletion uses `thread/delete`.
+
+`codex/mcp.lua` contributes authenticated HTTP MCP configuration to the owned server. The HTTP endpoint in `opencode/mcp.lua` is shared: Codex calls use `_meta.threadId`, OpenCode calls use their session metadata. Both resolve through the respective bridge, reject unknown launches and preserve the caller's request context. Codex diff review, editor context and per-profile server authentication remain future work.

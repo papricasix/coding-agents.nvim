@@ -1369,11 +1369,19 @@ local function show_start_prompt(session_id)
     if mark ~= "" then
       marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
     end
-  elseif require("claude_agents.opencode").is_session_id(session_id) then
-    local at = #lines
-    local mark = require("claude_agents.opencode").MARK
-    table.insert(lines, at, "  " .. mark .. " an OpenCode conversation")
-    marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
+  else
+    local backend = require("claude_agents.backend")
+    local own = backend.of(session_id)
+    if own == "opencode" or own == "codex" then
+      local at = #lines
+      local mark = require("claude_agents." .. own).MARK
+      table.insert(
+        lines,
+        at,
+        "  " .. mark .. " a" .. (own == "opencode" and "n " or " ") .. backend.label(own) .. " conversation"
+      )
+      marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
+    end
   end
   local hints
   if foreign_state then
@@ -3007,13 +3015,30 @@ local function start_agent(launch)
   -- will run it expects.
   local backend = (launch.profile == nil and launch.backend)
     or require("claude_agents.backend").resolve({ profile = launch.profile })
-  local session_id = backend == "opencode" and require("claude_agents.opencode.ids").new_session_id()
-    or session_state.new_session_id()
+  local cwd = launch.cwd or model.cwd()
+  local session_id
+  if backend == "codex" then
+    -- Codex picks its own ids: the thread is made first, named if it has one.
+    local thread_err, thread_id = require("claude_agents.codex.launch").new_agent_thread({
+      cwd = cwd,
+      name = launch.name,
+      profile = launch.profile,
+    })
+    if not thread_id then
+      vim.notify("ClaudeCode: could not start a new Codex agent: " .. tostring(thread_err), vim.log.levels.ERROR)
+      return nil
+    end
+    session_id = thread_id
+  elseif backend == "opencode" then
+    session_id = require("claude_agents.opencode.ids").new_session_id()
+  else
+    session_id = session_state.new_session_id()
+  end
 
   local term, err = registry.launch(session_id, {
     win = center,
     tab = state.tab,
-    cwd = launch.cwd or model.cwd(),
+    cwd = cwd,
     name = launch.name,
     profile = launch.profile,
     resume = false,
@@ -3101,7 +3126,7 @@ function M.resume_as(session_id, name)
   local row = model.row(session_id)
   -- A conversation only continues in the CLI that holds it. A profile on the
   -- other backend can start a new conversation from where this one ran.
-  local own_backend = require("claude_agents.opencode").backend_of(session_id)
+  local own_backend = require("claude_agents.backend").of(session_id)
   if own_backend and own_backend ~= profiles.backend(profile) then
     local backend = require("claude_agents.backend")
     require("claude_agents.agents.confirm").ask({
@@ -3287,7 +3312,7 @@ function M.new_follow_up(session_id)
       name = name,
       cwd = usable_dir(row and row.cwd),
       profile = M.profile_of(session_id),
-      backend = require("claude_agents.opencode").backend_of(session_id),
+      backend = require("claude_agents.backend").of(session_id),
     })
   then
     return nil
@@ -4328,7 +4353,7 @@ function M.note(event, source_tab, agent_id)
   -- permission prompts and long after its turn was over. The panes still follow
   -- the event. An OpenCode launch always reports how a state ends: its events
   -- come from the service's stream, which carries every one of them.
-  local reports = hooks_report_state() or (type(event) == "table" and event.opencode == true)
+  local reports = hooks_report_state() or (type(event) == "table" and (event.opencode == true or event.codex == true))
   model.note(event, source_tab, { classify = reports })
 end
 

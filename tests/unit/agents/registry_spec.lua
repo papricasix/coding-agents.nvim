@@ -564,4 +564,57 @@ describe("agents.registry", function()
       expect(#spawned).to_be(0)
     end)
   end)
+
+  describe("Codex conversations", function()
+    local THREAD = "01a1da5a-a624-7512-81aa-170b29a20124"
+    local started, ended
+
+    before_each(function()
+      started, ended = {}, {}
+      package.loaded["claude_agents.codex.launch"] = {
+        started = function(id, opts)
+          started[#started + 1] = { id = id, opts = opts }
+        end,
+        ended = function(id, opts)
+          ended[#ended + 1] = { id = id, opts = opts }
+        end,
+      }
+    end)
+
+    after_each(function()
+      package.loaded["claude_agents.codex.launch"] = nil
+      package.loaded["claude_agents.codex.threads"] = nil
+    end)
+
+    it("opens its thread by id, without Claude's naming flags, and follows it", function()
+      local term = registry.launch(THREAD, { win = 1000, tab = 1, name = "plan-2" })
+      local cmd = table.concat(spawned[1].cmd, " ")
+      expect(cmd:find("--resume " .. THREAD, 1, true) ~= nil).to_be_true()
+      expect(cmd:find("--session-id", 1, true)).to_be(nil)
+      expect(cmd:find("--name", 1, true)).to_be(nil)
+      expect(term.backend).to_be("codex")
+      expect(started[1].id).to_be(THREAD)
+      expect(started[1].opts.agent_key).to_be(term.agent_key)
+    end)
+
+    it("forks on the Codex server, opening the copy", function()
+      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      package.loaded["claude_agents.codex.threads"] = {
+        fork_sync = function(id)
+          expect(id).to_be(THREAD)
+          return nil, "01a1da5f-3fd4-74b1-b8de-80e3868cf7a3"
+        end,
+      }
+      registry.launch(THREAD, { win = 1000, tab = 1, resume = true })
+      local cmd = table.concat(spawned[1].cmd, " ")
+      expect(cmd:find("--resume 01a1da5f-3fd4-74b1-b8de-80e3868cf7a3", 1, true) ~= nil).to_be_true()
+      expect(started[1].id).to_be("01a1da5f-3fd4-74b1-b8de-80e3868cf7a3")
+    end)
+
+    it("winds the launch down when it is stopped", function()
+      registry.launch(THREAD, { win = 1000, tab = 1 })
+      registry.stop(THREAD)
+      expect(ended[1].id).to_be(THREAD)
+    end)
+  end)
 end)

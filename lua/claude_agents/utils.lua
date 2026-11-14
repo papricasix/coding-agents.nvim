@@ -233,6 +233,35 @@ function M.normalize_path(path)
   return out
 end
 
+---The `env` to hand `jobstart`/`termopen`: nil for none. An empty Lua table
+---reaches them as an empty list, which they refuse ("E475: Invalid argument:
+---env") — a launch that adds no variables of its own (Codex's) builds one.
+---@param env table|nil
+---@return table|nil
+function M.job_env(env)
+  if type(env) ~= "table" or next(env) == nil then
+    return nil
+  end
+  return env
+end
+
+---A directory as the processes started in it see it: symlinks resolved. A
+---process's own working directory is the real path (on macOS the temp
+---directory is `/var/…` to Neovim and `/private/var/…` to every process), so
+---an agent CLI records the real one. The path unchanged when it cannot be told.
+---@param dir string
+---@return string
+function M.realpath(dir)
+  if type(dir) ~= "string" or dir == "" then
+    return dir
+  end
+  local uv = vim.uv or vim.loop
+  local ok, real = pcall(function()
+    return uv.fs_realpath(dir)
+  end)
+  return (ok and type(real) == "string" and real ~= "") and real or dir
+end
+
 ---A path as a table key. `normalize_path`, case-folded on Windows, where the two
 ---spellings of a drive letter name one file.
 ---@param path string

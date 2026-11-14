@@ -59,7 +59,7 @@ end
 local function build_opts(config, env_table, focus)
   focus = utils.normalize_focus(focus)
   return {
-    env = env_table,
+    env = utils.job_env(env_table),
     cwd = config.cwd,
     -- `start_insert` is a one-shot "enter insert now", so it follows `focus`: an
     -- unfocused open must not drag you into the terminal. `auto_insert` is a

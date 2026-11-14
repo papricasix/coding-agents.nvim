@@ -149,11 +149,15 @@ end
 ---@return table result
 local function call_tool(params)
   local meta = type(params._meta) == "table" and params._meta or {}
-  local session_id = meta[M.SESSION_META]
-  local entry = type(session_id) == "string" and require("claude_agents.opencode.bridge").get(session_id) or nil
+  local backend = type(meta.threadId) == "string" and "codex" or "opencode"
+  local session_id = backend == "codex" and meta.threadId or meta[M.SESSION_META]
+  local entry = type(session_id) == "string" and require("claude_agents." .. backend .. ".bridge").get(session_id)
+    or nil
   if not entry then
     return refusal(
-      "This OpenCode session was not started from this Neovim, so this tool cannot open files for it. "
+      "This "
+        .. require("claude_agents.backend").label(backend)
+        .. " session was not started from this Neovim, so this tool cannot open files for it. "
         .. "Tell the user to open the file themselves."
     )
   end
@@ -165,7 +169,7 @@ local function call_tool(params)
     tab = entry.tab,
     session_id = entry.kind == "agent" and entry.root or nil,
     kind = entry.kind,
-    backend = "opencode",
+    backend = backend,
   })
   local ok, outcome = pcall(tools.handle_invoke, nil, { name = params.name, arguments = params.arguments }, true)
   context.set(saved)

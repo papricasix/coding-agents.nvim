@@ -16,6 +16,7 @@ Claude Code in Neovim, from one terminal to a whole team of agents.
 - **Clickable paths.** File paths in Claude's terminal open in Neovim, not in your file manager.
 - **Conversations that come back.** Restore a Neovim session and each tab's Claude resumes where it left off.
 - **Subscription or API key, per session.** Start any Claude on either, or switch a running one without losing the conversation. The key stays in your OS keychain, out of your config and out of reach of the commands Claude runs.
+- **Codex too.** Run Codex with `backend = "codex"` or the built-in `Codex` profile: terminals, live status, plans, `open_files`, and conversations in the agents view, marked `⬡`. See the [Codex guide](docs/guide.md#codex) for setup and current limits.
 - **OpenCode too.** Run [OpenCode](https://opencode.ai) instead of Claude Code (`backend = "opencode"`), or next to it under a launch profile: the same terminal, selection, status, edit diffs and agents view, with Claude's and OpenCode's conversations in one list.
 
 ## In the agents view
@@ -69,7 +70,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 Coming from [coder/claudecode.nvim](https://github.com/coder/claudecode.nvim)? Change the repo line and keep everything else: the commands and the options are the same. The Lua module is now `claude_agents`; a `require("claudecode…")` in your config still works, with a one-time reminder to rename it.
 
-You need Neovim 0.11 or newer and the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), or [OpenCode](https://opencode.ai) 2.0 or newer with `backend = "opencode"` (the [guide](docs/guide.md#opencode) has the details). [unified.nvim](https://github.com/papricasix/unified.nvim) is optional, and gives you inline diffs. `:checkhealth claude_agents` tells you what is missing.
+Codex users need a signed-in Codex CLI (tested with 0.169.0) and `backend = "codex"`. Otherwise, you need Neovim 0.11 or newer and the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), or [OpenCode](https://opencode.ai) 2.0 or newer with `backend = "opencode"` (the [guide](docs/guide.md#opencode) has the details). [unified.nvim](https://github.com/papricasix/unified.nvim) is optional, and gives you inline diffs. `:checkhealth claude_agents` tells you what is missing.
 
 ## Good to know
 

@@ -47,8 +47,8 @@ local function trailer(profile, note)
     parts[#parts + 1] = note
   end
   local warn
-  if profile.backend == "opencode" then
-    parts[#parts + 1] = "OpenCode"
+  if profile.backend == "opencode" or profile.backend == "codex" then
+    parts[#parts + 1] = require("claude_agents.backend").label(profile.backend)
     if type(profile.model) == "string" and profile.model ~= "" then
       parts[#parts + 1] = profile.model
     end

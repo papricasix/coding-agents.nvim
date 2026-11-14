@@ -43,6 +43,10 @@ M.BUILTIN = {
 --- launch under it runs OpenCode, on whatever model and agent OpenCode is set to.
 M.OPENCODE_BUILTIN = { name = "OpenCode", key = "o", backend = "opencode" }
 
+--- Added when Codex is installed (or is the backend): a launch under it runs
+--- Codex on whatever model Codex is set to.
+M.CODEX_BUILTIN = { name = "Codex", key = "c", backend = "codex" }
+
 --- Keys the profile menu needs for itself: moving the cursor (`hjkl`) and
 --- closing (`q`). A profile bound to one of them would take it from the menu.
 M.RESERVED_KEYS = { h = true, j = true, k = true, l = true, q = true }
@@ -60,7 +64,7 @@ local CHECK_TTL = 30
 ---@class ClaudeCodeProfile
 ---@field name string
 ---@field key string|nil Single-key accelerator in the profile menu.
----@field backend "claude"|"opencode"|nil Which CLI a launch under it runs; nil is Claude.
+---@field backend "claude"|"opencode"|"codex"|nil Which CLI a launch under it runs; nil is Claude.
 ---@field agent string|nil OpenCode: the agent its sessions start with (`build`, `plan`, …).
 ---@field auth "subscription"|"api"|nil Claude only.
 ---@field keychain string|nil Keychain entry (api; "default" when neither this nor api_key_cmd is set).
@@ -98,8 +102,9 @@ M._executable = function(exe)
   return ok and result == 1
 end
 
----The built-ins this Neovim can use: the Claude ones unless only OpenCode is
----there to run, and OpenCode's when it is installed or is the backend.
+---The built-ins this Neovim can use: the Claude ones unless another CLI is the
+---backend and Claude is not installed, and OpenCode's and Codex's when each is
+---installed or is the backend.
 ---@param config table|nil
 ---@return table[]
 function M.builtin_list(config)
@@ -112,14 +117,21 @@ function M.builtin_list(config)
     end
     return cmd:match("^%s*(%S+)")
   end
-  local opencode_backend = config.backend == "opencode"
-  local opencode_cmd = type(config.opencode) == "table" and config.opencode.cmd or "opencode"
-  local opencode_exe = executable_of(type(opencode_cmd) == "string" and opencode_cmd or "opencode")
-  local has_opencode = opencode_backend or (opencode_exe ~= nil and M._executable(opencode_exe))
-  local claude_cmd = type(config.terminal_cmd) == "string" and config.terminal_cmd ~= "" and config.terminal_cmd
-    or "claude"
-  local claude_exe = executable_of(claude_cmd)
-  local has_claude = not opencode_backend or (claude_exe ~= nil and M._executable(claude_exe))
+  ---Whether a CLI can run here: it is the backend, or its executable is on PATH.
+  ---@param backend string
+  ---@param cmd any The configured command, if any.
+  ---@param fallback string
+  local function present(backend, cmd, fallback)
+    if config.backend == backend then
+      return true
+    end
+    local exe = executable_of(type(cmd) == "string" and cmd ~= "" and cmd or fallback)
+    return exe ~= nil and M._executable(exe)
+  end
+  local backend = config.backend == nil and "claude" or config.backend
+  local has_claude = backend == "claude" or present("claude", config.terminal_cmd, "claude")
+  local has_opencode = present("opencode", type(config.opencode) == "table" and config.opencode.cmd or nil, "opencode")
+  local has_codex = present("codex", type(config.codex) == "table" and config.codex.cmd or nil, "codex")
 
   local list = {}
   if has_claude then
@@ -129,6 +141,9 @@ function M.builtin_list(config)
   end
   if has_opencode then
     list[#list + 1] = M.OPENCODE_BUILTIN
+  end
+  if has_codex then
+    list[#list + 1] = M.CODEX_BUILTIN
   end
   return list
 end
@@ -193,13 +208,16 @@ end
 
 ---Which CLI a launch under a profile runs.
 ---@param profile ClaudeCodeProfile|string|nil
----@return "claude"|"opencode"|nil backend nil for no profile.
+---@return "claude"|"opencode"|"codex"|nil backend nil for no profile.
 function M.backend(profile)
   profile = type(profile) == "string" and M.get(profile) or profile
   if type(profile) ~= "table" then
     return nil
   end
-  return profile.backend == "opencode" and "opencode" or "claude"
+  if profile.backend == "opencode" or profile.backend == "codex" then
+    return profile.backend
+  end
+  return "claude"
 end
 
 ---What a session run under a profile is marked with; "" for none.
@@ -472,6 +490,12 @@ function M.session_of_argv(argv)
       if require("claude_agents.opencode").is_session_id(value) then
         return value
       end
+    elseif word == "resume" or word == "fork" then
+      -- Codex names its conversation with a subcommand: `resume <id>`, `fork <id>`.
+      local value = argv[i + 1]
+      if require("claude_agents.codex").is_thread_id(value) then
+        return value
+      end
     end
   end
   return nil
@@ -529,6 +553,21 @@ end
 function M.launch_parts(profile, argv)
   if type(profile) ~= "table" then
     return nil
+  end
+  if profile.backend == "codex" then
+    -- Codex keeps its own credentials too. The model goes on the thread the
+    -- launch creates for the TUI (`thread/start`), not on the command line.
+    local env = {}
+    for key, value in pairs(type(profile.env) == "table" and profile.env or {}) do
+      env[key] = value
+    end
+    return {
+      args = (type(profile.args) == "string" and profile.args) or "",
+      env = env,
+      settings = nil,
+      workspace = nil,
+      model = (type(profile.model) == "string" and profile.model ~= "") and profile.model or nil,
+    }
   end
   if profile.backend == "opencode" then
     -- OpenCode keeps its own credentials, so nothing is blanked or injected; the

@@ -1,0 +1,116 @@
+[
+  {
+    "timestamp": "2026-11-14T14:00:40.999Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+      "id": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "timestamp": "2026-11-14T14:00:40.933Z",
+      "cwd": "/proj",
+      "source": "vscode"
+    }
+  },
+  {
+    "timestamp": "2026-11-14T14:00:48.622Z",
+    "ordinal": 13,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "item": {
+        "type": "UserMessage",
+        "id": "01a1da5c-5ced-7702-af60-665a9c66ad18",
+        "client_id": "ba71d4a7-99f5-4c3a-a806-49f05db965ab",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe five",
+            "text_elements": []
+          }
+        ]
+      },
+      "started_at_ms": 1794664848622,
+      "completed_at_ms": 1794664848622
+    }
+  },
+  {
+    "timestamp": "2026-11-14T14:00:48.670Z",
+    "ordinal": 16,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "item": {
+        "type": "SubAgentActivity",
+        "model": "gpt-6-luna",
+        "reasoning_effort": "medium",
+        "id": "call_spawn_1",
+        "kind": "started",
+        "agent_thread_id": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agent_path": "/root/kid"
+      },
+      "started_at_ms": 1794664848670,
+      "completed_at_ms": 1794664848670
+    }
+  },
+  {
+    "timestamp": "2026-11-14T14:00:48.681Z",
+    "ordinal": 20,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "item": {
+        "type": "AgentMessage",
+        "id": "msg_ok_3",
+        "content": [
+          {
+            "type": "Text",
+            "text": "ok"
+          }
+        ]
+      },
+      "started_at_ms": 1794664848681,
+      "completed_at_ms": 1794664848681
+    }
+  },
+  {
+    "timestamp": "2026-11-14T14:00:48.684Z",
+    "ordinal": 24,
+    "type": "event_msg",
+    "payload": {
+      "type": "task_complete",
+      "root_turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "last_agent_message": "ok",
+      "started_at": 1794664848,
+      "completed_at": 1794664848,
+      "duration_ms": 110,
+      "time_to_first_token_ms": 72
+    }
+  },
+  {
+    "timestamp": "2026-11-14T14:00:48.699Z",
+    "ordinal": 25,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn_id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "item": {
+        "type": "SubAgentActivity",
+        "model": null,
+        "reasoning_effort": null,
+        "id": "subagent-completed-01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+        "kind": "completed",
+        "agent_thread_id": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agent_path": "/root/kid"
+      },
+      "started_at_ms": 1794664848699,
+      "completed_at_ms": 1794664848699
+    }
+  }
+]

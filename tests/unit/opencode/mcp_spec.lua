@@ -96,6 +96,7 @@ describe("opencode open_files endpoint", function()
     package.loaded["claude_agents.opencode.bridge"] = nil
     package.loaded["claude_agents.opencode"] = nil
     package.loaded["claude_agents.opencode.mcp"] = nil
+    package.loaded["claude_agents.codex.bridge"] = nil
   end)
 
   describe("HTTP", function()
@@ -170,6 +171,24 @@ describe("opencode open_files endpoint", function()
       -- An agent is known by its root conversation.
       expect(rc.session_id).to_be("ses_root")
       expect(opened[1].req.files[1].path).to_be("a.lua")
+    end)
+
+    it("attributes Codex calls by threadId and refuses unknown Codex threads", function()
+      package.loaded["claude_agents.codex.bridge"] = {
+        get = function(id)
+          if id == "codex-child" then
+            return { root = "codex-root", tab = 4, kind = "agent" }
+          end
+        end,
+      }
+      local reply = call({ threadId = "codex-child" })
+      assert.is_nil(reply.result.isError)
+      assert.equals("codex", opened[1].asker.rc.backend)
+      assert.equals("codex-root", opened[1].asker.rc.session_id)
+      assert.equals(4, opened[1].asker.rc.tab)
+      reply = call({ threadId = "unknown" })
+      assert.is_true(reply.result.isError)
+      assert.equals(1, #opened)
     end)
 
     it("refuses a session this Neovim did not launch, or a call naming none", function()

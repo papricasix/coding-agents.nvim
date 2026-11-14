@@ -10,9 +10,10 @@ local M = {}
 M.defaults = {
   port_range = { min = 10000, max = 65535 },
   auto_start = true,
-  -- Which agent plain launches run: "claude" (the Claude Code CLI) or
-  -- "opencode". A launch profile with its own `backend` overrides it for that
-  -- launch, and resuming a conversation runs it in the CLI it belongs to.
+  -- Which agent plain launches run: "claude" (the Claude Code CLI), "opencode"
+  -- or "codex" (OpenAI Codex). A launch profile with its own `backend` overrides
+  -- it for that launch, and resuming a conversation runs it in the CLI it
+  -- belongs to.
   backend = "claude",
   -- OpenCode, when a launch runs it (see `backend`).
   opencode = {
@@ -35,6 +36,15 @@ M.defaults = {
     -- Whether those agents show OpenCode's own session tabs. Off: the agents
     -- view's Sessions pane lists the conversations. true: your cli.json decides.
     agent_tabs = false,
+  },
+  -- OpenAI Codex, when a launch runs it (see `backend`).
+  codex = {
+    cmd = "codex", -- the Codex executable, leading arguments allowed
+    -- The plugin runs a Codex server of its own (`codex app-server`), which the
+    -- Codex terminals it starts connect to: how long it may take to start, and
+    -- to answer one request.
+    server_timeout_ms = 15000,
+    request_timeout_ms = 15000,
   },
   -- Also create backend-neutral names for the commands: :Agent, :AgentSend,
   -- :Agents, :AgentNew, ... (ClaudeCode -> Agent). Off by default; a name some
@@ -134,6 +144,9 @@ M.defaults = {
     -- as `icons` draws it, except busy, which is OpenCode's own braille spinner
     -- (`require("claude_agents.status").OPENCODE_SPINNER`) unless set here.
     opencode_icons = nil,
+    -- The same for Codex; its busy default is Codex's own spinner
+    -- (`require("claude_agents.status").CODEX_SPINNER`).
+    codex_icons = nil,
     spinner_ms = 120, -- frame interval for animated icons (0 disables animation)
     highlights = {
       busy = "ClaudeCodeStatusBusy", -- defaults to a link to DiagnosticInfo
@@ -369,11 +382,12 @@ M.defaults = {
     -- the CLI decides — or a profile name below.
     default = nil,
     -- nil gives the built-ins: `subscription` (key `s`) and `API key` (key `a`,
-    -- keychain entry "default"), and `OpenCode` (key `o`) when OpenCode is
-    -- installed. Each entry: { name, key, auth = "subscription" | "api",
-    -- keychain | api_key_cmd, model, args, env, workspace, mark }, or for
-    -- OpenCode { name, key, backend = "opencode", model = "provider/model",
-    -- agent, args, env, mark }.
+    -- keychain entry "default"), `OpenCode` (key `o`) when OpenCode is installed
+    -- and `Codex` (key `c`) when Codex is. Each entry: { name, key, auth =
+    -- "subscription" | "api", keychain | api_key_cmd, model, args, env,
+    -- workspace, mark }, for OpenCode { name, key, backend = "opencode", model =
+    -- "provider/model", agent, args, env, mark }, or for Codex { name, key,
+    -- backend = "codex", model, args, env, mark }.
     list = nil,
   },
   terminal = nil, -- Will be lazy-loaded to avoid circular dependency
@@ -435,11 +449,20 @@ function M.validate_profiles(profiles)
     names[profile.name] = true
     if profile.backend ~= nil then
       assert(
-        profile.backend == "claude" or profile.backend == "opencode",
-        label .. '.backend must be "claude" or "opencode"'
+        profile.backend == "claude" or profile.backend == "opencode" or profile.backend == "codex",
+        label .. '.backend must be "claude", "opencode" or "codex"'
       )
     end
-    if profile.backend == "opencode" then
+    if profile.backend == "codex" then
+      assert(
+        profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
+        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not Codex ones"
+      )
+      assert(profile.agent == nil, label .. '.agent is for OpenCode profiles (backend = "opencode")')
+      if profile.model ~= nil then
+        assert(type(profile.model) == "string" and profile.model ~= "", label .. ".model must be a non-empty string")
+      end
+    elseif profile.backend == "opencode" then
       assert(
         profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
         label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not OpenCode ones"
@@ -521,7 +544,22 @@ function M.validate(config)
   assert(type(config.auto_start) == "boolean", "auto_start must be a boolean")
 
   if config.backend ~= nil then
-    assert(config.backend == "claude" or config.backend == "opencode", 'backend must be "claude" or "opencode"')
+    assert(
+      config.backend == "claude" or config.backend == "opencode" or config.backend == "codex",
+      'backend must be "claude", "opencode" or "codex"'
+    )
+  end
+  if config.codex ~= nil then
+    local cx = config.codex
+    assert(type(cx) == "table", "codex must be a table")
+    if cx.cmd ~= nil then
+      assert(type(cx.cmd) == "string" and cx.cmd ~= "", "codex.cmd must be a non-empty string")
+    end
+    for _, field in ipairs({ "server_timeout_ms", "request_timeout_ms" }) do
+      if cx[field] ~= nil then
+        assert(type(cx[field]) == "number" and cx[field] > 0, "codex." .. field .. " must be a positive number")
+      end
+    end
   end
   if config.opencode ~= nil then
     local oc = config.opencode
@@ -1126,10 +1164,10 @@ function M.validate(config)
     if st.spinner_ms ~= nil then
       assert(type(st.spinner_ms) == "number" and st.spinner_ms >= 0, "status.spinner_ms must be a non-negative number")
     end
-    for _, field in ipairs({ "icons", "opencode_icons", "highlights" }) do
+    for _, field in ipairs({ "icons", "opencode_icons", "codex_icons", "highlights" }) do
       if st[field] ~= nil then
         assert(type(st[field]) == "table", "status." .. field .. " must be a table")
-        local is_icons = field == "icons" or field == "opencode_icons"
+        local is_icons = field ~= "highlights"
         for key, value in pairs(st[field]) do
           assert(
             key == "busy" or key == "waiting" or key == "done" or key == "idle" or key == "none",

@@ -1,0 +1,315 @@
+-- luacheck: globals expect
+require("tests.busted_setup")
+
+-- A Codex launch: which thread it opens (named, forked, the tab's, or a new one
+-- made on the plugin's server first), the command and environment, and how the
+-- launch is followed once its process runs.
+describe("launching Codex", function()
+  local launch, threads, bridge, profiles, codex, session_state
+  local created, forked, closed
+
+  local THREAD = "01a1da5a-a624-7512-81aa-170b29a20124"
+  local NEW = "01a1da79-8890-7bd1-9b27-ef0bde9f6e0c"
+  local SOCKET = "/run/nvim/claude_agents-codex-123.sock"
+
+  local function ctx(overrides)
+    local out = { instance = { id = "i" }, for_tab = false, cwd = "/proj", user_env = { FROM_CONFIG = "1" } }
+    for key, value in pairs(overrides or {}) do
+      out[key] = value
+    end
+    return out
+  end
+
+  before_each(function()
+    for _, name in ipairs({
+      "claude_agents.codex",
+      "claude_agents.codex.launch",
+      "claude_agents.codex.threads",
+      "claude_agents.codex.bridge",
+      "claude_agents.codex.server",
+      "claude_agents.profiles",
+      "claude_agents.session_state",
+      "claude_agents.backend",
+    }) do
+      package.loaded[name] = nil
+    end
+    codex = require("claude_agents.codex")
+    codex.setup({})
+    package.loaded["claude_agents.codex.server"] = {
+      listen = function()
+        return function() end
+      end,
+      request = function() end,
+      request_sync = function() end,
+      socket_path = function()
+        return SOCKET
+      end,
+    }
+    created, forked, closed = {}, {}, {}
+    threads = require("claude_agents.codex.threads")
+    threads.create_sync = function(opts)
+      created[#created + 1] = opts
+      return nil, NEW
+    end
+    threads.fork_sync = function(id)
+      forked[#forked + 1] = id
+      return nil, "01a1da5f-3fd4-74b1-b8de-80e3868cf7a3"
+    end
+    threads.closed = function(id)
+      closed[#closed + 1] = id
+    end
+    profiles = require("claude_agents.profiles")
+    profiles._io = {
+      read = function() end,
+      write = function()
+        return true
+      end,
+      stat = function() end,
+    }
+    profiles._executable = function()
+      return true
+    end
+    profiles.setup({
+      profiles = {
+        list = {
+          { name = "subscription", key = "s", auth = "subscription", model = "opus" },
+          {
+            name = "Codex · luna",
+            key = "l",
+            backend = "codex",
+            model = "gpt-6-luna",
+            args = "--search",
+            env = { P = "2" },
+          },
+        },
+      },
+    })
+    session_state = require("claude_agents.session_state")
+    session_state.reset()
+    session_state.setup({ session_persistence = "off" })
+    bridge = require("claude_agents.codex.bridge")
+    launch = require("claude_agents.codex.launch")
+    launch._threads = threads
+  end)
+
+  describe("reading a command line", function()
+    it("takes Claude's words for a conversation and a fork, and Codex's own", function()
+      local args = launch.parse_args({ "--resume", THREAD, "--search" })
+      expect(args.target).to_be(THREAD)
+      assert.is_false(args.fork)
+      expect(table.concat(args.rest, " ")).to_be("--search")
+      expect(launch.parse_args({ "-r", THREAD, "--fork-session" }).fork).to_be_true()
+      expect(launch.parse_args({ "--session-id=" .. THREAD }).target).to_be(THREAD)
+      local own = launch.parse_args({ "fork", THREAD, "-m", "gpt-6-luna" })
+      expect(own.target).to_be(THREAD)
+      assert.is_true(own.fork)
+      expect(table.concat(own.rest, " ")).to_be("-m gpt-6-luna")
+      -- A prompt that starts with "resume" is a prompt.
+      expect(launch.parse_args({ "resume", "the", "work" }).target).to_be_nil()
+    end)
+  end)
+
+  describe("an agent", function()
+    it("makes a new thread on the plugin's server and opens it there", function()
+      local cmd, env = launch.build("", ctx({ name = "plan-2" }))
+      expect(cmd).to_be("codex resume " .. NEW .. " --remote unix://" .. SOCKET)
+      expect(created[1].cwd).to_be("/proj")
+      expect(created[1].name).to_be("plan-2")
+      expect(env.FROM_CONFIG).to_be("1")
+    end)
+
+    it("opens the thread a command names, forked when asked", function()
+      local cmd = launch.build("--resume " .. THREAD, ctx())
+      assert_contains(cmd, "resume " .. THREAD .. " --remote")
+      expect(#created).to_be(0)
+      cmd = launch.build("--resume " .. THREAD .. " --fork-session", ctx())
+      expect(forked[1]).to_be(THREAD)
+      assert_contains(cmd, "resume 01a1da5f-3fd4-74b1-b8de-80e3868cf7a3 --remote")
+    end)
+
+    it("runs under a Codex profile: its model on the new thread, its arguments and environment on the TUI", function()
+      local cmd, env, profile = launch.build("", ctx({ profile = "Codex · luna" }))
+      expect(profile).to_be("Codex · luna")
+      expect(created[1].model).to_be("gpt-6-luna")
+      expect(cmd:sub(-9)).to_be(" --search")
+      expect(env.P).to_be("2")
+    end)
+
+    it("takes the model picker's model over the profile's", function()
+      launch.build("", ctx({ profile = "Codex · luna", model = "gpt-6-sol" }))
+      expect(created[1].model).to_be("gpt-6-sol")
+    end)
+
+    it("ignores another CLI's profile", function()
+      local cmd, _, profile = launch.build("", ctx({ profile = "subscription" }))
+      expect(profile).to_be_nil()
+      expect(created[1].model).to_be_nil()
+      assert_not_contains(cmd, "opus")
+    end)
+
+    it("says why when no thread can be made", function()
+      threads.create_sync = function()
+        return "could not start a Codex thread: the Codex server exited (1)", nil
+      end
+      local ok, err = pcall(launch.build, "", ctx())
+      assert.is_false(ok)
+      assert_contains(err, "Codex: could not start a Codex thread")
+    end)
+
+    it("is followed once its process runs, under its launch key and profile", function()
+      local remembered
+      profiles.remember = function(id, name)
+        remembered = { id, name }
+      end
+      launch.build("", ctx({ profile = "Codex · luna" }))
+      expect(bridge.get(NEW)).to_be_nil()
+      launch.started(NEW, { agent_key = "3:" .. NEW })
+      local entry = bridge.get(NEW)
+      expect(entry.kind).to_be("agent")
+      expect(entry.agent_key).to_be("3:" .. NEW)
+      expect(entry.cwd).to_be("/proj")
+      expect(remembered[1]).to_be(NEW)
+      expect(remembered[2]).to_be("Codex · luna")
+    end)
+
+    it("stops being followed when it ends, and an unused thread goes unless it is relaunched", function()
+      launch.build("", ctx())
+      launch.started(NEW, {})
+      launch.ended(NEW, { keep = true })
+      expect(#closed).to_be(0)
+      expect(bridge.get(NEW)).to_be_nil()
+      launch.ended(NEW, {})
+      expect(closed[1]).to_be(NEW)
+    end)
+  end)
+
+  describe("a tab", function()
+    it("keeps its thread across toggles, and stamps its terminal when it starts", function()
+      local first = launch.build("", ctx({ for_tab = true }))
+      local second = launch.build("", ctx({ for_tab = true }))
+      expect(second).to_be(first)
+      expect(#created).to_be(1)
+      local tab = vim.api.nvim_get_current_tabpage()
+      expect(launch.tab_session(tab)).to_be(NEW)
+      local buf = vim.api.nvim_create_buf(false, true)
+      launch.tab_started(tab, buf)
+      expect(vim.b[buf].claudecode_backend).to_be("codex")
+      expect(vim.b[buf].claudecode_codex_thread).to_be(NEW)
+      expect(bridge.get(NEW).kind).to_be("tab")
+      launch.ended(NEW, { tab = tab })
+      expect(launch.tab_session(tab)).to_be_nil()
+    end)
+
+    it("goes back to the thread session persistence has for it, while Codex still has it", function()
+      session_state.setup({ session_persistence = "external" })
+      codex.rollout_path = function(id)
+        return id == THREAD and "/cx/rollout.jsonl" or nil
+      end
+      local tab = vim.api.nvim_get_current_tabpage()
+      session_state.note_session_id(tab, THREAD, "/proj")
+      local cmd = launch.build("", ctx({ for_tab = true }))
+      assert_contains(cmd, "resume " .. THREAD .. " ")
+      expect(#created).to_be(0)
+    end)
+
+    it("makes a new one when the tab's was Claude's, and keeps that to fall back to", function()
+      session_state.setup({ session_persistence = "external" })
+      codex.rollout_path = function()
+        return nil
+      end
+      local tab = vim.api.nvim_get_current_tabpage()
+      session_state.note_session_id(tab, "8009fbf1-b1e9-4835-9e73-6cc99071363a", "/proj")
+      local cmd = launch.build("", ctx({ for_tab = true }))
+      assert_contains(cmd, "resume " .. NEW .. " ")
+      expect(session_state.get(tab).session_id).to_be(NEW)
+      expect(session_state.get(tab).fallback).to_be("8009fbf1-b1e9-4835-9e73-6cc99071363a")
+    end)
+  end)
+
+  describe("threads", function()
+    local requests, server
+
+    before_each(function()
+      package.loaded["claude_agents.codex.threads"] = nil
+      threads = require("claude_agents.codex.threads")
+      requests = {}
+      server = {
+        answers = {},
+        request_sync = function(method, params)
+          requests[#requests + 1] = { method = method, params = params }
+          local answer = server.answers[method]
+          if type(answer) == "function" then
+            return answer(params)
+          end
+          return nil, answer or {}
+        end,
+        request = function(method, params, cb)
+          requests[#requests + 1] = { method = method, params = params }
+          local answer = server.answers[method]
+          cb(nil, type(answer) == "function" and answer(params) or answer or {})
+        end,
+        is_ready = function()
+          return true
+        end,
+      }
+      threads._server = function()
+        return server
+      end
+      server.answers["thread/start"] = { thread = { id = NEW } }
+    end)
+
+    it("starts a thread and saves it unnamed, so Codex titles it", function()
+      local err, id = threads.create_sync({ cwd = "/proj", model = "gpt-6-luna" })
+      expect(err).to_be_nil()
+      expect(id).to_be(NEW)
+      expect(requests[1].method).to_be("thread/start")
+      expect(requests[1].params.model).to_be("gpt-6-luna")
+      expect(requests[2].method).to_be("thread/section/move")
+      expect(requests[2].params.threadId).to_be(NEW)
+      assert.is_true(threads.created_here(NEW))
+    end)
+
+    it("saves a named one by naming it", function()
+      threads.create_sync({ cwd = "/proj", name = "plan-2" })
+      expect(requests[2].method).to_be("thread/name/set")
+      expect(requests[2].params.name).to_be("plan-2")
+    end)
+
+    it("reports a server that would not start it, or not save it", function()
+      server.answers["thread/start"] = function()
+        return "the Codex server exited (1)", nil
+      end
+      local err = threads.create_sync({ cwd = "/proj" })
+      assert_contains(err, "could not start a Codex thread: the Codex server exited (1)")
+      server.answers["thread/start"] = { thread = { id = NEW } }
+      server.answers["thread/section/move"] = function()
+        return "nope (-32600)", nil
+      end
+      err = threads.create_sync({ cwd = "/proj" })
+      assert_contains(err, "could not save the new Codex thread")
+    end)
+
+    it("deletes a thread it made that nothing was said in, and keeps any other", function()
+      threads.create_sync({ cwd = "/proj" })
+      server.answers["thread/read"] = { thread = { id = NEW, preview = "" } }
+      threads.closed(NEW)
+      expect(requests[#requests].method).to_be("thread/delete")
+      requests = {}
+      threads.closed(THREAD)
+      expect(#requests).to_be(0)
+      threads.create_sync({ cwd = "/proj" })
+      server.answers["thread/read"] = { thread = { id = NEW, preview = "fix the parser" } }
+      requests = {}
+      threads.closed(NEW)
+      expect(requests[#requests].method).to_be("thread/read")
+    end)
+
+    it("forks a thread into a new one", function()
+      server.answers["thread/fork"] = { thread = { id = "01a1da5f-3fd4-74b1-b8de-80e3868cf7a3" } }
+      local err, id = threads.fork_sync(THREAD)
+      expect(err).to_be_nil()
+      expect(id).to_be("01a1da5f-3fd4-74b1-b8de-80e3868cf7a3")
+      expect(requests[1].params.threadId).to_be(THREAD)
+    end)
+  end)
+end)

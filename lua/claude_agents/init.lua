@@ -446,7 +446,10 @@ function M.setup(opts)
   end
 
   -- Before profiles: which built-in profiles exist depends on the backend.
+  require("claude_agents.backend").setup(M.state.config)
   require("claude_agents.opencode").setup(M.state.config)
+  require("claude_agents.codex").setup(M.state.config)
+  require("claude_agents.codex.mcp").setup()
 
   local diff = require("claude_agents.diff")
   diff.setup(M.state.config)
@@ -523,6 +526,11 @@ function M.setup(opts)
           require("claude_agents.opencode.events").stop()
         end)
       end
+      -- The Codex server this Neovim started, if it started one.
+      local codex_server = package.loaded["claude_agents.codex.server"]
+      if codex_server then
+        pcall(codex_server.stop)
+      end
     end,
     desc = "Automatically stop Claude Code integration when exiting Neovim",
   })
@@ -594,6 +602,22 @@ function M.setup(opts)
                 tab = tab,
                 instance = get_instance(tab),
                 -- Restarted under another profile: the session carries on.
+                keep = require("claude_agents.terminal").is_restarting(tab),
+              })
+            end
+          end)
+        end
+        -- A Codex tab terminal: its thread stops being followed, and a thread it
+        -- created and never used is deleted (again, not while Neovim goes).
+        local codex_thread = vim.b[args.buf].claudecode_codex_thread
+        if codex_thread then
+          pcall(function()
+            local cx_launch = require("claude_agents.codex.launch")
+            if M.state.shutting_down then
+              cx_launch.forget_tab(tab)
+            else
+              cx_launch.ended(codex_thread, {
+                tab = tab,
                 keep = require("claude_agents.terminal").is_restarting(tab),
               })
             end
@@ -1820,6 +1844,59 @@ function M._open_opencode_with_model(additional_args)
   end)
 end
 
+---Pick from Codex's advertised models, preserving the tab when the reply arrives.
+function M._open_codex_with_model(additional_args)
+  local tab = vim.api.nvim_get_current_tabpage()
+  local server = require("claude_agents.codex.server")
+  local models = {}
+  local function page(cursor)
+    server.request("model/list", { cursor = cursor }, function(err, result)
+      if err or type(result) ~= "table" then
+        logger.error("command", "Could not list Codex models: " .. tostring(err))
+        return
+      end
+      for _, model in ipairs(result.data or {}) do
+        if not model.hidden and type(model.model) == "string" then
+          models[#models + 1] = model
+        end
+      end
+      if type(result.nextCursor) == "string" and result.nextCursor ~= "" then
+        page(result.nextCursor)
+        return
+      end
+      vim.ui.select(models, {
+        prompt = "Select Codex model:",
+        format_item = function(item)
+          return item.displayName or item.model
+        end,
+      }, function(choice)
+        if not choice or not vim.api.nvim_tabpage_is_valid(tab) then
+          return
+        end
+        local id = require("claude_agents.codex.launch").tab_session(tab)
+        if id then
+          server.request(
+            "thread/resume",
+            { threadId = id, model = choice.model, excludeTurns = true },
+            function(set_err)
+              if set_err then
+                logger.error("command", "Could not switch Codex model: " .. set_err)
+              elseif vim.api.nvim_tabpage_is_valid(tab) then
+                vim.api.nvim_set_current_tabpage(tab)
+                require("claude_agents.terminal").open({}, additional_args)
+              end
+            end
+          )
+        else
+          vim.api.nvim_set_current_tabpage(tab)
+          require("claude_agents.terminal").open({}, additional_args, { model = choice.model })
+        end
+      end)
+    end)
+  end
+  page(nil)
+end
+
 M.open_with_model = function(additional_args)
   -- OpenCode names its models `provider/model` and lists them itself; Claude's
   -- aliases in `models` mean nothing to it.
@@ -1831,6 +1908,10 @@ M.open_with_model = function(additional_args)
   end)
   if ok_backend and backend == "opencode" then
     M._open_opencode_with_model(additional_args)
+    return
+  end
+  if ok_backend and backend == "codex" then
+    M._open_codex_with_model(additional_args)
     return
   end
 

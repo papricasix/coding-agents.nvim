@@ -117,7 +117,7 @@ end
 ---@field tab integer|nil Tabpage the asking Claude belongs to.
 ---@field kind "tab"|"agent"|nil
 ---@field session_id string|nil
----@field backend "claude"|"opencode"|nil
+---@field backend "claude"|"opencode"|"codex"|nil
 ---@field cwd string|nil Where relative paths are taken from.
 ---@field term_win integer|nil The window showing its terminal, if one does.
 
@@ -726,14 +726,13 @@ end
 ---@return string owner
 ---@return string writer
 local function note_author(asker)
-  local opencode = asker.backend == "opencode"
-    or (type(asker.session_id) == "string" and asker.session_id:match("^ses_") ~= nil)
-  local glyph = opencode and require("claude_agents.opencode").MARK or "✻"
+  local backends = require("claude_agents.backend")
+  local backend = asker.backend or backends.of(asker.session_id) or "claude"
+  local glyph = (backend == "opencode" or backend == "codex") and require("claude_agents." .. backend).MARK or "✻"
   if asker.kind == "agent" and asker.session_id then
     return "agent:" .. asker.session_id, glyph .. " " .. utils.truncate(agent_name(asker.session_id), 24)
   end
-  return ("tab:%s:%s"):format(tostring(asker.tab), opencode and "opencode" or "claude"),
-    glyph .. (opencode and " OpenCode" or " Claude")
+  return ("tab:%s:%s"):format(tostring(asker.tab), backend), glyph .. " " .. backends.label(backend)
 end
 
 ---Put a file's notes in the buffer `win` shows. Notes the call did not mention

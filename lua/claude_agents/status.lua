@@ -181,6 +181,11 @@ M.SPINNER = spinner_frames()
 --- `SPINNER`.
 M.OPENCODE_SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
+--- Codex's own: the spinner its TUI puts in the terminal title while a turn
+--- runs. The same ten frames as OpenCode's (read from Codex 0.169.0's title
+--- updates); `status.codex_icons` sets Codex's apart.
+M.CODEX_SPINNER = M.OPENCODE_SPINNER
+
 --- Current animation frame, and the timer advancing it. The timer only runs
 --- while some tab actually shows an animated icon, so an all-idle Neovim ticks
 --- nothing: a repeating redraw of every tabline and statusline is not something
@@ -408,17 +413,19 @@ end
 
 ---The configured icon for a state: either a glyph or a list of frames.
 ---
----An OpenCode conversation reads `opencode_icons` first, whose `busy` defaults
----to OpenCode's own spinner; any state it leaves out is drawn like Claude's.
+---An OpenCode conversation reads `opencode_icons` first, a Codex one
+---`codex_icons`, whose `busy` defaults to that CLI's own spinner; any state
+---they leave out is drawn like Claude's.
 ---@param state ClaudeCodeStatusState
 ---@param session_id string|nil The conversation drawn, when one is known.
 ---@return string|string[]
 local function icon_spec(state, session_id)
-  if require("claude_agents.opencode").is_session_id(session_id) then
-    local own = (config and config.opencode_icons) or {}
+  local backend = session_id and require("claude_agents.backend").of(session_id) or nil
+  if backend == "opencode" or backend == "codex" then
+    local own = (config and config[backend .. "_icons"]) or {}
     local spec = own[state]
     if spec == nil and state == "busy" then
-      spec = M.OPENCODE_SPINNER
+      spec = backend == "codex" and M.CODEX_SPINNER or M.OPENCODE_SPINNER
     end
     if spec ~= nil then
       return spec

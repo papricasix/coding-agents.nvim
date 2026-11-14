@@ -230,6 +230,15 @@ local function transcript_exists(session_id)
     end
     return nil
   end
+  -- A Codex conversation is resumable once Codex has written its rollout file.
+  local codex = require("claude_agents.codex")
+  if codex.is_thread_id(session_id) then
+    local ok_cx, path = pcall(codex.rollout_path, session_id)
+    if not ok_cx then
+      return nil
+    end
+    return path ~= nil
+  end
   local ok, result = pcall(function()
     local projects = require("claude_agents.utils").claude_config_dir() .. "/projects"
     if vim.fn.isdirectory(projects) ~= 1 then
@@ -271,10 +280,13 @@ local function persistable_id(record)
   return nil
 end
 
+---Whether an id is a conversation of OpenCode's or Codex's, which a Claude
+---launch cannot resume.
 ---@param id any
 ---@return boolean
-local function is_opencode_id(id)
-  return require("claude_agents.opencode").is_session_id(id)
+local function is_other_cli_id(id)
+  local backend = require("claude_agents.backend").of(id)
+  return backend == "opencode" or backend == "codex"
 end
 
 ---Whether a command line already picks a conversation itself.
@@ -323,9 +335,9 @@ function M.launch_args(cmd_string, resolved_cwd)
   if not record then
     record = M._claim_pending(tab_id, cwd)
   end
-  -- The tab's conversation is OpenCode's, but this launch runs Claude (a
+  -- The tab's conversation is another CLI's, but this launch runs Claude (a
   -- profile asked for it): a new Claude conversation, the other kept to fall back to.
-  if record and is_opencode_id(record.session_id) then
+  if record and is_other_cli_id(record.session_id) then
     previous = record
     record = nil
   end
@@ -367,7 +379,7 @@ function M.opencode_session(tab_id, resolved_cwd)
   end
   local previous = records[tab_id]
   local record = previous or M._claim_pending(tab_id, cwd)
-  if record and not is_opencode_id(record.session_id) then
+  if record and not require("claude_agents.opencode").is_session_id(record.session_id) then
     previous = record
     record = nil
   end
@@ -384,6 +396,42 @@ function M.opencode_session(tab_id, resolved_cwd)
   records[tab_id] = record
   M.sync_global()
   return record.session_id
+end
+
+---The Codex thread this tab's launch should open: its record's or a restored
+---one while Codex still has it, else a new one from `create` (Codex picks
+---thread ids itself, so the launch makes the thread and this records it). The
+---counterpart of `launch_args` for a launch that runs Codex.
+---@param tab_id integer
+---@param resolved_cwd string|nil
+---@param create fun(): (string|nil, string|nil) Makes a thread: `err, id`.
+---@return string|nil err
+---@return string|nil id nil, with no error, when the tab is not tracked here.
+function M.codex_session(tab_id, resolved_cwd, create)
+  if not M.is_enabled() or disowned[tab_id] then
+    return nil, nil
+  end
+  local cwd = resolved_cwd
+  if not cwd or cwd == "" then
+    local ok_cwd, current = pcall(vim.fn.getcwd)
+    cwd = ok_cwd and current or nil
+  end
+  local previous = records[tab_id]
+  local record = previous or M._claim_pending(tab_id, cwd)
+  local codex = require("claude_agents.codex")
+  if record and codex.is_thread_id(record.session_id) and transcript_exists(record.session_id) ~= false then
+    records[tab_id] = record
+    M.sync_global()
+    return nil, record.session_id
+  end
+  previous = record or previous
+  local err, id = create()
+  if err or not id then
+    return err or "no thread", nil
+  end
+  records[tab_id] = { session_id = id, cwd = cwd, fallback = persistable_id(previous) }
+  M.sync_global()
+  return nil, id
 end
 
 ---Turn a restored id for this tab into a live record, if it still applies.

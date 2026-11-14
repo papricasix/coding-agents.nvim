@@ -291,16 +291,23 @@ local config = nil
 --- `opencode://<session id>` (see `agents/opencode_store.lua`); every read of
 --- such a path is answered from there, which is what lets everything below —
 --- the fold, the search, a file's history, one tool call — read them unchanged.
-local OPENCODE_PREFIX = "opencode://"
-
----@param path any
----@return boolean
-local function is_opencode(path)
-  return type(path) == "string" and path:sub(1, #OPENCODE_PREFIX) == OPENCODE_PREFIX
+local function virtual_store(path)
+  if type(path) ~= "string" then
+    return nil
+  end
+  if path:sub(1, 11) == "opencode://" then
+    return require("claude_agents.agents.opencode_store")
+  elseif path:sub(1, 8) == "codex://" then
+    return require("claude_agents.agents.codex_store")
+  end
 end
 
 local function opencode_store()
   return require("claude_agents.agents.opencode_store")
+end
+
+local function codex_store()
+  return require("claude_agents.agents.codex_store")
 end
 
 --- Injectable I/O so specs can drive the parser without a real event loop or
@@ -310,8 +317,8 @@ M._io = {
   ---@return { size: integer, mtime: integer, ino: integer|nil, birth: number|nil }|nil
   ---        `birth`: creation time with its fraction, where the filesystem records one.
   stat = function(path)
-    if is_opencode(path) then
-      return opencode_store().stat(path)
+    if virtual_store(path) then
+      return virtual_store(path).stat(path)
     end
     local st = uv and uv.fs_stat(path)
     if not st then
@@ -329,8 +336,8 @@ M._io = {
   ---@param dir string
   ---@return string[]|nil names Entry names, or nil when the directory is unreadable.
   scandir = function(dir)
-    if is_opencode(dir) then
-      return opencode_store().scandir(dir)
+    if virtual_store(dir) then
+      return virtual_store(dir).scandir(dir)
     end
     local handle = uv and uv.fs_scandir(dir)
     if not handle then
@@ -362,8 +369,8 @@ M._io = {
   ---@param len integer
   ---@param cb fun(data: string|nil, err: string|nil)
   read = function(path, offset, len, cb)
-    if is_opencode(path) then
-      opencode_store().read(path, offset, len, cb)
+    if virtual_store(path) then
+      virtual_store(path).read(path, offset, len, cb)
       return
     end
     if not uv then
@@ -392,8 +399,8 @@ M._io = {
   ---@param len integer
   ---@return string|nil
   read_tail_sync = function(path, len)
-    if is_opencode(path) then
-      return opencode_store().read_tail_sync(path, len)
+    if virtual_store(path) then
+      return virtual_store(path).read_tail_sync(path, len)
     end
     if not uv then
       return nil
@@ -420,8 +427,8 @@ M._io = {
   ---@param len integer
   ---@return string|nil
   read_sync = function(path, len)
-    if is_opencode(path) then
-      return opencode_store().read_sync(path, len)
+    if virtual_store(path) then
+      return virtual_store(path).read_sync(path, len)
     end
     if not uv then
       return nil
@@ -658,6 +665,9 @@ end
 ---@param session_id string
 ---@return string path
 function M.session_path(cwd, session_id)
+  if require("claude_agents.codex").is_thread_id(session_id) then
+    return codex_store().path(session_id)
+  end
   if require("claude_agents.opencode").is_session_id(session_id) then
     return opencode_store().path(session_id)
   end
@@ -783,6 +793,9 @@ end
 function M.locate(session_id, hint)
   if type(session_id) ~= "string" or session_id == "" then
     return nil
+  end
+  if require("claude_agents.codex").is_thread_id(session_id) then
+    return codex_store().path(session_id)
   end
   if require("claude_agents.opencode").is_session_id(session_id) then
     return opencode_store().path(session_id)
@@ -2729,8 +2742,8 @@ end
 ---@param path string
 ---@param fn fun()
 local function when_current(path, fn)
-  if is_opencode(path) then
-    local store = opencode_store()
+  if virtual_store(path) then
+    local store = virtual_store(path)
     store.refresh(store.id_of(path), function()
       fn()
     end)
@@ -2833,7 +2846,7 @@ end
 function M.stale(path)
   -- The service has moved on (its events said so), or the written transcript
   -- has grown past the fold.
-  if is_opencode(path) and opencode_store().outdated(path) then
+  if virtual_store(path) and virtual_store(path).outdated(path) then
     return true
   end
   local st = M._io.stat(path)
@@ -2885,18 +2898,15 @@ function M.list(cwd)
     end
   end
   -- The project's OpenCode conversations, listed beside Claude's.
-  local ok_oc, oc_rows = pcall(function()
-    return opencode_store().list(cwd)
-  end)
-  if ok_oc and type(oc_rows) == "table" then
-    for _, row in ipairs(oc_rows) do
-      found[#found + 1] = {
-        id = row.id,
-        path = row.path,
-        size = row.size,
-        mtime = row.mtime,
-        summary = cache[row.path],
-      }
+  for _, provider in ipairs({ opencode_store, codex_store }) do
+    local ok_store, backend_rows = pcall(function()
+      return provider().list(cwd)
+    end)
+    if ok_store and type(backend_rows) == "table" then
+      for _, row in ipairs(backend_rows) do
+        row.summary = cache[row.path]
+        found[#found + 1] = row
+      end
     end
   end
   table.sort(found, function(a, b)
@@ -2957,13 +2967,15 @@ function M.list_all()
       end
     end
   end
-  local ok_oc, oc_rows = pcall(function()
-    return opencode_store().list_all()
-  end)
-  if ok_oc and type(oc_rows) == "table" then
-    for _, row in ipairs(oc_rows) do
-      row.summary = cache[row.path]
-      rows[#rows + 1] = row
+  for _, provider in ipairs({ opencode_store, codex_store }) do
+    local ok_store, backend_rows = pcall(function()
+      return provider().list_all()
+    end)
+    if ok_store and type(backend_rows) == "table" then
+      for _, row in ipairs(backend_rows) do
+        row.summary = cache[row.path]
+        rows[#rows + 1] = row
+      end
     end
   end
   table.sort(rows, function(a, b)
@@ -2987,8 +2999,8 @@ local cwd_cache = {}
 ---@param path string
 ---@return string|nil cwd
 function M.cwd_of(path)
-  if is_opencode(path) then
-    return opencode_store().cwd_of(path)
+  if virtual_store(path) then
+    return virtual_store(path).cwd_of(path)
   end
   local hit = cwd_cache[path]
   if hit ~= nil then
@@ -3484,7 +3496,7 @@ end
 ---@param cb fun(matches: table[])
 ---@return { cancel: fun() } job
 function M.search(path, matcher, opts, cb)
-  if not is_opencode(path) then
+  if not virtual_store(path) then
     return search_impl(path, matcher, opts, cb)
   end
   local outer = { cancelled = false }
@@ -4203,8 +4215,8 @@ end
 ---@return string|nil err
 function M.delete(path)
   M.invalidate(path)
-  if is_opencode(path) then
-    return opencode_store().delete(path)
+  if virtual_store(path) then
+    return virtual_store(path).delete(path)
   end
   if not M._io.remove(path) then
     return false, "could not delete " .. path

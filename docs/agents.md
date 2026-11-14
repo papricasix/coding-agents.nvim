@@ -17,7 +17,7 @@ Several Claudes on one project, in one tab: which of them is working, which one 
 
 Turn it on with `agents = { enabled = true }` and press `<leader>aA` (`:ClaudeCodeAgents`). An agent's diffs open as floats inside the view with [unified.nvim](https://github.com/papricasix/unified.nvim), and in the tab you came from without it. `?` in any pane lists every key that reaches it, as you have bound them; this page covers the ones worth knowing.
 
-Everything in the view comes from Claude Code's own transcripts, and from OpenCode's history for OpenCode conversations, so it includes conversations you had outside Neovim, and nothing is lost when you restart.
+Everything in the view comes from Claude Code's own transcripts, from OpenCode's history for OpenCode conversations, and from Codex rollout files for Codex conversations, so it includes conversations you had outside Neovim, and nothing is lost when you restart.
 
 ## Sessions
 
@@ -40,6 +40,8 @@ The top right lists this project's conversations from the last two weeks, each w
 | `q`               | Close the view, after asking. The agents keep running                                                                             |
 
 Switching to another agent leaves the one you were in running: start three, come back to whichever finishes first. A session working in a git worktree is marked `⎇`: one Claude made (resuming puts it back there), or one made with `git worktree add` that it changes files in, until that worktree is removed. A session run on an API key is marked `$`, and resuming it with `i` goes back to the same key; the [guide](guide.md#subscription-or-api-key) explains the profiles behind `ga` and `gi`.
+
+**Codex** conversations are marked `⬡`. Pick the `Codex` profile with `ga`, or set `backend = "codex"` for plain launches. Resume, fork, deletion, Changes, Activity, search, checkpoints, flags, file/tool views, and subagents in Tasks work from Codex's rollout history. Listing history needs no running server; launches use a Codex app-server owned by this Neovim. Approvals stay in the Codex terminal. See the [Codex guide](guide.md#codex) for configuration and limits.
 
 **OpenCode** conversations are listed beside Claude's, marked `◇`: the ones the project had in OpenCode, wherever they ran. `ga` with the `OpenCode` profile starts an OpenCode agent (with `backend = "opencode"`, `a` does), and `<CR>` or `i` on an OpenCode session resumes it in OpenCode. Since `<C-p>` switches sessions inside its terminal, an OpenCode agent opens its command palette with `ctrl+x p` instead (`opencode.agent_keybinds`), and it shows none of OpenCode's session tabs, which would repeat this list (`opencode.agent_tabs`). Everything below works for them too, read from OpenCode's own history: Changes, Activity, file and tool views, search, checkpoints, flags, and the subagents in Tasks (OpenCode has no background shells, monitors or workflow runs to show). The [guide](guide.md#opencode) says what else differs.
 

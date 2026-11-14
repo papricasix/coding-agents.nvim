@@ -98,7 +98,7 @@ local function open_terminal(cmd_string, env_table, effective_config, focus)
   local spawned_tab = tab_id
 
   s.jobid = vim.fn.termopen(term_cmd_arg, {
-    env = env_table,
+    env = utils.job_env(env_table),
     cwd = effective_config.cwd,
     on_exit = function(job_id, _, _)
       vim.schedule(function()
@@ -256,11 +256,16 @@ local function find_existing_claude_terminal()
     local buf = vim.api.nvim_win_get_buf(win)
     if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_option(buf, "buftype") == "terminal" then
       local buf_name = vim.api.nvim_buf_get_name(buf)
-      -- The agent's own command names it: `claude …`, or `opencode …` when the
-      -- launch ran OpenCode. An OpenCode command may be a wrapper or alias that
-      -- names neither, so the plugin's stamp on the buffer counts too (set right
+      -- The agent's own command names it: `claude …`, `opencode …` or
+      -- `codex …`. Another CLI's command may be a wrapper or alias that names
+      -- none of them, so the plugin's stamp on the buffer counts too (set right
       -- after the launch, before anything can look for the terminal again).
-      if buf_name:match("claude") or buf_name:match("opencode") or vim.b[buf].claudecode_backend == "opencode" then
+      if
+        buf_name:match("claude")
+        or buf_name:match("opencode")
+        or buf_name:match("codex")
+        or vim.b[buf].claudecode_backend ~= nil
+      then
         logger.debug("terminal", "Found existing Claude terminal in buffer", buf, "window", win)
         return buf, win
       end

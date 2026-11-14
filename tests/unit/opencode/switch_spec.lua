@@ -12,6 +12,7 @@ describe("choosing OpenCode", function()
       "claude_agents.profiles",
       "claude_agents.backend",
       "claude_agents.opencode",
+      "claude_agents.codex",
       "claude_agents.session_state",
     }) do
       package.loaded[name] = nil
@@ -162,31 +163,31 @@ describe("choosing OpenCode", function()
     end)
 
     it("runs Claude unless told otherwise", function()
-      opencode.setup({})
+      backend.setup({})
       expect(backend.resolve({})).to_be("claude")
     end)
 
     it("follows the backend option", function()
-      opencode.setup({ backend = "opencode" })
+      backend.setup({ backend = "opencode" })
       expect(backend.resolve({})).to_be("opencode")
     end)
 
     it("lets a profile pick the other backend", function()
-      opencode.setup({ backend = "opencode" })
+      backend.setup({ backend = "opencode" })
       expect(backend.resolve({ profile = "subscription" })).to_be("claude")
-      opencode.setup({})
+      backend.setup({})
       expect(backend.resolve({ profile = "OpenCode" })).to_be("opencode")
     end)
 
     it("continues a conversation in the CLI that holds it", function()
-      opencode.setup({ backend = "opencode" })
+      backend.setup({ backend = "opencode" })
       expect(backend.resolve({ cmd_args = "--resume 12345678-1234-1234-1234-123456789abc" })).to_be("claude")
-      opencode.setup({})
+      backend.setup({})
       expect(backend.resolve({ session_id = "ses_abc" })).to_be("opencode")
     end)
 
     it("lets a default profile decide plain launches", function()
-      opencode.setup({})
+      backend.setup({})
       profiles.setup({ profiles = { default = "OpenCode" } })
       expect(backend.resolve({})).to_be("opencode")
     end)

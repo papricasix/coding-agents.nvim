@@ -120,9 +120,10 @@ function M.arm(session_id)
   if type(session_id) ~= "string" or session_id == "" then
     return
   end
-  -- OpenCode reports an interrupt as an event of its own (`opencode.bridge`),
-  -- and has no transcript here to read one from.
-  if require("claude_agents.opencode").is_session_id(session_id) then
+  -- OpenCode and Codex report an interrupt as an event of their own (their
+  -- bridges), and have no Claude transcript to read one from.
+  local backend = require("claude_agents.backend").of(session_id)
+  if backend == "opencode" or backend == "codex" then
     return
   end
   local path = M._resolve(session_id)

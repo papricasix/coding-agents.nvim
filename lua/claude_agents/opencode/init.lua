@@ -32,15 +32,12 @@ local full = nil
 
 ---@type table
 local config = vim.deepcopy(M.DEFAULTS)
----@type "claude"|"opencode"
-local default_backend = "claude"
 
 ---@param full_config table|nil
 function M.setup(full_config)
   full = type(full_config) == "table" and full_config or nil
   local opts = full and full.opencode or nil
   config = vim.tbl_deep_extend("force", vim.deepcopy(M.DEFAULTS), type(opts) == "table" and opts or {})
-  default_backend = (full and full.backend == "opencode") and "opencode" or "claude"
 end
 
 ---A Neovim key (`<C-p>`) in OpenCode's notation (`ctrl+p`); nil for anything
@@ -140,30 +137,12 @@ function M.config()
   return config
 end
 
----The backend plain launches use.
----@return "claude"|"opencode"
-function M.default_backend()
-  return default_backend
-end
-
----Whether a conversation id is OpenCode's (`ses_…`) rather than Claude's (a UUID).
+---Whether a conversation id is OpenCode's (`ses_…`) rather than Claude's or
+---Codex's (UUIDs; `backend.of` tells those apart).
 ---@param id any
 ---@return boolean
 function M.is_session_id(id)
   return type(id) == "string" and id:match("^ses_[%w]+$") ~= nil
-end
-
----The backend a conversation id belongs to.
----@param id string|nil
----@return "claude"|"opencode"|nil
-function M.backend_of(id)
-  if M.is_session_id(id) then
-    return "opencode"
-  end
-  if type(id) == "string" and id:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
-    return "claude"
-  end
-  return nil
 end
 
 ---The OpenCode command as an argv prefix.
@@ -186,14 +165,7 @@ end
 ---@param dir string
 ---@return string
 function M.canonical(dir)
-  if type(dir) ~= "string" or dir == "" then
-    return dir
-  end
-  local uv = vim.uv or vim.loop
-  local ok, real = pcall(function()
-    return uv.fs_realpath(dir)
-  end)
-  return (ok and type(real) == "string" and real ~= "") and real or dir
+  return require("claude_agents.utils").realpath(dir)
 end
 
 ---Whether the OpenCode executable is on PATH.
@@ -217,7 +189,6 @@ M.MARK = "◇"
 ---Test/reload helper.
 function M._reset()
   config = vim.deepcopy(M.DEFAULTS)
-  default_backend = "claude"
   full = nil
 end
 

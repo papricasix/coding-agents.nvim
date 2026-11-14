@@ -1,12 +1,12 @@
 ---@brief [[
---- Which CLI a launch runs: Claude Code or OpenCode.
+--- Which CLI a launch runs: Claude Code, OpenCode or Codex.
 ---
 --- In order, the first that says:
 ---   1. the launch profile asked for (`ga`/`gi`, `:ClaudeCodeProfile`,
 ---      `:ClaudeCodeAgentNew <profile>`) — its `backend`;
 ---   2. the conversation the launch resumes — a command line naming one, or the
 ---      id an agent is launched with — since a conversation only continues in
----      the CLI that holds it (`ses_…` is OpenCode's, a UUID Claude's);
+---      the CLI that holds it (`of`);
 ---   3. for a tab's own terminal, the conversation session persistence has for
 ---      that tab;
 ---   4. `profiles.default`, when set;
@@ -18,6 +18,46 @@ local utils = require("claude_agents.utils")
 
 local M = {}
 
+---@alias ClaudeCodeBackend "claude"|"opencode"|"codex"
+
+--- Every backend, and what it is called in messages.
+M.LABELS = { claude = "Claude", opencode = "OpenCode", codex = "Codex" }
+
+---@type ClaudeCodeBackend
+local default_backend = "claude"
+
+---@param full_config table|nil The full plugin config.
+function M.setup(full_config)
+  local wanted = type(full_config) == "table" and full_config.backend or nil
+  default_backend = M.LABELS[wanted] and wanted or "claude"
+end
+
+---The backend plain launches use (the `backend` option).
+---@return ClaudeCodeBackend
+function M.default()
+  return default_backend
+end
+
+---The backend a conversation id belongs to: `ses_…` is OpenCode's, a version 7
+---UUID Codex's, any other UUID Claude's.
+---@param id string|nil
+---@return ClaudeCodeBackend|nil
+function M.of(id)
+  if type(id) ~= "string" then
+    return nil
+  end
+  if require("claude_agents.opencode").is_session_id(id) then
+    return "opencode"
+  end
+  if require("claude_agents.codex").is_thread_id(id) then
+    return "codex"
+  end
+  if id:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
+    return "claude"
+  end
+  return nil
+end
+
 ---@class ClaudeCodeBackendQuery
 ---@field profile string|table|nil
 ---@field cmd_args string|nil
@@ -26,11 +66,10 @@ local M = {}
 ---@field cwd string|nil
 
 ---@param query ClaudeCodeBackendQuery
----@return "claude"|"opencode"
+---@return ClaudeCodeBackend
 function M.resolve(query)
   query = query or {}
   local profiles = require("claude_agents.profiles")
-  local opencode = require("claude_agents.opencode")
 
   if query.profile ~= nil then
     local profile = profiles.get(query.profile)
@@ -43,7 +82,7 @@ function M.resolve(query)
   if not session_id and type(query.cmd_args) == "string" and query.cmd_args ~= "" then
     session_id = profiles.session_of_argv(utils.shell_split(query.cmd_args))
   end
-  local named = opencode.backend_of(session_id)
+  local named = M.of(session_id)
   if named then
     return named
   end
@@ -52,7 +91,7 @@ function M.resolve(query)
     local ok, session_state = pcall(require, "claude_agents.session_state")
     if ok and session_state.is_enabled() and not session_state.is_disowned(query.tab) then
       local record = session_state.get(query.tab)
-      local recorded = record and opencode.backend_of(record.session_id)
+      local recorded = record and M.of(record.session_id)
       if recorded then
         return recorded
       end
@@ -63,14 +102,19 @@ function M.resolve(query)
   if default then
     return profiles.backend(default)
   end
-  return opencode.default_backend()
+  return default_backend
 end
 
 ---The name a backend goes by in messages.
 ---@param backend string|nil
 ---@return string
 function M.label(backend)
-  return backend == "opencode" and "OpenCode" or "Claude"
+  return M.LABELS[backend] or M.LABELS.claude
+end
+
+---Test/reload helper.
+function M._reset()
+  default_backend = "claude"
 end
 
 return M

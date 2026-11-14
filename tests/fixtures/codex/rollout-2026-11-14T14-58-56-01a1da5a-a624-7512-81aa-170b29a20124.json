@@ -1,0 +1,74 @@
+[
+  {
+    "timestamp": "2026-11-14T13:58:56.323Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+      "id": "01a1da5a-a624-7512-81aa-170b29a20124",
+      "timestamp": "2026-11-14T13:58:56.304Z",
+      "cwd": "/proj",
+      "source": "vscode"
+    }
+  },
+  {
+    "timestamp": "2026-11-14T13:59:04.030Z",
+    "ordinal": 13,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5a-a624-7512-81aa-170b29a20124",
+      "turn_id": "01a1da5a-c453-7050-af51-d66202dd149b",
+      "item": {
+        "type": "UserMessage",
+        "id": "01a1da5a-c45e-7142-b688-2c5f43bd8655",
+        "client_id": "d32491f6-62f6-4f45-9c2a-5287304c2069",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe four",
+            "text_elements": []
+          }
+        ]
+      },
+      "started_at_ms": 1794664744030,
+      "completed_at_ms": 1794664744030
+    }
+  },
+  {
+    "timestamp": "2026-11-14T13:59:04.036Z",
+    "ordinal": 14,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da5a-a624-7512-81aa-170b29a20124",
+      "turn_id": "01a1da5a-c453-7050-af51-d66202dd149b",
+      "item": {
+        "type": "AgentMessage",
+        "id": "msg_b4",
+        "content": [
+          {
+            "type": "Text",
+            "text": "four done"
+          }
+        ]
+      },
+      "started_at_ms": 1794664744036,
+      "completed_at_ms": 1794664744036
+    }
+  },
+  {
+    "timestamp": "2026-11-14T13:59:04.038Z",
+    "ordinal": 18,
+    "type": "event_msg",
+    "payload": {
+      "type": "task_complete",
+      "root_turn_id": "01a1da5a-c453-7050-af51-d66202dd149b",
+      "turn_id": "01a1da5a-c453-7050-af51-d66202dd149b",
+      "last_agent_message": "four done",
+      "started_at": 1794664744,
+      "completed_at": 1794664744,
+      "duration_ms": 16,
+      "time_to_first_token_ms": 14
+    }
+  }
+]

@@ -1,0 +1,388 @@
+[
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "status": {
+        "type": "active",
+        "activeFlags": []
+      }
+    },
+    "emittedAtMs": 1794664848590
+  },
+  {
+    "method": "turn/started",
+    "params": {
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn": {
+        "id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "rootTurnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "inProgress",
+        "error": null,
+        "startedAt": 1794664848,
+        "completedAt": null,
+        "durationMs": null
+      }
+    },
+    "emittedAtMs": 1794664848590
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "01a1da5c-5ced-7702-af60-665a9c66ad18",
+        "clientId": "ba71d4a7-99f5-4c3a-a806-49f05db965ab",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe five",
+            "text_elements": []
+          }
+        ],
+        "startedAtMs": 1794664848622,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "startedAtMs": 1794664848622
+    },
+    "emittedAtMs": 1794664848623
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "01a1da5c-5ced-7702-af60-665a9c66ad18",
+        "clientId": "ba71d4a7-99f5-4c3a-a806-49f05db965ab",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe five",
+            "text_elements": []
+          }
+        ],
+        "startedAtMs": 1794664848622,
+        "completedAtMs": 1794664848622
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664848622
+    },
+    "emittedAtMs": 1794664848625
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-5cfd-7612-8761-643fac227cff",
+      "status": {
+        "type": "active",
+        "activeFlags": []
+      }
+    },
+    "emittedAtMs": 1794664848668
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "subAgentActivity",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "medium",
+        "id": "call_spawn_1",
+        "kind": "started",
+        "agentThreadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agentPath": "/root/kid",
+        "startedAtMs": 1794664848670,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "startedAtMs": 1794664848670
+    },
+    "emittedAtMs": 1794664848671
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "subAgentActivity",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "medium",
+        "id": "call_spawn_1",
+        "kind": "started",
+        "agentThreadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agentPath": "/root/kid",
+        "startedAtMs": 1794664848670,
+        "completedAtMs": 1794664848670
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664848670
+    },
+    "emittedAtMs": 1794664848673
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-5cfd-7612-8761-643fac227cff",
+      "status": {
+        "type": "idle"
+      }
+    },
+    "emittedAtMs": 1794664848673
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "status": {
+        "type": "idle"
+      }
+    },
+    "emittedAtMs": 1794664848674
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_ok_3",
+        "text": "ok",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794664848681,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "startedAtMs": 1794664848681
+    },
+    "emittedAtMs": 1794664848681
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_ok_3",
+        "text": "ok",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794664848681,
+        "completedAtMs": 1794664848681
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664848681
+    },
+    "emittedAtMs": 1794664848681
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "status": {
+        "type": "active",
+        "activeFlags": []
+      }
+    },
+    "emittedAtMs": 1794664848686
+  },
+  {
+    "method": "turn/started",
+    "params": {
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "turn": {
+        "id": "01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+        "rootTurnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "items": [],
+        "itemsView": "notLoaded",
+        "status": "inProgress",
+        "error": null,
+        "startedAt": 1794664848,
+        "completedAt": null,
+        "durationMs": null
+      }
+    },
+    "emittedAtMs": 1794664848686
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "status": {
+        "type": "idle"
+      }
+    },
+    "emittedAtMs": 1794664848687
+  },
+  {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turn": {
+        "id": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "rootTurnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "items": [
+          {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_ok_3",
+            "text": "ok",
+            "phase": null,
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 1794664848681,
+            "completedAtMs": 1794664848681
+          }
+        ],
+        "itemsView": "summary",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1794664848,
+        "completedAt": 1794664848,
+        "durationMs": 110
+      }
+    },
+    "emittedAtMs": 1794664848687
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_ok_4",
+        "text": "ok",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794664848696,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "turnId": "01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+      "startedAtMs": 1794664848696
+    },
+    "emittedAtMs": 1794664848696
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "agentMessage",
+        "moderation": null,
+        "id": "msg_ok_4",
+        "text": "ok",
+        "phase": null,
+        "memoryCitation": null,
+        "delivery": null,
+        "questions": null,
+        "startedAtMs": 1794664848696,
+        "completedAtMs": 1794664848696
+      },
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "turnId": "01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664848696
+    },
+    "emittedAtMs": 1794664848697
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "subAgentActivity",
+        "model": null,
+        "reasoningEffort": null,
+        "id": "subagent-completed-01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+        "kind": "completed",
+        "agentThreadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agentPath": "/root/kid",
+        "startedAtMs": 1794664848699,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "startedAtMs": 1794664848699
+    },
+    "emittedAtMs": 1794664848699
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "status": {
+        "type": "idle"
+      }
+    },
+    "emittedAtMs": 1794664848699
+  },
+  {
+    "method": "turn/completed",
+    "params": {
+      "threadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+      "turn": {
+        "id": "01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+        "rootTurnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+        "items": [
+          {
+            "type": "agentMessage",
+            "moderation": null,
+            "id": "msg_ok_4",
+            "text": "ok",
+            "phase": null,
+            "memoryCitation": null,
+            "delivery": null,
+            "questions": null,
+            "startedAtMs": 1794664848696,
+            "completedAtMs": 1794664848696
+          }
+        ],
+        "itemsView": "summary",
+        "status": "completed",
+        "error": null,
+        "startedAt": 1794664848,
+        "completedAt": 1794664848,
+        "durationMs": 27
+      }
+    },
+    "emittedAtMs": 1794664848699
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "subAgentActivity",
+        "model": null,
+        "reasoningEffort": null,
+        "id": "subagent-completed-01a1da5c-5d1e-7021-b3d3-f6973faba8c3",
+        "kind": "completed",
+        "agentThreadId": "01a1da5c-5d0e-7640-a744-bdbedb08fb3f",
+        "agentPath": "/root/kid",
+        "startedAtMs": 1794664848699,
+        "completedAtMs": 1794664848699
+      },
+      "threadId": "01a1da5c-3ebc-7ef2-9f22-1e2324c66701",
+      "turnId": "01a1da5c-5cad-7603-ba34-5318d0b1301b",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664848699
+    },
+    "emittedAtMs": 1794664848699
+  }
+]

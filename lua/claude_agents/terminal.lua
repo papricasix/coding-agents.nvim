@@ -373,8 +373,8 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
     end
   end
 
-  -- OpenCode instead of Claude: its own command, environment and session
-  -- handling, from the same server instance.
+  -- OpenCode or Codex instead of Claude: its own command, environment and
+  -- session handling, from the same server instance.
   local ok_backend, backend = pcall(function()
     return require("claude_agents.backend").resolve({
       profile = launch and launch.profile,
@@ -383,8 +383,8 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       tab = for_tab and vim.api.nvim_get_current_tabpage() or nil,
     })
   end)
-  if ok_backend and backend == "opencode" then
-    return require("claude_agents.opencode.launch").build(cmd_args, {
+  if ok_backend and (backend == "opencode" or backend == "codex") then
+    return require("claude_agents." .. backend .. ".launch").build(cmd_args, {
       instance = instance,
       for_tab = for_tab,
       cwd = (effective_config and effective_config.cwd) or vim.fn.getcwd(),
@@ -530,8 +530,9 @@ end
 ---that must not drift between them: change it in one place and an agent's
 ---terminal would quietly behave differently from every other Claude.
 function M.send_newline()
-  -- OpenCode's prompt takes Ctrl+J as a newline (and reads a backslash as text).
-  if vim.b.claudecode_backend == "opencode" then
+  -- OpenCode's and Codex's prompts take Ctrl+J as a newline (and read a
+  -- backslash as text).
+  if vim.b.claudecode_backend == "opencode" or vim.b.claudecode_backend == "codex" then
     vim.api.nvim_feedkeys("\n", "t", true)
     return
   end
@@ -584,11 +585,14 @@ local function tag_terminal_tab(before)
   pcall(function()
     require("claude_agents.profiles").note_tab_terminal(tab, bufnr)
   end)
-  -- An OpenCode launch built for this tab is now running: follow its session.
-  if package.loaded["claude_agents.opencode.launch"] then
-    pcall(function()
-      require("claude_agents.opencode.launch").tab_started(tab, bufnr)
-    end)
+  -- An OpenCode or Codex launch built for this tab is now running: follow its
+  -- conversation.
+  for _, name in ipairs({ "claude_agents.opencode.launch", "claude_agents.codex.launch" }) do
+    if package.loaded[name] then
+      pcall(function()
+        require(name).tab_started(tab, bufnr)
+      end)
+    end
   end
 end
 
@@ -917,8 +921,14 @@ local function tab_session_id(tab)
   if record and record.session_id then
     return record.session_id
   end
-  local oc_launch = package.loaded["claude_agents.opencode.launch"]
-  return oc_launch and oc_launch.tab_session(tab) or nil
+  for _, name in ipairs({ "claude_agents.opencode.launch", "claude_agents.codex.launch" }) do
+    local launch = package.loaded[name]
+    local id = launch and launch.tab_session(tab)
+    if id then
+      return id
+    end
+  end
+  return nil
 end
 
 ---Start this tab's Claude under a launch profile, or switch the running one to it.
@@ -962,7 +972,7 @@ function M.launch_profile(name)
   -- A conversation only continues in the CLI that holds it: switching to a
   -- profile on the other backend starts a new one there instead.
   local target_backend = profiles.backend(profile)
-  local current_backend = session_id and require("claude_agents.opencode").backend_of(session_id) or nil
+  local current_backend = session_id and require("claude_agents.backend").of(session_id) or nil
   local crosses = current_backend ~= nil and current_backend ~= target_backend
   if not session_id and not crosses then
     vim.notify(
@@ -1048,8 +1058,9 @@ function M.restart(profile_name, session_id, on_done)
   on_done = on_done or function() end
   local tab = vim.api.nvim_get_current_tabpage()
   local bufnr = active_bufnr()
-  -- nil: a fresh conversation (the profile runs the other backend). OpenCode's
-  -- launch reads `--resume <ses_…>` as its own `--session`.
+  -- nil: a fresh conversation (the profile runs another backend). OpenCode's
+  -- launch reads `--resume <ses_…>` as its own `--session`, Codex's
+  -- `--resume <id>` as `resume <id>`.
   local resume_args = session_id and ("--resume " .. session_id) or nil
   if not bufnr then
     M.open({}, resume_args, { profile = profile_name })

@@ -1,0 +1,56 @@
+[
+  {
+    "timestamp": "2026-11-14T13:51:46.154Z",
+    "ordinal": 0,
+    "type": "session_meta",
+    "payload": {
+      "id": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "timestamp": "2026-11-14T13:51:40.592Z",
+      "cwd": "/proj",
+      "source": "vscode",
+      "thread_source": "user"
+    }
+  },
+  {
+    "timestamp": "2026-11-14T13:51:46.198Z",
+    "ordinal": 12,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turn_id": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "item": {
+        "type": "UserMessage",
+        "id": "01a1da54-1615-77e2-b579-8815a16a53b5",
+        "client_id": "dd066792-1dd6-46b1-b324-9f7ad3d0e492",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe one",
+            "text_elements": []
+          }
+        ]
+      },
+      "started_at_ms": 1794664306198,
+      "completed_at_ms": 1794664306198
+    }
+  },
+  {
+    "timestamp": "2026-11-14T13:51:46.215Z",
+    "ordinal": 13,
+    "type": "event_msg",
+    "payload": {
+      "type": "item_completed",
+      "thread_id": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turn_id": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "item": {
+        "type": "Reasoning",
+        "id": "rs_1",
+        "summary_text": ["Plan: edit then check."],
+        "raw_content": []
+      },
+      "started_at_ms": 1794664306215,
+      "completed_at_ms": 1794664306215
+    }
+  }
+]

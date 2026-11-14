@@ -70,6 +70,37 @@ profiles = {
 
 `keychain` names the entry (the `default` in the commands above). `api_key_cmd` is any command that prints the key. A profile can also carry `args` and `env`. Sessions run on an API key are marked `$` in the agents view, and `require("claude_agents.profiles").of_tab()` names the current tab's profile for a tabline. While a Claude runs on an API key, Claude Code switches off your claude.ai connectors.
 
+## Codex
+
+Codex can run beside Claude Code and OpenCode. With Codex on PATH, pick the built-in `Codex` profile (`:ClaudeCodeProfile Codex`, or `ga` in the agents view). To make it the default:
+
+```lua
+require("claude_agents").setup({
+  backend = "codex",
+  codex = {
+    cmd = "codex",
+    server_timeout_ms = 15000,
+    request_timeout_ms = 15000,
+  },
+  profiles = {
+    list = {
+      { name = "Codex", key = "c", backend = "codex" },
+      { name = "Codex custom", backend = "codex", model = "your-model-id" },
+    },
+  },
+})
+```
+
+Sign in through the Codex CLI first. The integration was tested with `codex-cli 0.169.0`; it needs `app-server --listen unix://…` and the TUI's `--remote` support. The plugin starts one app-server per Neovim and attaches its Codex terminals to it. The server uses `CODEX_HOME` (default `~/.codex`) and the account and configuration there. It stops when Neovim exits. Conversations remain available to `codex resume` elsewhere.
+
+Profiles support `model`, `args`, `env`, and `mark`. Profile environment variables apply to the TUI; authentication and server configuration are shared by all Codex launches in this Neovim. Set server environment before starting Neovim. Per-profile API keys and separate Codex homes are not supported.
+
+Per-tab status, interruptions, the live cursor, plans, session persistence, and agents-view activity use app-server notifications. `status.codex_icons` overrides Codex's status icons. `:ClaudeCodeSelectModel` lists models from Codex and applies the chosen model to the current thread or a new launch. Only threads launched by the plugin and their subagents are followed; a new conversation created inside the TUI is not automatically assigned to the tab.
+
+Codex conversations appear in the agents view with `⬡`, including conversations started outside Neovim. History is read from rollout files without starting a server. Changes, Activity, search, file and tool views, checkpoints, flags, resume, fork, delete, and subagents in Tasks use the same view as Claude. `open_files` can open files and leave notes signed `⬡ Codex`. Line counts come from Codex file-change items; arbitrary shell writes have no patch metadata to count. Subagent availability follows your Codex model and feature settings.
+
+Approvals are answered in the Codex TUI. **Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, and API-key profiles are not implemented for Codex yet.** Codex edits follow its own sandbox and approval configuration. `:checkhealth claude_agents` reports the executable, owned server, and history location.
+
 ## OpenCode
 
 The plugin can run [OpenCode](https://opencode.ai) instead of Claude Code, or next to it. `backend = "opencode"` makes every plain launch OpenCode; a profile with `backend = "opencode"` runs OpenCode for the launches you pick it for, whatever the default. When OpenCode is installed, a built-in `OpenCode` profile (key `o`) is in the profile menu, so `:ClaudeCodeProfile OpenCode`, or `ga` in the agents view, starts one without any setup.

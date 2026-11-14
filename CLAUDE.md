@@ -878,3 +878,7 @@ rg "0\.1\.0" .  # only CHANGELOG.md historical entries should remain
 3. `mise run format`
 4. MCP format validation
 5. End-to-end protocol flow verification
+
+## Codex backend
+
+Codex integration lives in `lua/claude_agents/codex/`; history adapts through `agents/codex_store.lua` and the virtual-store seams in `agents/transcript.lua`. CLI 0.169.0 is the verified protocol version. One owned app-server per Neovim serves `--remote` TUIs. Thread IDs are UUIDv7; Claude IDs remain UUIDv4. Live bridge and rollout adapter share tool normalization. The shared HTTP MCP endpoint attributes Codex calls by `_meta.threadId` and refuses untracked threads. Never answer Codex approvals in the bridge: the TUI owns them. Diff review, editor context and per-profile API authentication are deferred. Run `mise run all` and `mise exec -- nvim --headless -u NONE -l scripts/codex_smoke.lua fake`; fake mode uses isolated state and no model credits. Captured protocol fixtures are sanitized under `tests/fixtures/codex/`.

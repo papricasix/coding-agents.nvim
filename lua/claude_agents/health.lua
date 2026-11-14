@@ -57,7 +57,7 @@ local function check_cli(config)
   local exe = executable_of(cmd)
 
   if vim.fn.executable(exe) ~= 1 then
-    if config.backend == "opencode" then
+    if config.backend == "opencode" or config.backend == "codex" then
       -- Only a launch under a Claude profile would need it.
       info(("Claude CLI not found ('%s'); only launches under a Claude profile need it"):format(exe))
       return
@@ -140,7 +140,9 @@ local function check_profiles()
   local profiles = require("claude_agents.profiles")
   local api_key = require("claude_agents.api_key")
   local default = profiles.default_name()
-  local backend = require("claude_agents.opencode").default_backend() == "opencode" and "OpenCode" or "the Claude CLI"
+  local default_backend = require("claude_agents.backend").default()
+  local backend = default_backend == "claude" and "the Claude CLI"
+    or require("claude_agents.backend").label(default_backend)
   info(
     "Plain launches ("
       .. (default and ("profile " .. default) or ("as configured: " .. backend .. " decides"))
@@ -161,6 +163,10 @@ local function check_profiles()
         label
           .. ": runs OpenCode"
           .. (#detail > 0 and (" (" .. table.concat(detail, ", ") .. ")") or ", on OpenCode's own model and agent")
+      )
+    elseif profile.backend == "codex" then
+      ok(
+        label .. ": runs Codex" .. (profile.model and (" (model " .. profile.model .. ")") or ", on Codex's own model")
       )
     elseif profile.auth == "subscription" then
       ok(label .. ": your subscription (the claude.ai login)")
@@ -324,9 +330,9 @@ local function check_opencode(config)
     info("OpenCode version: " .. vim.trim(output))
   end
   info(
-    wanted
-        and ("Plain launches run " .. (config.backend == "opencode" and "OpenCode" or "Claude") .. "; profiles may pick the other")
-      or "Plain launches run Claude; the built-in OpenCode profile runs OpenCode"
+    "Plain launches run "
+      .. require("claude_agents.backend").label(config.backend or "claude")
+      .. "; the OpenCode profile runs OpenCode"
   )
 
   local service = require("claude_agents.opencode.service")
@@ -371,6 +377,38 @@ local function check_opencode(config)
   )
 end
 
+local function check_codex(config)
+  local codex = require("claude_agents.codex")
+  local wanted = config.backend == "codex"
+  for _, profile in ipairs(require("claude_agents.profiles").list()) do
+    wanted = wanted or profile.backend == "codex"
+  end
+  if not codex.available() then
+    if wanted then
+      error_("Codex CLI not found; install Codex or set `codex.cmd`")
+    else
+      info('Codex is optional (`backend = "codex"` or a Codex profile)')
+    end
+    return
+  end
+  ok("Codex found: " .. vim.fn.exepath(codex.cmd_argv()[1]))
+  local argv = vim.deepcopy(codex.cmd_argv())
+  argv[#argv + 1] = "--version"
+  local success, version = pcall(vim.fn.system, argv)
+  if success and vim.v.shell_error == 0 then
+    info("Codex version: " .. vim.trim(version))
+  end
+  local server = require("claude_agents.codex.server")
+  info(
+    server.is_ready() and ("Owned app-server running at " .. server.socket_path())
+      or "App-server starts on the first Codex launch"
+  )
+  info("History: " .. codex.home() .. "/sessions; tested with codex-cli 0.169.0")
+  info(
+    "Approvals stay in the Codex TUI. Neovim diff review, editor context and per-profile API keys are not supported yet."
+  )
+end
+
 function M.check()
   start("claude-agents.nvim")
 
@@ -396,6 +434,8 @@ function M.check()
 
   start("OpenCode")
   check_opencode(claudecode.state.config)
+  start("Codex")
+  check_codex(claudecode.state.config)
 end
 
 return M

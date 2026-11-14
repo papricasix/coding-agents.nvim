@@ -1,0 +1,165 @@
+[
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "status": {
+        "type": "active",
+        "activeFlags": []
+      }
+    },
+    "emittedAtMs": 1794664306174
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "01a1da54-1615-77e2-b579-8815a16a53b5",
+        "clientId": "dd066792-1dd6-46b1-b324-9f7ad3d0e492",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe one",
+            "text_elements": []
+          }
+        ],
+        "startedAtMs": 1794664306198,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "startedAtMs": 1794664306198
+    },
+    "emittedAtMs": 1794664306199
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "userMessage",
+        "id": "01a1da54-1615-77e2-b579-8815a16a53b5",
+        "clientId": "dd066792-1dd6-46b1-b324-9f7ad3d0e492",
+        "content": [
+          {
+            "type": "text",
+            "text": "probe one",
+            "text_elements": []
+          }
+        ],
+        "startedAtMs": 1794664306198,
+        "completedAtMs": 1794664306198
+      },
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664306198
+    },
+    "emittedAtMs": 1794664306200
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": ["Plan: edit then check."],
+        "content": [],
+        "startedAtMs": 1794664306215,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "startedAtMs": 1794664306215
+    },
+    "emittedAtMs": 1794664306215
+  },
+  {
+    "method": "item/completed",
+    "params": {
+      "item": {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": ["Plan: edit then check."],
+        "content": [],
+        "startedAtMs": 1794664306215,
+        "completedAtMs": 1794664306215
+      },
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "contentTokenCount": null,
+      "completedAtMs": 1794664306215
+    },
+    "emittedAtMs": 1794664306216
+  },
+  {
+    "method": "item/started",
+    "params": {
+      "item": {
+        "type": "fileChange",
+        "id": "call_patch_1",
+        "changes": [
+          {
+            "path": "/proj/a.txt",
+            "kind": {
+              "type": "update",
+              "move_path": null
+            },
+            "diff": "@@ -1 +1 @@\n-hello\n+hello codex\n"
+          }
+        ],
+        "status": "inProgress",
+        "startedAtMs": 1794664306222,
+        "completedAtMs": null
+      },
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "startedAtMs": 1794664306222
+    },
+    "emittedAtMs": 1794664306222
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "status": {
+        "type": "active",
+        "activeFlags": ["waitingOnApproval"]
+      }
+    },
+    "emittedAtMs": 1794664306225
+  },
+  {
+    "method": "item/fileChange/requestApproval",
+    "id": 0,
+    "params": {
+      "threadId": "01a1da54-0016-7401-ac61-b9492b21029c",
+      "turnId": "01a1da54-15d0-73d0-992b-f11e727fa38e",
+      "itemId": "call_patch_1",
+      "startedAtMs": 1794664306225,
+      "reason": null,
+      "grantRoot": null
+    }
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da54-1620-7132-bbd6-55c41ae6ebe0",
+      "status": {
+        "type": "active",
+        "activeFlags": []
+      }
+    },
+    "emittedAtMs": 1794664306236
+  },
+  {
+    "method": "thread/status/changed",
+    "params": {
+      "threadId": "01a1da54-1620-7132-bbd6-55c41ae6ebe0",
+      "status": {
+        "type": "idle"
+      }
+    },
+    "emittedAtMs": 1794664306239
+  }
+]
