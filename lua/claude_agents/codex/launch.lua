@@ -165,12 +165,17 @@ function M.build(cmd_args, ctx)
   if err or not thread_id then
     error("Codex: " .. tostring(err or "no thread to open"), 0)
   end
+  -- New threads start the server while being created. Resuming an existing
+  -- thread does not, and the TUI must not race the bridge to its socket.
+  local server = require("claude_agents.codex.server")
+  local server_err = server.ensure_sync()
+  if server_err then
+    error("Codex: " .. server_err, 0)
+  end
   -- A picker selection also applies when persistence restores an existing thread.
   if type(ctx.model) == "string" then
-    local model_err = require("claude_agents.codex.server").request_sync(
-      "thread/resume",
-      { threadId = thread_id, model = ctx.model, excludeTurns = true }
-    )
+    local model_err =
+      server.request_sync("thread/resume", { threadId = thread_id, model = ctx.model, excludeTurns = true })
     if model_err then
       error("Codex: " .. model_err, 0)
     end
@@ -179,7 +184,7 @@ function M.build(cmd_args, ctx)
     tab_ids[tab] = thread_id
   end
 
-  local socket = require("claude_agents.codex.server").socket_path()
+  local socket = server.socket_path()
   local cmd = { codex().config().cmd, "resume", thread_id, "--remote", shell_word("unix://" .. socket) }
   for _, word in ipairs(args.rest) do
     cmd[#cmd + 1] = shell_word(word)

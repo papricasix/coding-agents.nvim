@@ -99,6 +99,8 @@ Per-tab status, interruptions, the live cursor, plans, session persistence, and 
 
 Codex conversations appear in the agents view with `⬡`, including conversations started outside Neovim. History is read from rollout files without starting a server. Changes, Activity, search, file and tool views, checkpoints, flags, resume, fork, delete, and subagents in Tasks use the same view as Claude. `open_files` can open files and leave notes signed `⬡ Codex`. Line counts come from Codex file-change items; arbitrary shell writes have no patch metadata to count. Subagent availability follows your Codex model and feature settings.
 
+A conversation already open in another Codex process may be read-only when resumed here: Codex allows only one writer. Close the original session before resuming it in Neovim, or use `agents = { resume_mode = "fork" }` to continue a separate copy. Restarting Neovim does not stop the original Codex process.
+
 Approvals are answered in the Codex TUI. **Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, and API-key profiles are not implemented for Codex yet.** Codex edits follow its own sandbox and approval configuration. `:checkhealth claude_agents` reports the executable, owned server, and history location.
 
 ## OpenCode

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex conversations resumed from a fresh Neovim wait for the owned app-server before starting their terminal, preventing the first launch from exiting while the socket is still starting.
+
 ### Added
 
 - Codex as a third backend: profiles, owned app-server, terminals and agents, live status and plans, rollout history in the agents view, subagents, `open_files`, model selection, and health checks. Tested with Codex CLI 0.169.0. Diff review, editor context and per-profile API keys remain deferred.

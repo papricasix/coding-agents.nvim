@@ -357,6 +357,55 @@ local function rollout_text(id)
   return ok and table.concat(lines, "\n") or ""
 end
 
+-- An existing conversation must also work as the first Codex launch in a
+-- fresh Neovim: no thread/start call is available to start the server for it.
+if mode == "fake" then
+  local threads = require("claude_agents.codex.threads")
+  local create_err, existing = threads.create_sync({ cwd = project, name = "cold resume" })
+  assert(existing, create_err)
+  local previous_job = server.status().job
+  server.stop()
+  vim.fn.jobwait({ previous_job }, 5000)
+  check("cold resume begins with no owned server", not server.is_ready())
+  -- Give a prematurely spawned TUI enough time to expose the missing socket.
+  -- Before the fix the bridge only started this server after terminal spawn.
+  local start_server = server._spawn
+  server._spawn = function(argv, opts)
+    vim.wait(1000)
+    return start_server(argv, opts)
+  end
+  local registry = require("claude_agents.agents.registry")
+  local spawn = registry._spawn
+  local ready_at_spawn = false
+  registry._spawn = function(cmd, opts)
+    ready_at_spawn = server.is_ready() and uv.fs_stat(server.socket_path()) ~= nil
+    return spawn(cmd, opts)
+  end
+  vim.cmd("tabnew")
+  local resume_tab = vim.api.nvim_get_current_tabpage()
+  local term, launch_err = registry.launch(existing, {
+    win = vim.api.nvim_get_current_win(),
+    tab = resume_tab,
+    cwd = project,
+    resume = true,
+  })
+  registry._spawn = spawn
+  server._spawn = start_server
+  check("existing-thread TUI starts only after its server is ready", ready_at_spawn, launch_err)
+  wait(2500, function()
+    return term and term.exited
+  end)
+  check("first resume keeps its terminal alive", term and not term.exited)
+  registry.stop(existing)
+  wait(5000, function()
+    return codex.rollout_path(existing) == nil
+  end)
+  if vim.api.nvim_tabpage_is_valid(resume_tab) and #vim.api.nvim_list_tabpages() > 1 then
+    vim.api.nvim_set_current_tabpage(resume_tab)
+    vim.cmd("tabclose")
+  end
+end
+
 -- 1. A tab's Codex, on a thread the launch made.
 local tab = vim.api.nvim_get_current_tabpage()
 terminal.open()

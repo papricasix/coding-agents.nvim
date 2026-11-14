@@ -7,6 +7,7 @@ require("tests.busted_setup")
 describe("launching Codex", function()
   local launch, threads, bridge, profiles, codex, session_state
   local created, forked, closed
+  local server_ready, server_error
 
   local THREAD = "01a1da5a-a624-7512-81aa-170b29a20124"
   local NEW = "01a1da79-8890-7bd1-9b27-ef0bde9f6e0c"
@@ -35,7 +36,15 @@ describe("launching Codex", function()
     end
     codex = require("claude_agents.codex")
     codex.setup({})
+    server_ready, server_error = false, nil
     package.loaded["claude_agents.codex.server"] = {
+      ensure_sync = function()
+        if server_error then
+          return server_error
+        end
+        server_ready = true
+        return nil, {}
+      end,
       listen = function()
         return function() end
       end,
@@ -110,6 +119,21 @@ describe("launching Codex", function()
   end)
 
   describe("an agent", function()
+    it("waits for the owned server before handing an existing thread to the TUI", function()
+      local cmd = launch.build("--resume " .. THREAD, ctx())
+      assert.is_true(server_ready)
+      assert_contains(cmd, "resume " .. THREAD .. " --remote")
+      assert.equals(0, #created)
+    end)
+
+    it("reports a server startup failure before spawning a resume terminal", function()
+      server_error = "socket failed to open"
+      assert.has_error(function()
+        launch.build("--resume " .. THREAD, ctx())
+      end, "Codex: socket failed to open")
+      assert.is_nil(bridge.get(THREAD))
+    end)
+
     it("makes a new thread on the plugin's server and opens it there", function()
       local cmd, env = launch.build("", ctx({ name = "plan-2" }))
       expect(cmd).to_be("codex resume " .. NEW .. " --remote unix://" .. SOCKET)
