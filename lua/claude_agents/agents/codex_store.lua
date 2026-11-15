@@ -255,7 +255,7 @@ function M.refresh(id, cb)
   end
   if titles[id] and titles[id] ~= store.title then
     store.title = titles[id]
-    write(store, { type = "custom-title", customTitle = store.title, sessionId = id })
+    write(store, { type = "ai-title", aiTitle = store.title, sessionId = id })
   end
   store.st = st
   if cb then

@@ -268,6 +268,38 @@ describe("claude_agents.init", function()
   end)
 
   describe("auto-shutdown", function()
+    it("shuts Codex down before another instance's cleanup can fail", function()
+      local claudecode = require("claude_agents")
+      claudecode.setup({ auto_start = false })
+      claudecode.instances.failing = {
+        id = "failing",
+        port = 12345,
+        server = {
+          stop = function()
+            error("cleanup failed")
+          end,
+        },
+      }
+      local saved = package.loaded["claude_agents.codex.server"]
+      local stopped = false
+      package.loaded["claude_agents.codex.server"] = {
+        shutdown = function()
+          stopped = claudecode.state.shutting_down
+        end,
+      }
+      local callback
+      for _, call in ipairs(vim.api.nvim_create_autocmd.calls) do
+        if call.vals[1] == "VimLeavePre" then
+          callback = call.vals[2].callback
+        end
+      end
+      local ok = pcall(callback)
+      claudecode.instances.failing = nil
+      package.loaded["claude_agents.codex.server"] = saved
+      assert.is_false(ok)
+      assert.is_true(stopped)
+    end)
+
     it("should stop the server and remove lockfile when Neovim exits", function()
       local claudecode = require("claude_agents")
       claudecode.setup()

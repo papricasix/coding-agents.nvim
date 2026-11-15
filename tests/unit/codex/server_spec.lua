@@ -398,12 +398,61 @@ describe("the Codex server", function()
       assert.is_false(server.is_ready())
     end)
 
-    it("stops its process and its socket when Neovim exits", function()
+    it("stops its process and socket, allowing an explicit restart", function()
       bring_up()
       server.stop()
       expect(stopped[1]).to_be(42)
       expect(removed[#removed]).to_be(server.socket_path())
       expect(server.status().status).to_be("stopped")
+      expect(bring_up().err).to_be_nil()
+      expect(#spawned).to_be(2)
+    end)
+
+    it("waits for process exit and refuses restarts from shutdown callbacks", function()
+      bring_up()
+      local retry_err, closed_err, waited
+      server.request("thread/read", { threadId = "t" }, function()
+        server.ensure(function(err)
+          retry_err = err
+        end)
+      end)
+      server.listen(function(method)
+        if method == server.CLOSED then
+          server.ensure(function(err)
+            closed_err = err
+          end)
+        end
+      end)
+      server._wait_job = function(job)
+        waited = job
+        expect(stopped[1]).to_be(job)
+        expect(server.status().status).to_be("stopped")
+      end
+      server.shutdown()
+      expect(waited).to_be(42)
+      expect(retry_err).to_be("Neovim is exiting")
+      expect(closed_err).to_be("Neovim is exiting")
+      expect(#spawned).to_be(1)
+      server.shutdown()
+      expect(#stopped).to_be(1)
+    end)
+
+    it("shuts down during startup and rejects later requests", function()
+      local starting_err, later_err, waited
+      server.ensure(function(err)
+        starting_err = err
+      end)
+      server._wait_job = function(job)
+        waited = job
+      end
+      server.shutdown()
+      server.request("thread/list", {}, function(err)
+        later_err = err
+      end)
+      assert.is_truthy(starting_err)
+      expect(later_err).to_be("Neovim is exiting")
+      expect(waited).to_be(42)
+      expect(#spawned).to_be(1)
     end)
   end)
 end)

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Codex `/rename` titles appear in the sessions pane, including renames made without another conversation turn.
+- Codex shutdown runs before other exit cleanup, waits for the owned server to terminate, and prevents callbacks from restarting it while Neovim exits.
 - Codex conversations resumed from a fresh Neovim wait for the owned app-server before starting their terminal, preventing the first launch from exiting while the socket is still starting.
 
 ### Added

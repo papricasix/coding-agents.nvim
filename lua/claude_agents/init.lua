@@ -487,6 +487,12 @@ function M.setup(opts)
       -- Marks every TermClose from here on as "Neovim is exiting", not "the user
       -- closed this chat" (see the ClaudeCodeSessionClose autocmd).
       M.state.shutting_down = true
+      -- Stop Codex before other cleanup can fail or drain callbacks that might
+      -- start it again. Only this Neovim's owned app-server is stopped.
+      local codex_server = package.loaded["claude_agents.codex.server"]
+      if codex_server then
+        pcall(codex_server.shutdown)
+      end
       -- Snapshot first: stopping an instance removes it from the registry, and
       -- mutating a table while iterating it may skip entries.
       local all = {}
@@ -525,11 +531,6 @@ function M.setup(opts)
         pcall(function()
           require("claude_agents.opencode.events").stop()
         end)
-      end
-      -- The Codex server this Neovim started, if it started one.
-      local codex_server = package.loaded["claude_agents.codex.server"]
-      if codex_server then
-        pcall(codex_server.stop)
       end
     end,
     desc = "Automatically stop Claude Code integration when exiting Neovim",

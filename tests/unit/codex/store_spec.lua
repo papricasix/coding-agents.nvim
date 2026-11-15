@@ -1,7 +1,7 @@
 require("tests.busted_setup")
 
 describe("Codex rollout store", function()
-  local store, transcript, decode, files
+  local store, transcript, decode, files, now
   local root = "01a1da57-0f6e-75a3-a0af-ac1df41a8799"
   local parent = "01a1da5c-3ebc-7ef2-9f22-1e2324c66701"
   local kid = "01a1da5c-5d0e-7640-a744-bdbedb08fb3f"
@@ -29,7 +29,7 @@ describe("Codex rollout store", function()
     package.loaded["claude_agents.agents.transcript"] = nil
     store = require("claude_agents.agents.codex_store")
     transcript = require("claude_agents.agents.transcript")
-    files = {}
+    files, now = {}, 100
     for _, name in ipairs({
       "rollout-2026-11-14T14-55-01-" .. root,
       "rollout-2026-11-14T15-00-40-" .. parent,
@@ -55,7 +55,7 @@ describe("Codex rollout store", function()
         return files[path] and files[path]:match("^[^\n]+")
       end,
       now = function()
-        return 100
+        return now
       end,
     }
   end)
@@ -71,6 +71,29 @@ describe("Codex rollout store", function()
     assert.equals(1, sum.removed)
     assert_contains(store.content(store.path(root)), "Done with probe one.")
     assert.equals("/proj", store.cwd_of(store.path(root)))
+  end)
+  it("shows persisted Codex names instead of the first prompt", function()
+    local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
+    files[index] = vim.json.encode({ id = root, thread_name = "Renamed conversation" }) .. "\n"
+    assert.equals("Renamed conversation", summary(root).title)
+  end)
+  it("refreshes a rename without another conversation turn", function()
+    local path = store.path(root)
+    local before = summary(root)
+    local added, removed = before.added, before.removed
+    local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
+    files[index] = vim.json.encode({ id = root, thread_name = "First name" }) .. "\n"
+    now = now + 3
+    assert.is_true(transcript.stale(path))
+    assert.equals("First name", summary(root).title)
+    files[index] = files[index] .. vim.json.encode({ id = root, thread_name = "Next name" }) .. "\n"
+    now = now + 3
+    assert.is_true(transcript.stale(path))
+    local renamed = summary(root)
+    assert.equals("Next name", renamed.title)
+    assert.equals(added, renamed.added)
+    assert.equals(removed, renamed.removed)
+    assert.is_false(transcript.stale(path))
   end)
   it("exposes child transcripts and descriptors for Tasks", function()
     summary(parent)

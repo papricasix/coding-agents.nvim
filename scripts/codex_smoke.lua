@@ -531,6 +531,16 @@ wait(5000, function()
 end)
 check("the agents store exposes the Codex subagent", #child_rows >= 2)
 
+-- A TUI rename must reach the shared sessions parser without another turn.
+type_prompt(tab_buf, "/rename Codex renamed smoke")
+local renamed = wait(6000, function()
+  require("claude_agents.agents.transcript").summary(store.path(thread), function(value)
+    sum = value
+  end)
+  return sum and sum.title == "Codex renamed smoke"
+end)
+check("a TUI rename updates the sessions title without a new turn", renamed)
+
 if vim.env.CODEX_SMOKE_CAPTURE and vim.env.CODEX_SMOKE_CAPTURE ~= "" then
   vim.fn.writefile(vim.api.nvim_buf_get_lines(tab_buf, 0, -1, false), vim.env.CODEX_SMOKE_CAPTURE)
 end
@@ -577,7 +587,8 @@ end)
 check("a closed tab's thread is no longer followed", bridge.get(thread) == nil)
 check("a thread that was used is kept", codex.rollout_path(thread) ~= nil)
 
--- 6. The server goes with Neovim.
+-- 6. Explicit stop removes the socket. codex_shutdown_smoke.lua separately
+-- quits Neovim with running terminals and verifies the owned PIDs disappear.
 local socket = server.socket_path()
 server.stop()
 check("the server's socket is gone", uv.fs_lstat(socket) == nil)

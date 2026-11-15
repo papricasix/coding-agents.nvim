@@ -118,7 +118,7 @@ OpenCode service ── HTTP ──▶ opencode/api.lua (sessions, permission re
 
 `backend.lua` also recognizes Codex's UUIDv7 thread IDs. `codex/launch.lua` creates and persists a thread before launching `codex resume <id> --remote unix://<socket>`. `codex/threads.lua` names, forks and removes unused threads. Providers use the same launch contract as OpenCode.
 
-`codex/server.lua` owns one lazy app-server per Neovim. `codex/ws.lua` implements the masked WebSocket client over a Unix socket, and `codex/rpc.lua` handles requests, notifications and server requests. Streamed text deltas are opted out. The server exits at `VimLeavePre`.
+`codex/server.lua` owns one lazy app-server per Neovim. `codex/ws.lua` implements the masked WebSocket client over a Unix socket, and `codex/rpc.lua` handles requests, notifications and server requests. Streamed text deltas are opted out. At `VimLeavePre`, `shutdown()` blocks new starts, stops the server before other cleanup, and waits up to three seconds for its job to exit (including Neovim's forced termination if needed). `stop()` remains restartable. `scripts/codex_shutdown_smoke.lua` verifies actual editor exit with idle, active, and stalled servers by checking the server and terminal PIDs from an outer observer.
 
 `codex/bridge.lua` subscribes to launched threads, translates notifications into the shared hook vocabulary, and follows child threads under their launch's root. `codex/tools.lua` translates tool items for both live events and history. Approval requests report waiting state; only the TUI answers them. Plan updates go to `plan_view`.
 

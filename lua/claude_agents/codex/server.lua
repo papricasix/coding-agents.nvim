@@ -80,6 +80,7 @@ local POLL_MS = 50
 
 ---@type ClaudeCodeCodexServerState
 local state = { status = "stopped", waiters = {}, stderr = {}, generation = 0 }
+local shutting_down = false
 
 ---@type table<integer, fun(method: string, params: table, request_id: any)>
 local listeners = {}
@@ -100,6 +101,12 @@ end
 
 M._stop_job = function(job)
   pcall(vim.fn.jobstop, job)
+end
+
+M._wait_job = function(job)
+  -- Keep the event loop alive for jobstop's SIGTERM -> SIGKILL escalation.
+  -- jobwait also drains on_exit; it returns immediately for an exited job.
+  pcall(vim.fn.jobwait, { job }, 3000)
 end
 
 M._exists = function(path)
@@ -381,6 +388,10 @@ end
 ---Start the server if needed and call back with its connection once it is ready.
 ---@param cb fun(err: string|nil, rpc: ClaudeCodeCodexRpc|nil)
 function M.ensure(cb)
+  if shutting_down then
+    cb("Neovim is exiting", nil)
+    return
+  end
   if state.status == "ready" and state.rpc then
     cb(nil, state.rpc)
     return
@@ -482,13 +493,24 @@ function M.is_ready()
   return state.status == "ready" and state.rpc ~= nil
 end
 
----Stop the server (Neovim exits). TUIs attached to it lose it.
+---Stop the server. TUIs attached to it lose it; a later request can restart it.
 function M.stop()
   if state.status == "stopped" then
     return
   end
-  teardown("Neovim is exiting", true)
+  teardown("the Codex server stopped", true)
   M._remove(M.socket_path())
+end
+
+---Stop the owned server on editor exit and wait for its process to terminate.
+---No callback drained here may restart it, including failed request callbacks.
+function M.shutdown()
+  shutting_down = true
+  local job = state.job
+  M.stop()
+  if job then
+    M._wait_job(job)
+  end
 end
 
 ---Test/reload helper.
@@ -497,6 +519,7 @@ function M._reset()
     M._stop_job(state.job)
   end
   state = { status = "stopped", waiters = {}, stderr = {}, generation = 0 }
+  shutting_down = false
   listeners, next_listener, contributions = {}, 1, {}
 end
 
