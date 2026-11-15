@@ -196,10 +196,25 @@ local views = {}
 local function gather(view)
   local rows = view.opts.rows and view.opts.rows() or subagents.rows(view.session_path, { live = nil })
   local row, agents = nil, {}
+  -- A run resumed with `resumeFromRunId` is one row under its newest launch, and
+  -- this float may have been opened from an earlier one (its Workflow call).
   for _, candidate in ipairs(rows) do
-    if candidate.kind == "workflow" and candidate.id == view.task_id then
-      row = candidate
-    elseif candidate.workflow == view.task_id then
+    if candidate.kind == "workflow" then
+      local match = candidate.id == view.task_id
+      for _, launch in ipairs(candidate.launches or {}) do
+        match = match or launch == view.task_id
+      end
+      if match then
+        row = candidate
+        break
+      end
+    end
+  end
+  if not row then
+    return nil, agents
+  end
+  for _, candidate in ipairs(rows) do
+    if candidate.kind ~= "workflow" and candidate.workflow == row.id then
       agents[#agents + 1] = candidate
     end
   end

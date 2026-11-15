@@ -82,6 +82,13 @@ describe("agents.subagents", function()
     })
   end
 
+  ---A message the run's coordinator sent it (`SendMessage`), as CLI 2.1.323 writes it.
+  local function coordinator(ts)
+    return '{"isSidechain":true,"type":"user","message":{"role":"user","content":"Next unit"},"timestamp":"'
+      .. iso(ts)
+      .. '","origin":{"kind":"coordinator"}}'
+  end
+
   local function fold_all()
     subagents.refresh(SESSION)
   end
@@ -439,6 +446,21 @@ describe("agents.subagents", function()
       agent("a", { first = NOW - 90, last = NOW - 5, tokens = 50000 })
       put(SESSION, { notification("a", NOW - 30) })
       expect(rows({ live = true })[1].state).to_be("running")
+    end)
+
+    it("counts a run sent more work from the message that set it going again", function()
+      -- As the CLI does: a run resumed for a five-minute job does not read a day.
+      agent("a", { first = NOW - 7200, last = NOW - 5, tokens = 50000 })
+      local log = fs[DIR .. "/agent-a.jsonl"]
+      log.data = log.data .. coordinator(NOW - 7000) .. "\n" .. coordinator(NOW - 300) .. "\n"
+      -- Without an end in between, a message sent while it worked changes nothing.
+      expect(rows({ live = true })[1].runtime_s).to_be(7200)
+
+      transcript.reset()
+      put(SESSION, { notification("a", NOW - 600) })
+      local row = rows({ live = true })[1]
+      expect(row.state).to_be("running")
+      expect(row.runtime_s).to_be(300)
     end)
 
     it("takes a foreground run's end from the Agent call's own result", function()
@@ -993,6 +1015,126 @@ describe("agents.subagents", function()
           row = rows({ live = true })[1]
           expect(row.state).to_be("stopped")
           expect(row.how).to_be("killed")
+        end)
+
+        it("draws an agent sent more work after its run as it went on, under the run", function()
+          -- `SendMessage` to a workflow's agent once its run has ended: the CLI
+          -- carries on in a transcript of the same id in the flat directory,
+          -- opening with a copy of everything the agent did in the run.
+          local session = launch(NOW - 3600)
+          session[#session + 1] = notification("a1", NOW - 900) -- an earlier unit's end
+          put(SESSION, session)
+          run_agent("a1", "find bugs", "Review", NOW - 3500)
+          put(RUN .. "/journal.jsonl", {
+            '{"type":"started","agentId":"a1","label":"find bugs","phase":"Review"}',
+            '{"type":"result","agentId":"a1","result":"ok"}',
+          }, NOW - 3400)
+          put(BASE .. "/workflows/wf_1.json", { vim.json.encode({ status = "completed" }) }, NOW - 3400)
+          agent("a1", { description = "find bugs", first = NOW - 3500, last = NOW - 5, tokens = 9000 })
+          local log = fs[DIR .. "/agent-a1.jsonl"]
+          log.data = log.data .. coordinator(NOW - 1800) .. "\n" .. coordinator(NOW - 120) .. "\n"
+
+          local drawn = {}
+          for _, row in ipairs(rows({ live = true })) do
+            drawn[#drawn + 1] = row.prefix .. row.id .. ":" .. row.state
+          end
+          expect(table.concat(drawn, "|")).to_be("wtask:done|└─a1:running")
+          local a1 = rows({ live = true })[2]
+          expect(a1.path).to_be(DIR .. "/agent-a1.jsonl")
+          expect(a1.workflow).to_be("wtask")
+          expect(a1.tokens).to_be(9000)
+          expect(a1.runtime_s).to_be(120)
+
+          -- Counted once, from the transcript that holds all of it.
+          local seen = {}
+          for _, run in ipairs(subagents.runs(SESSION)) do
+            seen[#seen + 1] = run.id .. "=" .. run.path
+          end
+          expect(table.concat(seen, "|")).to_be("a1=" .. DIR .. "/agent-a1.jsonl")
+        end)
+
+        it("counts the first unit after the run from the run's end", function()
+          put(SESSION, launch(NOW - 3600))
+          run_agent("a1", "find bugs", "Review", NOW - 3500)
+          put(RUN .. "/journal.jsonl", {
+            '{"type":"started","agentId":"a1","label":"find bugs","phase":"Review"}',
+            '{"type":"result","agentId":"a1","result":"ok"}',
+          }, NOW - 3400)
+          put(BASE .. "/workflows/wf_1.json", { vim.json.encode({ status = "completed" }) }, NOW - 3400)
+          agent("a1", { first = NOW - 3500, last = NOW - 5 })
+          local log = fs[DIR .. "/agent-a1.jsonl"]
+          log.data = log.data .. coordinator(NOW - 60) .. "\n"
+          expect(rows({ live = true })[2].runtime_s).to_be(60)
+        end)
+
+        it("draws a run resumed with resumeFromRunId as one row, standing as its newest launch", function()
+          local function relaunch(ts)
+            return {
+              vim.json.encode({
+                type = "assistant",
+                timestamp = iso(ts),
+                message = {
+                  role = "assistant",
+                  content = {
+                    {
+                      type = "tool_use",
+                      id = "toolu_wf2",
+                      name = "Workflow",
+                      input = { scriptPath = "/s.js", resumeFromRunId = "wf_1" },
+                    },
+                  },
+                },
+              }),
+              vim.json.encode({
+                type = "user",
+                timestamp = iso(ts),
+                message = {
+                  role = "user",
+                  content = { { type = "tool_result", tool_use_id = "toolu_wf2", content = "Workflow launched." } },
+                },
+                toolUseResult = {
+                  status = "async_launched",
+                  taskId = "wtask2",
+                  taskType = "local_workflow",
+                  workflowName = "review-changes",
+                  runId = "wf_1",
+                  summary = "Review the diff",
+                  transcriptDir = RUN,
+                },
+              }),
+            }
+          end
+          local lines = launch(NOW - 120)
+          lines[#lines + 1] = vim.json.encode({
+            type = "user",
+            timestamp = iso(NOW - 70),
+            message = { role = "user", content = { { type = "tool_result", tool_use_id = "toolu_s", content = "ok" } } },
+            toolUseResult = {
+              message = "Successfully stopped task: wtask (x)",
+              task_id = "wtask",
+              task_type = "local_workflow",
+            },
+          })
+          for _, line in ipairs(relaunch(NOW - 60)) do
+            lines[#lines + 1] = line
+          end
+          put(SESSION, lines)
+          run_agent("a1", "find bugs", "Review", NOW - 110)
+          run_agent("a2", "find more", "Review", NOW - 50)
+          put(RUN .. "/journal.jsonl", {
+            '{"type":"started","agentId":"a1","label":"find bugs","phase":"Review"}',
+            '{"type":"started","agentId":"a2","label":"find more","phase":"Review"}',
+          }, NOW - 5)
+
+          local out = rows({ live = true })
+          local drawn = {}
+          for _, row in ipairs(out) do
+            drawn[#drawn + 1] = row.prefix .. row.id .. ":" .. row.state
+          end
+          expect(table.concat(drawn, "|")).to_be("wtask2:running|├─a1:running|└─a2:running")
+          table.sort(out[1].launches)
+          expect(table.concat(out[1].launches, ",")).to_be("wtask,wtask2")
+          expect(out[2].workflow).to_be("wtask2")
         end)
       end)
 

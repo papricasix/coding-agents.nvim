@@ -880,6 +880,28 @@ describe("agents.transcript", function()
       append("/p/a.jsonl", { typed(T3, "p2", "and now this") })
       expect(fold("/p/a.jsonl").last_reply_ts).to_be(epoch(T3))
     end)
+
+    it("is not a message a run's coordinator sent it, which is noted on its own", function()
+      -- A subagent's transcript, sent another unit of work with `SendMessage`
+      -- (spelled as CLI 2.1.323 writes it).
+      local function sent(ts, parent)
+        return '{"parentUuid":"'
+          .. parent
+          .. '","isSidechain":true,"promptId":"pr","agentId":"a1","type":"user","message":{"role":"user","content":'
+          .. '"The coordinator sent a message while you were working:\\nNext unit"},"isMeta":true,"uuid":"u-'
+          .. parent
+          .. '","timestamp":"'
+          .. ts
+          .. '","origin":{"kind":"coordinator"},"userType":"external","cwd":"/proj"}'
+      end
+      put("/p/a.jsonl", { sent(T1, "c1"), edit_line("/proj/x.lua", 1, 0, T2), sent(T3, "c2") })
+      local sum = fold("/p/a.jsonl")
+      expect(sum.last_reply_ts).to_be(0)
+      expect(table.concat(sum.sent_ts, ",")).to_be(epoch(T1) .. "," .. epoch(T3))
+
+      put("/p/b.jsonl", { typed(T1, "p1") })
+      expect(#fold("/p/b.jsonl").sent_ts).to_be(0)
+    end)
   end)
 
   describe("incremental folding", function()

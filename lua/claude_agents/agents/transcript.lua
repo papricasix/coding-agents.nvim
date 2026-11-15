@@ -225,6 +225,7 @@ local config = nil
 ---@field first_ts number Epoch seconds of the first entry carrying a timestamp (0 until one is seen).
 ---@field first_at number The same moment with its fraction kept, for ordering runs started inside one second.
 ---@field last_reply_ts number Epoch seconds the user last said something to the conversation (0 until they have); see `note_reply`.
+---@field sent_ts number[] Epoch seconds of the messages a run's coordinator sent it (`SendMessage`), oldest first, the newest `SENT_KEPT`; see `note_sent`.
 ---@field tokens integer|nil Context size of the newest assistant turn: input, both cache reads/writes and output.
 ---@field agent_calls table<string, ClaudeCodeAgentsEvent> `Agent`/`Task` tool events, by tool_use id.
 ---@field agent_results table<string, ClaudeCodeAgentsTaskResult> Foreground subagent results, by tool_use id.
@@ -1790,7 +1791,19 @@ end
 --- Nothing the harness writes in the user's name carries it — not a task
 --- notification (`"kind":"task-notification"`), not an interrupt marker, a
 --- skill's instructions, a local command's echo or a subagent's hand-back.
-local HUMAN_ORIGIN = '"origin":{"kind":"human"}'
+local HUMAN_KIND = 'human"}'
+
+--- How the CLI marks a message the agent that started a run sent it — the
+--- coordinator's `SendMessage` — written into the run's own transcript as a user
+--- entry (CLI 2.1.323). A run that had ended and is sent one works again from
+--- that moment, which is what the CLI counts its runtime from.
+local COORDINATOR_KIND = 'coordinator"}'
+
+--- The field both are values of; the kind follows it.
+local ORIGIN_KEY = '"origin":{"kind":"'
+
+--- How many coordinator messages a summary keeps the times of, newest last.
+local SENT_KEPT = 64
 
 --- A tool result that is the user answering rather than a tool returning, by how
 --- its `toolUseResult` begins — the value straight after the key, so recognising
@@ -1844,6 +1857,21 @@ end
 local function note_reply(sum, ts)
   if ts > (sum.last_reply_ts or 0) then
     sum.last_reply_ts = ts
+  end
+end
+
+---Note that the run's coordinator sent it a message at `ts` (`COORDINATOR_KIND`).
+---@param sum ClaudeCodeAgentsSummary
+---@param ts number
+local function note_sent(sum, ts)
+  local sent = sum.sent_ts
+  if not sent then
+    sent = {}
+    sum.sent_ts = sent
+  end
+  sent[#sent + 1] = ts
+  if #sent > SENT_KEPT then
+    table.remove(sent, 1)
   end
 end
 
@@ -1994,13 +2022,25 @@ function M._fold_line(sum, line)
   local is_result = result_at ~= nil or (user_at and line:find('"type":"tool_result"', 1, true) ~= nil) or false
 
   -- The user speaking to the conversation, in either of the two entries the CLI
-  -- writes that as (see `HUMAN_ORIGIN`). One scan for both, ahead of the branches
-  -- below because neither of them sees a prompt queued mid-turn. An unescaped
-  -- match is a field of the entry and not a message quoting one; a tool result
-  -- is ruled out for the case nothing in the store has yet — a structured result
-  -- that happens to carry the same field — and is not scanned for it at all.
-  if ts > 0 and not is_result and line:find(HUMAN_ORIGIN, 1, true) then
-    note_reply(sum, ts)
+  -- writes that as (see `HUMAN_KIND`), and the coordinator speaking to a run
+  -- (`COORDINATOR_KIND`). One scan for all of them, ahead of the branches below
+  -- because neither of them sees a prompt queued mid-turn. An unescaped match is
+  -- a field of the entry and not a message quoting one; a tool result is ruled
+  -- out for the case nothing in the store has yet — a structured result that
+  -- happens to carry the same field — and is not scanned for it at all.
+  if ts > 0 and not is_result then
+    local origin = line:find(ORIGIN_KEY, 1, true)
+    while origin do
+      local kind = origin + #ORIGIN_KEY
+      if line:sub(kind, kind + #HUMAN_KIND - 1) == HUMAN_KIND then
+        note_reply(sum, ts)
+        break
+      elseif line:sub(kind, kind + #COORDINATOR_KIND - 1) == COORDINATOR_KIND then
+        note_sent(sum, ts)
+        break
+      end
+      origin = line:find(ORIGIN_KEY, kind, true)
+    end
   end
 
   -- What the user typed, and what it followed. A rewind (`/rewind`, Esc Esc) is
@@ -2262,6 +2302,7 @@ local function new_summary(path)
     first_ts = 0,
     first_at = 0,
     last_reply_ts = 0,
+    sent_ts = {},
     lines = 0,
     prompts = {},
     rewinds = {},

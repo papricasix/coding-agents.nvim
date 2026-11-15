@@ -146,6 +146,9 @@ end
 ---@field path string Its transcript.
 ---@field started number Epoch seconds it started (`started_at`).
 ---@field mtime number Epoch seconds its transcript was last written (0 when it has none yet).
+---@field continues_workflow boolean|nil A workflow's agent sent another message after its run; see `collect_sources`.
+---@field ended_before number|nil When it last ended before this transcript went on: its workflow copy's last write.
+---@field workflow string|nil Set with `continues_workflow`: the task id of the workflow run it belongs to.
 
 ---Every subagent a session has started, in no particular order.
 ---
@@ -267,8 +270,10 @@ function M.runs(transcript_path)
   if type(transcript_path) ~= "string" then
     return out
   end
+  local flat = {}
   for _, agent in ipairs(M.scan(transcript_path)) do
     out[#out + 1] = agent
+    flat[agent.id] = agent
   end
   local sources = { transcript_path }
   for _, agent in ipairs(out) do
@@ -284,18 +289,25 @@ function M.runs(transcript_path)
         seen_runs[key] = true
         local run = M.scan_workflow(transcript_path, task)
         for _, agent in ipairs(run and run.agents or {}) do
-          out[#out + 1] = {
-            id = agent.id,
-            path = agent.path,
-            description = agent.label,
-            started = agent.started,
-            worktree = agent.worktree,
-            worktree_branch = agent.worktree_branch,
-            worktree_inherited = agent.worktree_inherited,
-            worktree_removed = agent.worktree_removed,
-            workflow = task.task_id,
-          }
-          sources[#sources + 1] = agent.path
+          local continued = flat[agent.id]
+          if continued then
+            -- Its continuation holds this copy's history too (`collect_sources`):
+            -- counted once, from there.
+            continued.workflow = continued.workflow or task.task_id
+          else
+            out[#out + 1] = {
+              id = agent.id,
+              path = agent.path,
+              description = agent.label,
+              started = agent.started,
+              worktree = agent.worktree,
+              worktree_branch = agent.worktree_branch,
+              worktree_inherited = agent.worktree_inherited,
+              worktree_removed = agent.worktree_removed,
+              workflow = task.task_id,
+            }
+            sources[#sources + 1] = agent.path
+          end
         end
       end
     end
@@ -347,6 +359,36 @@ end
 --- What a notification's status word means for the row.
 local ENDED = { completed = "done", killed = "stopped", stopped = "stopped", cancelled = "stopped" }
 
+---When a run's current stretch of work began.
+---
+---A run that ended and was then sent another message (`SendMessage`) works again
+---from that message, and the CLI counts its runtime from there: counted from the
+---transcript's first line, a run resumed for a five-minute job read a day. The
+---message is the first one its coordinator sent at or after the end it resumed
+---from — its last notification, or for a workflow's agent the end of its run in
+---the workflow (`ended_before`). A message sent while it was still working
+---changes nothing, and an interim notification is no end.
+---@param agent ClaudeCodeSubagent
+---@param sum ClaudeCodeAgentsSummary|nil
+---@param note ClaudeCodeAgentsTaskResult|nil
+---@param first number
+---@return number
+local function stretch_start(agent, sum, note, first)
+  local ended = agent.ended_before
+  if note and not note.interim and note.ts and (not ended or note.ts > ended) then
+    ended = note.ts
+  end
+  if not ended then
+    return first
+  end
+  for _, ts in ipairs(sum and sum.sent_ts or {}) do
+    if ts >= ended then
+      return ts
+    end
+  end
+  return math.max(first, ended)
+end
+
 ---@class ClaudeCodeSubagentRow
 ---@field kind "subagent"|"shell"
 ---@field id string An agent id, or a shell's task id.
@@ -369,6 +411,7 @@ local ENDED = { completed = "done", killed = "stopped", stopped = "stopped", can
 ---@field events integer|nil Monitors: how many events it has delivered.
 ---@field run_id string|nil Workflows: the run.
 ---@field agents integer|nil Workflows: how many agents it has started.
+---@field launches string[]|nil Workflows: every task id the run was launched under (`resumeFromRunId`), when more than its own.
 ---@field workflow string|nil A workflow's agent: the task id of the run it belongs to.
 ---@field phase string|nil A workflow's agent: the phase it ran in.
 ---@field path string|nil A workflow's agent: its transcript.
@@ -413,10 +456,11 @@ local function classify(agent, index, opts)
   end
 
   local recent = (opts.now - math.max(agent.mtime or 0, agent.started or 0)) < M.STALE_S
+  local since = stretch_start(agent, sum, note, first)
   if opts.live or recent then
-    return "running", live_tokens, math.max(0, opts.now - first)
+    return "running", live_tokens, math.max(0, opts.now - since)
   end
-  return "stopped", live_tokens, math.max(0, last - first)
+  return "stopped", live_tokens, math.max(0, last - since)
 end
 
 --- What a shell's notification status means for its row.
@@ -963,13 +1007,29 @@ end
 
 ---Every transcript of a session that is already folded — its own, its subagents',
 ---and its workflow runs' agents' — with the runs found on the way.
+---
+---Two records of the CLI's need joining here (both CLI 2.1.323):
+---
+---  * **A workflow's agent sent another message** (`SendMessage`, after its run
+---    ended) goes on in a new transcript in the session's flat `subagents/`
+---    directory, under the same agent id: `continuations`. That transcript opens
+---    with a copy of the agent's whole run in the workflow and then carries on,
+---    so it is the agent's record, and the copy under `workflows/<runId>/` is
+---    not read. The agent stays in the tree under its run; the continuation's
+---    own descriptor names no parent.
+---  * **A run resumed with `resumeFromRunId`** is launched under a task id of its
+---    own with the same run id, and the run's directory, journal and record are
+---    the one run's. It is one row, standing as its newest launch does
+---    (`superseded` maps every other launch to that one).
 ---@param transcript_path string
 ---@return ClaudeCodeSubagent[] agents The session's own subagents.
 ---@return { sum: table, parent: string|nil, path: string }[] sources
 ---@return table<string, ClaudeCodeWorkflowRun> runs By task id.
 ---@return table[] run_agents Tree nodes for the runs' agents.
+---@return table<string, string> superseded Task id of an earlier launch of a run -> its newest launch.
 local function collect_sources(transcript_path)
   local agents = M.scan(transcript_path)
+  local flat = {}
   ---@type { sum: table, parent: string|nil, path: string }[]
   local sources = {}
   local session = transcript.get(transcript_path)
@@ -977,6 +1037,7 @@ local function collect_sources(transcript_path)
     sources[#sources + 1] = { sum = session, path = transcript_path }
   end
   for _, agent in ipairs(agents) do
+    flat[agent.id] = agent
     local sum = transcript.get(agent.path)
     if sum then
       sources[#sources + 1] = { sum = sum, parent = agent.id, path = agent.path }
@@ -990,25 +1051,44 @@ local function collect_sources(transcript_path)
   local runs = {}
   ---@type table[]
   local run_agents = {}
+  ---@type table<string, string[]> Run id -> the task ids it was launched under.
+  local launches = {}
+  local launched = {}
   local next_source = 1
   while next_source <= #sources do
     local source = sources[next_source]
     for task_id, task in pairs(source.sum.tasks or {}) do
       if task.task_type == "workflow" and not runs[task_id] then
-        local run = M.scan_workflow(transcript_path, task)
-        if run then
-          runs[task_id] = run
-          for _, agent in ipairs(run.agents) do
-            run_agents[#run_agents + 1] = {
-              kind = "workflow_agent",
-              id = agent.id,
-              parent_id = task_id,
-              started = agent.started,
-              agent = agent,
-            }
-            local sum = transcript.get(agent.path)
-            if sum then
-              sources[#sources + 1] = { sum = sum, parent = agent.id, path = agent.path }
+        local key = task.run_id or task_id
+        local earlier = launches[key]
+        if earlier then
+          runs[task_id] = runs[earlier[1]]
+          earlier[#earlier + 1] = task_id
+          launched[task_id] = task
+        else
+          local run = M.scan_workflow(transcript_path, task)
+          if run then
+            runs[task_id] = run
+            launches[key] = { task_id }
+            launched[task_id] = task
+            for _, agent in ipairs(run.agents) do
+              local continued = flat[agent.id]
+              if continued then
+                continued.continues_workflow = true
+                continued.ended_before = math.max(continued.ended_before or 0, agent.mtime or 0)
+              end
+              run_agents[#run_agents + 1] = {
+                kind = "workflow_agent",
+                id = agent.id,
+                parent_id = task_id,
+                started = agent.started,
+                agent = agent,
+                continued = continued,
+              }
+              local sum = not continued and transcript.get(agent.path)
+              if sum then
+                sources[#sources + 1] = { sum = sum, parent = agent.id, path = agent.path }
+              end
             end
           end
         end
@@ -1016,7 +1096,31 @@ local function collect_sources(transcript_path)
     end
     next_source = next_source + 1
   end
-  return agents, sources, runs, run_agents
+
+  local superseded = {}
+  for _, ids in pairs(launches) do
+    if #ids > 1 then
+      local function launched_at(id)
+        local task = launched[id]
+        return task.started_ts or task.ts or 0
+      end
+      local newest = ids[1]
+      for _, id in ipairs(ids) do
+        if launched_at(id) > launched_at(newest) then
+          newest = id
+        end
+      end
+      for _, id in ipairs(ids) do
+        if id ~= newest then
+          superseded[id] = newest
+        end
+      end
+    end
+  end
+  for _, node in ipairs(run_agents) do
+    node.parent_id = superseded[node.parent_id] or node.parent_id
+  end
+  return agents, sources, runs, run_agents, superseded
 end
 
 ---Where a foreground shell call that is still running writes its output.
@@ -1130,7 +1234,7 @@ function M.rows(transcript_path, opts)
     now = (opts and opts.now) or os.time(),
     checkpoints = opts and opts.checkpoints or nil,
   }
-  local agents, sources, runs, run_agents = collect_sources(transcript_path)
+  local agents, sources, runs, run_agents, superseded = collect_sources(transcript_path)
   local index = { notes = {}, results = {}, calls = {}, stops = {}, events = {} }
 
   for _, source in ipairs(sources) do
@@ -1174,21 +1278,32 @@ function M.rows(transcript_path, opts)
   ---@type table[]
   local nodes = {}
   for _, agent in ipairs(agents) do
-    nodes[#nodes + 1] = agent
+    -- A workflow's agent that went on is drawn as that agent, under its run.
+    if not agent.continues_workflow then
+      nodes[#nodes + 1] = agent
+    end
   end
   for _, node in ipairs(run_agents) do
     nodes[#nodes + 1] = node
   end
+  ---@type table<string, string[]> A run's newest launch -> every launch of it.
+  local launches = {}
+  for old, newest in pairs(superseded) do
+    launches[newest] = launches[newest] or { newest }
+    table.insert(launches[newest], old)
+  end
   for _, source in ipairs(sources) do
     for task_id, shell in pairs(source.sum.tasks or {}) do
-      nodes[#nodes + 1] = {
-        kind = shell.task_type == "workflow" and "workflow" or "shell",
-        id = task_id,
-        parent_id = source.parent,
-        started = shell.started_ts or shell.ts or 0,
-        shell = shell,
-        transcript = source.path,
-      }
+      if not superseded[task_id] then
+        nodes[#nodes + 1] = {
+          kind = shell.task_type == "workflow" and "workflow" or "shell",
+          id = task_id,
+          parent_id = source.parent,
+          started = shell.started_ts or shell.ts or 0,
+          shell = shell,
+          transcript = source.path,
+        }
+      end
     end
   end
   if #nodes == 0 then
@@ -1272,11 +1387,19 @@ function M.rows(transcript_path, opts)
             how = st.how,
             ended = st.ended,
             agents = run and #run.agents or nil,
+            launches = launches[agent.id],
             transcript = agent.transcript,
           }
         elseif agent.kind == "workflow_agent" then
           local wa = agent.agent
-          local state, tokens, runtime = M.workflow_agent_state(wa, run_states[agent.parent_id] or "stopped", opts)
+          local continued = agent.continued
+          local state, tokens, runtime
+          if continued then
+            -- How it stands is its continuation's: it was sent work after the run.
+            state, tokens, runtime = classify(continued, index, opts)
+          else
+            state, tokens, runtime = M.workflow_agent_state(wa, run_states[agent.parent_id] or "stopped", opts)
+          end
           out[#out + 1] = {
             kind = "subagent",
             id = agent.id,
@@ -1284,12 +1407,13 @@ function M.rows(transcript_path, opts)
             description = wa.label,
             phase = wa.phase,
             workflow = agent.parent_id,
-            path = wa.path,
+            path = continued and continued.path or wa.path,
             depth = depth,
             prefix = prefix,
             state = state,
             tokens = tokens,
             runtime_s = runtime,
+            worktree = continued and continued.worktree or wa.worktree,
           }
         elseif agent.kind == "shell" then
           local shell = agent.shell
