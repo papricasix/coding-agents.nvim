@@ -2957,6 +2957,73 @@ describe("agents.model", function()
       expect(drawn()).to_be(own .. "/a.lua +10 -2|" .. own .. "/b.lua +1 -0")
     end)
 
+    describe("another checkout of the repository", function()
+      -- A worktree beside the project (`git worktree add ../proj-review`, or
+      -- `EnterWorktree` with a path): neither the CLI's layout nor a run's record
+      -- names it, so git says which checkout each file is in.
+      local REVIEW = "/proj-review"
+      local CHECKOUTS = {
+        {
+          prefix = REVIEW .. "/",
+          checkout = { root = REVIEW, linked = true, repository = "/proj/.git", branch = "review" },
+        },
+        {
+          prefix = "/proj/",
+          checkout = { root = "/proj", linked = false, repository = "/proj/.git", branch = "main" },
+        },
+        { prefix = "/other/", checkout = { root = "/other", linked = false, repository = "/other/.git" } },
+      }
+
+      before_each(function()
+        package.loaded["claude_agents.agents.git"].checkout_of = function(path)
+          for _, known in ipairs(CHECKOUTS) do
+            if path:sub(1, #known.prefix) == known.prefix then
+              return known.checkout
+            end
+          end
+          return nil
+        end
+      end)
+
+      after_each(function()
+        package.loaded["claude_agents.agents.git"].checkout_of = nil
+      end)
+
+      it("heads the main checkout's files when the session works in a worktree", function()
+        summaries.aaa.worktree = { path = REVIEW, name = "proj-review", original_cwd = "/proj" }
+        summaries.aaa.files = {
+          [REVIEW .. "/a.lua"] = file(10, 2, 100),
+          ["/proj/docs/journal.md"] = file(5, 0, 110),
+          ["/tmp/scratch/notes.md"] = file(1, 0, 120),
+          ["/other/x.lua"] = file(2, 0, 130),
+        }
+        summaries.aaa.order = { REVIEW .. "/a.lua", "/proj/docs/journal.md", "/tmp/scratch/notes.md", "/other/x.lua" }
+        model.attach(1, "/proj")
+        model.select("aaa")
+        -- Outside git and in another repository: not a checkout of this one.
+        expect(drawn()).to_be(
+          REVIEW
+            .. "/a.lua +10 -2|/tmp/scratch/notes.md +1 -0|/other/x.lua +2 -0|── proj|/proj/docs/journal.md +5 -0"
+        )
+        local rule = model.changes()[4]
+        expect(rule.root).to_be("/proj")
+        expect(rule.branch).to_be("main")
+        expect(rule.agent_id).to_be_nil()
+        expect(model.changes()[5].root).to_be("/proj")
+      end)
+
+      it("still names a worktree inside the main checkout by the CLI's layout", function()
+        local gone = "/proj/.claude/worktrees/agent-y2"
+        summaries.aaa.worktree = { path = REVIEW, name = "proj-review", original_cwd = "/proj" }
+        summaries.aaa.files = { ["/proj/docs/journal.md"] = file(5, 0, 110) }
+        summaries.aaa.order = { "/proj/docs/journal.md" }
+        run("y2", { description = "try it" }, { [gone .. "/z.lua"] = file(1, 1, 120) }, { gone .. "/z.lua" })
+        model.attach(1, "/proj")
+        model.select("aaa")
+        expect(drawn()).to_be("── proj|/proj/docs/journal.md +5 -0|── try it|" .. gone .. "/z.lua +1 -1")
+      end)
+    end)
+
     it("heads a worktree's files inside each checkpoint's era", function()
       run("x1", { description = "rewrite", worktree = ROOT }, { [ROOT .. "/p.lua"] = file(4, 0, 50) }, {
         ROOT .. "/p.lua",

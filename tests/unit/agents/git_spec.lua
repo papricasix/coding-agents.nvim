@@ -463,6 +463,22 @@ describe("agents.git", function()
       assert.same({ path = "/w/proj-fix", name = "proj-fix", branch = "fix/thing" }, worktree)
     end)
 
+    it("names each file's checkout, one repository for all of them", function()
+      fs["/w/proj/.git/HEAD"] = "ref: refs/heads/main\n"
+      local main = git.checkout_of("/w/proj/docs/plan.md")
+      local fix = git.checkout_of("/w/proj-fix/lua/a.lua")
+      assert.same({ root = "/w/proj", linked = false, repository = "/w/proj/.git", branch = "main" }, main)
+      assert.same({ root = "/w/proj-fix", linked = true, repository = "/w/proj/.git", branch = "fix/thing" }, fix)
+      -- A directory is asked with its trailing separator, as for `root_of`.
+      expect(git.checkout_of("/w/proj-fix/").root).to_be("/w/proj-fix")
+    end)
+
+    it("tells another repository's checkout apart, and has none for a file outside git", function()
+      fs["/w/other/.git"] = "dir"
+      expect(git.checkout_of("/w/other/x.lua").repository).to_be("/w/other/.git")
+      expect(git.checkout_of("/home/me/.claude/memory/z.md")).to_be_nil()
+    end)
+
     it("keeps it while notes and journals are written in the main checkout", function()
       -- Work kept in a worktree for its commits still writes untracked files in
       -- the project beside it; the newest change alone would drop the mark at

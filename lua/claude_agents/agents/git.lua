@@ -363,6 +363,12 @@ end
 ---@type table<string, string|false>
 local roots = {}
 
+--- `[root] = { at, checkout }` for `checkout_of`, `checkout = false` for a working
+--- copy that is no git checkout (any more). Asked again after `CHECKOUT_TTL_MS`:
+--- a branch switch and `git worktree remove` write nothing a transcript would show.
+local checkouts = {}
+local CHECKOUT_TTL_MS = 2000
+
 ---The git working copy a file belongs to, remembered per directory.
 ---@param path string Absolute path of the file.
 ---@return string|nil root
@@ -381,6 +387,7 @@ end
 ---a `git init` is the one thing that changes the answer.
 function M.forget_roots()
   roots = {}
+  checkouts = {}
 end
 
 ---The start of a small file — a `.git` file, a `HEAD` — read with libuv alone,
@@ -452,6 +459,45 @@ end
 ---@return string
 local function basename(dir)
   return dir:match("([^/\\]+)[/\\]*$") or dir
+end
+
+---@class ClaudeCodeAgentsCheckoutOf A file's checkout, as `checkout_of` names it.
+---@field root string The working copy's top directory.
+---@field linked boolean A worktree added to the repository rather than its main checkout.
+---@field repository string One spelling of the repository's directory, equal for all its checkouts.
+---@field branch string|nil The branch checked out there.
+
+---The checkout a file is in: which working copy, of which repository, on which
+---branch. What sets the files of one checkout apart from another's in Changes.
+---
+---Remembered per working copy (and `root_of` per directory), so asking for every
+---file of a long session costs a table lookup each. libuv only.
+---@param path string Absolute path of the file (or a directory with a trailing separator).
+---@return ClaudeCodeAgentsCheckoutOf|nil
+function M.checkout_of(path)
+  local root = type(path) == "string" and M.root_of(path)
+  if not root then
+    return nil
+  end
+  local now = (uv and uv.now and uv.now()) or 0
+  local hit = checkouts[root]
+  if not hit or now - hit.at > CHECKOUT_TTL_MS then
+    local found = M.checkout(root)
+    ---@type ClaudeCodeAgentsCheckoutOf|false
+    local answer = false
+    if found then
+      local head = read_small(found.gitdir .. "/HEAD")
+      answer = {
+        root = root,
+        linked = found.linked,
+        repository = repository_key(found.common),
+        branch = head and head:match("^ref:%s*refs/heads/(.-)%s*$") or nil,
+      }
+    end
+    hit = { at = now, checkout = answer }
+    checkouts[root] = hit
+  end
+  return hit.checkout or nil
 end
 
 ---The worktree a session works in, read from where it changed things: the
@@ -558,6 +604,7 @@ end
 function M.reset()
   inflight = {}
   roots = {}
+  checkouts = {}
   M._runner = M.run
 end
 

@@ -2132,6 +2132,7 @@ end
 ---@field name string|nil What its rule says; see `section_name`.
 ---@field owner ClaudeCodeSubagentRun|nil The run that worked there.
 ---@field owned boolean|nil `owner` was given it, rather than inheriting it.
+---@field branch string|nil The branch git says is checked out there, for a checkout no run was given.
 
 --- The CLI's own place for every worktree it makes — `--worktree`, `EnterWorktree`,
 --- a subagent's `isolation: "worktree"` — and so what still says a file was in
@@ -2184,15 +2185,35 @@ local function section_name(section)
   return section.root:match("([^/]+)$") or section.root
 end
 
+---The checkout the panes name files from, for `section_of` to tell other
+---checkouts of the same repository by. nil outside git, or without the module.
+---@param dir string|nil
+---@return ClaudeCodeAgentsCheckoutOf|nil
+---@return table|nil git
+local function home_checkout(dir)
+  local ok, git = pcall(require, "claude_agents.agents.git")
+  if not ok or type(git.checkout_of) ~= "function" or type(dir) ~= "string" or dir == "" then
+    return nil, nil
+  end
+  return git.checkout_of(dir .. "/"), git
+end
+
 ---The worktree a changed file is in, when that is not where the panes name files
 ---from (`M.selected_cwd`): a root a run stated (a `WorktreeCreate` hook may put
----one anywhere), else the CLI's own layout.
+---one anywhere), else the CLI's own layout, else another git checkout of the
+---repository the panes name files from.
+---
+---The last is what finds a worktree beside the project (`git worktree add
+---../proj-review`, or `EnterWorktree` with a path), which neither of the others
+---can name, and the main checkout of a session that works in a worktree: a
+---journal or a note written there is another checkout's file all the same.
 ---@param path string
 ---@param by_key table<string, ClaudeCodeAgentsChangesSection> Grown with the worktrees found by layout.
 ---@param by_id table<string, ClaudeCodeSubagentRun>
 ---@param here string `utils.path_key` of the directory files are named from.
+---@param home { checkout: ClaudeCodeAgentsCheckoutOf|nil, git: table|nil, found: table<string, ClaudeCodeAgentsChangesSection> } What `home_checkout` said, and the checkouts git named so far.
 ---@return ClaudeCodeAgentsChangesSection|nil
-local function section_of(path, by_key, by_id, here)
+local function section_of(path, by_key, by_id, here, home)
   local utils = require("claude_agents.utils")
   local key = utils.path_key(path)
   local best = nil
@@ -2211,6 +2232,20 @@ local function section_of(path, by_key, by_id, here)
       local id = root:match("/agent%-([^/]+)$")
       best.owner = id and by_id[id] or nil
       by_key[root_key] = best
+    end
+  end
+  -- Kept out of `by_key`: the main checkout holds `.claude/worktrees/…`, and as a
+  -- root there it would be the prefix a file of such a worktree matched first.
+  if not best and home.checkout and home.git then
+    local theirs = home.git.checkout_of(path)
+    if theirs and theirs.repository == home.checkout.repository then
+      local root = utils.normalize_path(theirs.root)
+      local root_key = utils.path_key(root)
+      best = home.found[root_key] or by_key[root_key]
+      if not best then
+        best = { root = root, key = root_key, branch = theirs.branch }
+        home.found[root_key] = best
+      end
     end
   end
   if not best or here == best.key or here:sub(1, #best.key + 1) == best.key .. "/" then
@@ -2348,13 +2383,15 @@ function M.changes()
   -- Which worktree each file is in, when not the one files are named from.
   local worktrees, runs_by_id = run_worktrees(runs)
   local here = utils.path_key(M.selected_cwd() or "")
+  local home_co, home_git = home_checkout(M.selected_cwd())
+  local home = { checkout = home_co, git = home_git, found = {} }
   local section_cache = {}
   ---@param path string
   ---@return ClaudeCodeAgentsChangesSection|nil
   local function section_for(path)
     local hit = section_cache[path]
     if hit == nil then
-      hit = section_of(path, worktrees, runs_by_id, here) or false
+      hit = section_of(path, worktrees, runs_by_id, here, home) or false
       section_cache[path] = hit
     end
     return hit or nil
@@ -2384,7 +2421,7 @@ function M.changes()
       kind = "worktree",
       name = section.name,
       root = section.root,
-      branch = owner and owner.worktree_branch or nil,
+      branch = (owner and owner.worktree_branch) or section.branch,
       agent_id = owner and owner.id or nil,
       agent_path = owner and owner.path or nil,
       era = era,
