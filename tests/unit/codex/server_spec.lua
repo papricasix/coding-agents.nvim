@@ -153,6 +153,26 @@ describe("the Codex server", function()
       reader(nil, "HTTP/1.1 404 Not Found\r\n\r\n")
       assert_contains(closed, "404")
     end)
+
+    it("closes a connection that arrives after cancellation", function()
+      local connected, closed, reading = nil, 0, false
+      ws._connect = function(_, cb)
+        connected = cb
+      end
+      local sock = ws.connect("/x", { on_message = function() end, on_close = function() end })
+      sock.close()
+      connected(nil, {
+        close = function()
+          closed = closed + 1
+        end,
+        read_start = function()
+          reading = true
+        end,
+        write = function() end,
+      })
+      assert.equals(1, closed)
+      assert.is_false(reading)
+    end)
   end)
 
   describe("JSON-RPC", function()
@@ -382,6 +402,36 @@ describe("the Codex server", function()
       local result = bring_up()
       expect(result.err).to_be_nil()
     end)
+
+    for _, stage in ipairs({ "upgrade", "initialize" }) do
+      it("times out a stalled " .. stage .. " and permits retry", function()
+        codex.setup({ codex = { server_timeout_ms = 100 } })
+        local now, failed = 0, nil
+        server._now = function()
+          return now
+        end
+        server.ensure(function(err)
+          failed = err
+        end)
+        poll()
+        if stage == "initialize" then
+          handlers.on_open({})
+        end
+        local old_handlers = handlers
+        now = 101
+        assert.is_function(poll)
+        poll()
+        assert_contains(failed, "100 ms")
+        assert.equals("stopped", server.status().status)
+        assert.equals(42, stopped[1])
+        assert.is_nil(poll)
+        local result = bring_up()
+        assert.is_nil(result.err)
+        old_handlers.on_close("late callback")
+        assert.is_true(server.is_ready())
+        assert.equals(2, #spawned)
+      end)
+    end
 
     it("says when it went, and fails what was waiting on it", function()
       local heard, failed = {}, nil

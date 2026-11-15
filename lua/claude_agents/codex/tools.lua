@@ -32,7 +32,7 @@ function M.normalize(item)
           or ("@@ -1," .. #lines .. " +0,0 @@\n")
         diff = header .. table.concat(lines, "\n")
       end
-      changes[#changes + 1] = { path = path, kind = { type = change.type }, diff = diff }
+      changes[#changes + 1] = { path = path, kind = { type = change.type, move_path = change.move_path }, diff = diff }
     end
     out.changes = changes
   end
@@ -65,7 +65,8 @@ function M.calls(raw, cwd)
   end
   if item.type == "fileChange" then
     for index, change in ipairs(item.changes or {}) do
-      local path = common.absolute(change.path, cwd)
+      local destination = type(change.kind) == "table" and change.kind.move_path or nil
+      local path = common.absolute(type(destination) == "string" and destination or change.path, cwd)
       local kind = type(change.kind) == "table" and change.kind.type or change.kind
       local hunks = common.first_hunks("+++ " .. (path or "file") .. "\n" .. (change.diff or "")) or {}
       local input = { file_path = path }

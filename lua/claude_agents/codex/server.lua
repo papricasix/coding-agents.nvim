@@ -77,6 +77,7 @@ local POLL_MS = 50
 ---@field err string|nil Why the last start failed.
 ---@field stderr string[] The server's last lines on stderr.
 ---@field generation integer Bumped by every start, so a stale callback can tell.
+---@field stop_startup fun()|nil Cancels the connection/initialization deadline.
 
 ---@type ClaudeCodeCodexServerState
 local state = { status = "stopped", waiters = {}, stderr = {}, generation = 0 }
@@ -97,6 +98,10 @@ local contributions = {}
 
 M._spawn = function(argv, opts)
   return vim.fn.jobstart(argv, opts)
+end
+
+M._now = function()
+  return uv().now()
 end
 
 M._stop_job = function(job)
@@ -247,6 +252,13 @@ local function settle(err)
   end
 end
 
+local function stop_startup()
+  if state.stop_startup then
+    state.stop_startup()
+    state.stop_startup = nil
+  end
+end
+
 ---Everything about the running server goes; waiters and requests fail.
 ---@param reason string
 ---@param stop_job boolean
@@ -256,6 +268,7 @@ local function teardown(reason, stop_job)
   state.status = "stopped"
   state.job, state.sock, state.rpc = nil, nil, nil
   state.generation = state.generation + 1
+  stop_startup()
   if sock then
     pcall(sock.close)
   end
@@ -303,6 +316,7 @@ local function connect(path, generation)
           return
         end
         rpc:notify("initialized")
+        stop_startup()
         state.status = "ready"
         state.err = nil
         settle(nil)
@@ -370,17 +384,15 @@ local function start()
   state.job = job
 
   local timeout = codex().config().server_timeout_ms
-  local started = uv().now()
-  local stop_polling
-  stop_polling = M._every(POLL_MS, function()
+  local started, connecting = M._now(), false
+  state.stop_startup = M._every(POLL_MS, function()
     if generation ~= state.generation or state.status ~= "starting" then
-      stop_polling()
-    elseif M._exists(path) then
-      stop_polling()
+      stop_startup()
+    elseif M._now() - started >= timeout then
+      teardown("the Codex server did not finish starting within " .. timeout .. " ms", true)
+    elseif not connecting and M._exists(path) then
+      connecting = true
       connect(path, generation)
-    elseif uv().now() - started > timeout then
-      stop_polling()
-      teardown("the Codex server did not open its socket within " .. timeout .. " ms", true)
     end
   end)
 end
@@ -515,6 +527,7 @@ end
 
 ---Test/reload helper.
 function M._reset()
+  stop_startup()
   if state.job then
     M._stop_job(state.job)
   end

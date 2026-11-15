@@ -128,4 +128,158 @@ describe("Codex rollout store", function()
     files[path] = files[path]:match("^[^\n]+") .. "\n"
     assert.equals("", store.content(store.path(root)))
   end)
+
+  describe("legacy history", function()
+    local path
+    local function append(kind, payload)
+      files[path] = files[path]
+        .. vim.json.encode({ type = kind, payload = payload, timestamp = "2026-11-14T14:00:00Z" })
+        .. "\n"
+    end
+    local function messages(role)
+      local rows = {}
+      for line in store.content(store.path(root)):gmatch("([^\n]+)\n") do
+        local record = vim.json.decode(line)
+        if record.type == role and record.message.content[1].type == "text" then
+          rows[#rows + 1] = record.message.content[1].text
+        end
+      end
+      return rows
+    end
+    before_each(function()
+      files = {}
+      path = "rollout-2026-11-14T14-00-00-" .. root .. ".jsonl"
+      files[path] = ""
+      append("session_meta", { id = root, cwd = "/proj", history_mode = "legacy" })
+      append("event_msg", { type = "task_started", turn_id = "one" })
+    end)
+
+    it("shows paired messages once, including across tail reads and repeated turns", function()
+      append("event_msg", { type = "user_message", message = "find the legacy needle" })
+      assert.same({ "find the legacy needle" }, messages("user"))
+      append("response_item", {
+        type = "message",
+        role = "user",
+        content = { { type = "input_text", text = "find the legacy needle" } },
+      })
+      append("response_item", {
+        type = "message",
+        role = "assistant",
+        content = { { type = "output_text", text = "found it" } },
+      })
+      assert.same({ "found it" }, messages("assistant"))
+      append("event_msg", { type = "agent_message", message = "found it" })
+      assert.same({ "found it" }, messages("assistant"))
+      assert.same({ "find the legacy needle" }, messages("user"))
+      assert.equals("find the legacy needle", summary(root).first_prompt)
+      local hits
+      transcript.search(store.path(root), transcript.compile_query("legacy needle"), {}, function(matches)
+        hits = matches
+      end)
+      assert.equals(1, #hits)
+      append("event_msg", { type = "task_started", turn_id = "two" })
+      append("event_msg", { type = "user_message", message = "find the legacy needle" })
+      assert.same({ "find the legacy needle", "find the legacy needle" }, messages("user"))
+    end)
+
+    it("recovers legacy patches, commands and MCP results for the shared parser", function()
+      append("event_msg", { type = "user_message", message = "rename the file" })
+      append("response_item", {
+        type = "function_call",
+        name = "exec_command",
+        call_id = "cmd",
+        arguments = '{"cmd":"cat new.txt"}',
+      })
+      store.content(store.path(root)) -- retain the pending call across tail reads
+      append("response_item", { type = "function_call_output", call_id = "cmd", output = "legacy command output" })
+      append("event_msg", {
+        type = "patch_apply_end",
+        call_id = "patch",
+        success = true,
+        changes = {
+          ["old.txt"] = {
+            type = "update",
+            move_path = "new.txt",
+            unified_diff = "@@ -1 +1 @@\n-old\n+new\n",
+          },
+        },
+      })
+      append("event_msg", {
+        type = "patch_apply_end",
+        call_id = "failed",
+        success = false,
+        changes = { ["bad.txt"] = { type = "add", content = "not written\n" } },
+      })
+      append("event_msg", {
+        type = "mcp_tool_call_end",
+        call_id = "mcp",
+        invocation = { server = "editor", tool = "open_files", arguments = { path = "new.txt" } },
+        result = { Ok = { content = { { type = "text", text = "opened" } } } },
+      })
+      local sum = summary(root)
+      assert.equals(1, sum.added)
+      assert.equals(1, sum.removed)
+      local content = store.content(store.path(root))
+      assert_contains(content, "/proj/new.txt")
+      assert_contains(content, "legacy command output")
+      assert_contains(content, "mcp__editor__open_files")
+      assert_contains(content, "opened")
+    end)
+
+    it("reads response-item-only histories and ignores paginated response duplicates", function()
+      append("response_item", {
+        type = "message",
+        role = "user",
+        content = { { type = "input_text", text = "older prompt" } },
+      })
+      append("response_item", {
+        type = "message",
+        role = "assistant",
+        content = { { type = "output_text", text = "older answer" } },
+      })
+      assert.same({ "older prompt" }, messages("user"))
+      assert.same({ "older answer" }, messages("assistant"))
+      files[path] = files[path]:gsub('"legacy"', '"paginated"')
+      store._reset()
+      append("event_msg", {
+        type = "item_completed",
+        item = {
+          type = "UserMessage",
+          id = "u",
+          content = { { type = "text", text = "older prompt" } },
+        },
+      })
+      append("event_msg", {
+        type = "item_completed",
+        item = {
+          type = "AgentMessage",
+          id = "a",
+          text = "older answer",
+        },
+      })
+      assert.same({ "older prompt" }, messages("user"))
+      assert.same({ "older answer" }, messages("assistant"))
+    end)
+
+    it("supports older metadata without history_mode and paired web-search records", function()
+      files[path] = ""
+      append("session_meta", { id = root, cwd = "/proj" })
+      append("event_msg", { type = "user_message", message = "old format prompt" })
+      append("response_item", {
+        type = "web_search_call",
+        id = "web",
+        action = { type = "search", query = "old format query" },
+      })
+      append("event_msg", {
+        type = "web_search_end",
+        call_id = "web",
+        query = "old format query",
+        action = { type = "search", query = "old format query" },
+      })
+      assert.equals("old format prompt", summary(root).first_prompt)
+      local _, uses = store.content(store.path(root)):gsub('"type":"tool_use"', "")
+      assert.equals(1, uses)
+      assert_contains(store.content(store.path(root)), "WebSearch")
+    end)
+  end)
 end)

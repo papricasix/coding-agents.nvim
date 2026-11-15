@@ -8,6 +8,7 @@ describe("launching Codex", function()
   local launch, threads, bridge, profiles, codex, session_state
   local created, forked, closed
   local server_ready, server_error
+  local model_requests
 
   local THREAD = "01a1da5a-a624-7512-81aa-170b29a20124"
   local NEW = "01a1da79-8890-7bd1-9b27-ef0bde9f6e0c"
@@ -36,7 +37,7 @@ describe("launching Codex", function()
     end
     codex = require("claude_agents.codex")
     codex.setup({})
-    server_ready, server_error = false, nil
+    server_ready, server_error, model_requests = false, nil, {}
     package.loaded["claude_agents.codex.server"] = {
       ensure_sync = function()
         if server_error then
@@ -49,7 +50,9 @@ describe("launching Codex", function()
         return function() end
       end,
       request = function() end,
-      request_sync = function() end,
+      request_sync = function(method, params)
+        model_requests[#model_requests + 1] = { method = method, params = params }
+      end,
       socket_path = function()
         return SOCKET
       end,
@@ -164,6 +167,14 @@ describe("launching Codex", function()
       expect(created[1].model).to_be("gpt-6-sol")
     end)
 
+    it("applies a profile model when resuming an existing thread", function()
+      launch.build("--resume " .. THREAD, ctx({ profile = "Codex · luna" }))
+      assert.equals("thread/resume", model_requests[1] and model_requests[1].method)
+      assert.equals("gpt-6-luna", model_requests[1].params.model)
+      assert.equals(THREAD, model_requests[1].params.threadId)
+      assert.equals(0, #created)
+    end)
+
     it("ignores another CLI's profile", function()
       local cmd, _, profile = launch.build("", ctx({ profile = "subscription" }))
       expect(profile).to_be_nil()
@@ -205,9 +216,40 @@ describe("launching Codex", function()
       launch.ended(NEW, {})
       expect(closed[1]).to_be(NEW)
     end)
+
+    it("does not delete a thread until its last terminal closes", function()
+      launch.build("", ctx({ for_tab = true }))
+      local tab = vim.api.nvim_get_current_tabpage()
+      launch.tab_started(tab, vim.api.nvim_create_buf(false, true))
+      launch.build("--resume " .. NEW, ctx())
+      launch.started(NEW, { agent_key = "second" })
+      launch.ended(NEW, { tab = tab })
+      assert.equals(0, #closed)
+      assert.equals("second", bridge.get(NEW).agent_key)
+      launch.ended(NEW, { agent_key = "second" })
+      assert.same({ NEW }, closed)
+      assert.is_nil(bridge.get(NEW))
+    end)
   end)
 
   describe("a tab", function()
+    it("does not stamp another backend after a toggle and profile switch", function()
+      local tab = vim.api.nvim_get_current_tabpage()
+      launch.build("", ctx({ for_tab = true }))
+      launch.tab_started(tab, vim.api.nvim_create_buf(false, true))
+      launch.build("", ctx({ for_tab = true })) -- toggle: no process starts
+      launch.ended(NEW, { tab = tab, keep = true })
+      assert.is_nil(launch.tab_session(tab))
+      local other_buf = vim.api.nvim_create_buf(false, true)
+      launch.tab_started(tab, other_buf)
+      assert.is_nil(vim.b[other_buf].claudecode_backend)
+      assert.is_nil(bridge.get(NEW))
+      -- A deliberate Codex relaunch still stamps and follows the thread.
+      launch.build("--resume " .. NEW, ctx({ for_tab = true }))
+      launch.tab_started(tab, other_buf)
+      assert.equals("codex", vim.b[other_buf].claudecode_backend)
+      assert.is_truthy(bridge.get(NEW))
+    end)
     it("keeps its thread across toggles, and stamps its terminal when it starts", function()
       local first = launch.build("", ctx({ for_tab = true }))
       local second = launch.build("", ctx({ for_tab = true }))

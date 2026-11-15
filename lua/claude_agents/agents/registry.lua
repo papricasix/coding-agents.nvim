@@ -103,6 +103,7 @@ local function end_opencode(session_id, term)
   pcall(function()
     require("claude_agents." .. term.backend .. ".launch").ended(term.target_id or session_id, {
       instance = term.instance,
+      agent_key = term.agent_key,
       keep = term.relaunching == true,
     })
   end)

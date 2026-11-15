@@ -96,6 +96,7 @@ local function sse(event, data)
   return "event: " .. event .. "\ndata: " .. vim.json.encode(data) .. "\n\n"
 end
 
+local profile_model_used = false
 local function fake_model(steps)
   local used, count = {}, 0
   local server = uv.new_tcp()
@@ -135,6 +136,9 @@ local function fake_model(steps)
         return
       end
       count = count + 1
+      if body:find("smoke profile prompt", 1, true) then
+        profile_model_used = profile_model_used or vim.json.decode(body).model == "gpt-5.6-luna"
+      end
       local items
       for index, step in ipairs(steps) do
         if not used[index] and (not step.match or body:find(step.match, 1, true)) then
@@ -315,6 +319,7 @@ require("claude_agents").setup({
   terminal = { provider = "native" },
   diff_opts = { provider = "native" },
   agents = { enabled = true },
+  profiles = { list = { { name = "smoke model", backend = "codex", model = "gpt-5.6-luna" } } },
 })
 
 local opened_by_codex = false
@@ -388,6 +393,7 @@ if mode == "fake" then
     tab = resume_tab,
     cwd = project,
     resume = true,
+    profile = "smoke model",
   })
   registry._spawn = spawn
   server._spawn = start_server
@@ -396,10 +402,18 @@ if mode == "fake" then
     return term and term.exited
   end)
   check("first resume keeps its terminal alive", term and not term.exited)
+  if term then
+    type_prompt(term.bufnr, "smoke profile prompt: reply ok")
+    wait(10000, function()
+      return profile_model_used
+    end)
+  end
+  check("a resumed TUI uses the profile's model for its next turn", profile_model_used)
   registry.stop(existing)
   wait(5000, function()
-    return codex.rollout_path(existing) == nil
+    return bridge.get(existing) == nil
   end)
+  server.request_sync("thread/delete", { threadId = existing })
   if vim.api.nvim_tabpage_is_valid(resume_tab) and #vim.api.nvim_list_tabpages() > 1 then
     vim.api.nvim_set_current_tabpage(resume_tab)
     vim.cmd("tabclose")
@@ -459,6 +473,13 @@ local mcp_ready = not mcp_err
   and mcp_status.data[1].tools
   and mcp_status.data[1].tools.open_files
 check("Codex discovered the open_files MCP tool", mcp_ready ~= nil and mcp_ready ~= false, mcp_err)
+local token =
+  require("claude_agents.opencode.mcp").service_config().headers[require("claude_agents.opencode.mcp").TOKEN_HEADER]
+local process_args = vim.fn.system({ "ps", "-p", tostring(vim.fn.jobpid(server.status().job)), "-o", "command=" })
+check(
+  "the running app-server's argv contains no MCP token",
+  vim.v.shell_error == 0 and process_args:find("app-server", 1, true) and not process_args:find(token, 1, true)
+)
 -- 2. A turn.
 wait(4000, function()
   local lines = vim.api.nvim_buf_get_lines(tab_buf, 0, -1, false)
@@ -575,16 +596,46 @@ local deleted = wait(10000, function()
 end)
 check("an agent's thread that saw no prompt is deleted when it stops", deleted)
 
--- 5. The tab's terminal closes: its thread stays, and is no longer followed.
+-- 5. Attach an agent to the tab's thread, then close each independently.
+local attached, attach_err = registry.launch(thread, {
+  win = vim.api.nvim_get_current_win(),
+  tab = agent_tab,
+  cwd = project,
+  resume = true,
+})
+check("a second terminal attaches to the same owned thread", attached ~= nil, attach_err)
+wait(2500, function()
+  return attached and attached.exited
+end)
+check("both terminals stay alive", attached and not attached.exited and vim.fn.jobwait({
+  vim.b[tab_buf].terminal_job_id,
+}, 0)[1] == -1)
+vim.fn.jobstop(vim.b[tab_buf].terminal_job_id)
+wait(5000, function()
+  return cx_launch.tab_session(tab) == nil
+end)
+local remaining = bridge.get(thread)
+check(
+  "closing the tab keeps the agent's tracking",
+  attached and remaining and remaining.agent_key == attached.agent_key
+)
+trail = {}
+if attached then
+  type_prompt(attached.bufnr, "smoke surviving attachment: reply ok")
+  wait(15000, function()
+    return trail.UserPromptSubmit and trail.Stop
+  end)
+end
+check("the surviving terminal still receives live turn events", trail.UserPromptSubmit and trail.Stop)
+registry.stop(thread)
+wait(5000, function()
+  return bridge.get(thread) == nil
+end)
 if vim.api.nvim_tabpage_is_valid(agent_tab) and #vim.api.nvim_list_tabpages() > 1 then
   pcall(vim.cmd, "tabclose")
 end
 vim.api.nvim_set_current_tabpage(tab)
-vim.fn.jobstop(vim.b[tab_buf].terminal_job_id)
-wait(5000, function()
-  return bridge.get(thread) == nil
-end)
-check("a closed tab's thread is no longer followed", bridge.get(thread) == nil)
+check("the thread is forgotten after its last terminal closes", bridge.get(thread) == nil)
 check("a thread that was used is kept", codex.rollout_path(thread) ~= nil)
 
 -- 6. Explicit stop removes the socket. codex_shutdown_smoke.lua separately

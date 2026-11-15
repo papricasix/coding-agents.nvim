@@ -11,15 +11,20 @@ function M.contribution()
   -- Codex -c splits keys on dots, retaining quote characters literally. The
   -- server name is already restricted to letters, digits, underscores and '-'.
   local prefix = "mcp_servers." .. endpoint.server_name()
+  local token_env = "CLAUDE_AGENTS_CODEX_MCP_TOKEN"
   return {
     args = {
       "-c",
       prefix .. ".url=" .. vim.json.encode(config.url),
       "-c",
-      prefix .. ".http_headers={ " .. vim.json.encode(endpoint.TOKEN_HEADER) .. " = " .. vim.json.encode(
-        config.headers[endpoint.TOKEN_HEADER]
-      ) .. " }",
+      prefix
+        .. ".env_http_headers={ "
+        .. vim.json.encode(endpoint.TOKEN_HEADER)
+        .. " = "
+        .. vim.json.encode(token_env)
+        .. " }",
     },
+    env = { [token_env] = config.headers[endpoint.TOKEN_HEADER] },
   }
 end
 

@@ -17,7 +17,8 @@ describe("Codex live events", function()
         end,
       }
     end
-    bridge._dispatch = function(event)
+    bridge._dispatch = function(event, tab, agent_key)
+      event.target_tab, event.target_agent = tab, agent_key
       events[#events + 1] = event
     end
     bridge.track(root, { tab = 3, kind = "tab", cwd = "/proj" })
@@ -91,5 +92,67 @@ describe("Codex live events", function()
     assert.equals(1, #events)
     bridge.handle("claude_agents/closed", {})
     assert.equals("StopFailure", events[#events].hook_event_name)
+  end)
+
+  it("keeps both attachments and existing children when either terminal closes", function()
+    local kid = "child"
+    bridge.handle("item/started", {
+      threadId = root,
+      item = { type = "subAgentActivity", kind = "started", agentThreadId = kid },
+    })
+    bridge.track(root, { tab = 3, kind = "agent", agent_key = "second", cwd = "/proj" })
+    events = {}
+    bridge.handle("turn/started", { threadId = root })
+    assert.equals(2, #events)
+    bridge.handle("item/completed", {
+      threadId = kid,
+      item = { type = "commandExecution", id = "cmd", command = "pwd" },
+    })
+    assert.equals(4, #events)
+    assert.equals("second", bridge.get(root).agent_key)
+    bridge.untrack(root, { agent_key = "second" })
+    assert.equals(3, bridge.get(root).tab)
+    assert.equals(3, bridge.get(kid).tab)
+    events = {}
+    bridge.handle("turn/completed", { threadId = root, turn = { status = "completed" } })
+    assert.equals(1, #events)
+    assert.equals(3, events[1].target_tab)
+    assert.equals("Stop", events[1].hook_event_name)
+    bridge.track(root, { tab = 4, kind = "tab", cwd = "/proj" })
+    bridge.untrack(root, { tab = 3 })
+    assert.equals(4, bridge.get(root).tab)
+    assert.equals(4, bridge.get(kid).tab)
+    bridge.untrack(root, { tab = 4 })
+    assert.is_nil(bridge.get(root))
+    assert.is_nil(bridge.get(kid))
+  end)
+
+  it("retains a child's independent attachment after its parent closes", function()
+    bridge.handle("item/started", {
+      threadId = root,
+      item = { type = "collabAgentToolCall", receiverThreadIds = { "child" } },
+    })
+    bridge.track("child", { tab = 4, kind = "tab", cwd = "/proj" })
+    bridge.untrack(root, { tab = 3 })
+    assert.equals("child", bridge.get("child").root)
+    events = {}
+    bridge.handle("turn/completed", { threadId = "child", turn = { status = "completed" } })
+    assert.equals(1, #events)
+    assert.equals("Stop", events[1].hook_event_name)
+    assert.is_nil(events[1].agent_id)
+  end)
+
+  it("does not treat a message back to the parent as a new child relationship", function()
+    bridge.handle("item/started", {
+      threadId = root,
+      item = { type = "collabAgentToolCall", receiverThreadIds = { "child" } },
+    })
+    bridge.track("child", { tab = 4, kind = "tab", cwd = "/proj" })
+    bridge.handle("item/started", {
+      threadId = "child",
+      item = { type = "collabAgentToolCall", receiverThreadIds = { root } },
+    })
+    assert.equals(root, bridge.get(root).root)
+    assert.equals(3, bridge.get(root).tab)
   end)
 end)

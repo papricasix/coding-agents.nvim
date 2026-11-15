@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- Codex MCP authentication uses an environment-backed header, keeping its token out of process arguments.
+- Resumed Codex conversations apply their profile's model; replacing a toggled Codex terminal clears its pending launch state.
+- Legacy Codex histories show messages and tool results, and file moves use the destination path in Changes and live events.
+- Several terminals can follow one owned Codex thread; closing one preserves tracking for the remaining attachments.
+- Codex startup times out across connection and initialization, cleans up cancelled connections, and allows a retry.
 - Codex `/rename` titles appear in the sessions pane, including renames made without another conversation turn.
 - Codex shutdown runs before other exit cleanup, waits for the owned server to terminate, and prevents callbacks from restarting it while Neovim exits.
 - Codex conversations resumed from a fresh Neovim wait for the owned app-server before starting their terminal, preventing the first launch from exiting while the socket is still starting.

@@ -224,6 +224,14 @@ function M.connect(path, handlers)
   end)
 
   M._connect(path, function(err, stream)
+    if finished then
+      if stream then
+        pcall(function()
+          stream:close()
+        end)
+      end
+      return
+    end
     if err or not stream then
       finish("could not connect to " .. path .. ": " .. tostring(err))
       return

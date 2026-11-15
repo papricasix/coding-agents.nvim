@@ -1,5 +1,6 @@
 ---Codex rollouts exposed as Claude-shaped transcripts at codex://<id>.jsonl.
 ---Only complete JSONL records are consumed; subsequent reads fold the new tail.
+local legacy = require("claude_agents.codex.legacy")
 local tools = require("claude_agents.codex.tools")
 local M = { PREFIX = "codex://" }
 local stores, locations, children, titles = {}, {}, {}, {}
@@ -148,18 +149,27 @@ end
 
 local function fold(store, record)
   local payload = record.payload or {}
-  if record.type ~= "event_msg" then
+  store.records = store.records + 1
+  if record.type == "session_meta" then
+    store.paginated = payload.history_mode == "paginated" or (payload.history_mode == nil and record.ordinal ~= nil)
     return
   end
-  if payload.type == "turn_aborted" then
+  if record.type == "event_msg" and payload.type == "turn_aborted" then
     message(store, "user", "[Request interrupted by user]", record.timestamp)
     return
   end
-  if payload.type ~= "item_completed" or type(payload.item) ~= "table" then
+  local raw
+  if record.type == "event_msg" and payload.type == "item_completed" then
+    raw = payload.item
+    store.paginated = true
+  elseif not store.paginated then
+    raw = legacy.item(record, store.legacy)
+  end
+  if type(raw) ~= "table" then
     return
   end
-  local item = tools.normalize(payload.item)
-  local key = (payload.turn_id or "") .. ":" .. (item.id or tostring(store.offset))
+  local item = tools.normalize(raw)
+  local key = (payload.turn_id or "") .. ":" .. (item.id or ("record-" .. store.records))
   if store.seen[key] then
     return
   end
@@ -236,6 +246,8 @@ function M.refresh(id, cb)
       offset = 0,
       parts = {},
       seen = {},
+      records = 0,
+      legacy = {},
       gen = store and store.gen + 1 or 1,
       ino = st.ino,
     }

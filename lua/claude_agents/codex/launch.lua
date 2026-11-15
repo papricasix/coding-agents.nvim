@@ -172,10 +172,10 @@ function M.build(cmd_args, ctx)
   if server_err then
     error("Codex: " .. server_err, 0)
   end
-  -- A picker selection also applies when persistence restores an existing thread.
-  if type(ctx.model) == "string" then
-    local model_err =
-      server.request_sync("thread/resume", { threadId = thread_id, model = ctx.model, excludeTurns = true })
+  -- The resolved profile/picker model also applies to resumed and restored
+  -- threads, which thread_for does not create with the selected model.
+  if type(model) == "string" then
+    local model_err = server.request_sync("thread/resume", { threadId = thread_id, model = model, excludeTurns = true })
     if model_err then
       error("Codex: " .. model_err, 0)
     end
@@ -269,17 +269,21 @@ end
 
 ---A launch's process ended.
 ---@param thread_id string|nil
----@param opts { tab: integer|nil, keep: boolean|nil }|nil
+---@param opts { tab: integer|nil, agent_key: string|nil, instance: table|nil, keep: boolean|nil }|nil
 ---       `keep`: it is about to be launched again (a restart), so an unused
 ---       thread is not deleted from under the relaunch.
 function M.ended(thread_id, opts)
   opts = opts or {}
-  if opts.tab and not opts.keep then
+  if opts.tab then
     tab_ids[opts.tab] = nil
   end
   if thread_id then
-    require("claude_agents.codex.bridge").untrack(thread_id)
-    if not opts.keep then
+    -- Toggles rebuild commands without starting a process. That pending build
+    -- cannot be applied to the next terminal, which may run another backend.
+    pending[thread_id] = nil
+    local bridge = require("claude_agents.codex.bridge")
+    bridge.untrack(thread_id, opts)
+    if not opts.keep and not bridge.get(thread_id) then
       M._threads.closed(thread_id)
     end
   end

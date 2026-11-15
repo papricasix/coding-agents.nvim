@@ -8,26 +8,46 @@ end
 M._dispatch = function(event, tab, agent_key)
   require("claude_agents.live_cursor").dispatch(event, tab, agent_key)
 end
-local tracked, unsubscribe = {}, nil
+local tracked, unsubscribe, sequence = {}, nil, 0
 
-local function dispatch(id, fields)
+local function each_owner(id, fn)
   local entry = tracked[id]
-  if not entry then
+  for _, owner in pairs(entry and entry.owners or {}) do
+    fn(owner)
+  end
+end
+
+local function dispatch(id, fields, only)
+  each_owner(id, function(owner)
+    if only and owner ~= only then
+      return
+    end
+    local event = {
+      session_id = owner.root,
+      cwd = owner.cwd,
+      codex = true,
+      transcript_path = "codex://" .. owner.root .. ".jsonl",
+      agent_id = id ~= owner.root and id or nil,
+    }
+    for key, value in pairs(fields) do
+      event[key] = value
+    end
+    local ok, err = pcall(M._dispatch, event, owner.tab, owner.agent_key)
+    if not ok then
+      logger.debug("codex", "dispatch failed:", tostring(err))
+    end
+  end)
+end
+
+local function add_owner(id, key, owner)
+  if tracked[id].owners[key] == owner then
     return
   end
-  local event = {
-    session_id = entry.root,
-    cwd = entry.cwd,
-    codex = true,
-    transcript_path = "codex://" .. entry.root .. ".jsonl",
-    agent_id = id ~= entry.root and id or nil,
-  }
-  for key, value in pairs(fields) do
-    event[key] = value
-  end
-  local ok, err = pcall(M._dispatch, event, entry.tab, entry.agent_key)
-  if not ok then
-    logger.debug("codex", "dispatch failed:", tostring(err))
+  tracked[id].owners[key] = owner
+  for child_id, entry in pairs(tracked) do
+    if entry.parent == id then
+      add_owner(child_id, key, owner)
+    end
   end
 end
 
@@ -46,13 +66,20 @@ local function subscribe(id)
 end
 
 local function child(parent, id)
-  if type(id) ~= "string" or tracked[id] then
+  if type(id) ~= "string" or id == parent then
     return
   end
-  local entry = vim.deepcopy(tracked[parent])
-  entry.parent, entry.waiting = parent, nil
-  tracked[id] = entry
-  subscribe(id)
+  local existing = tracked[id]
+  if existing and existing.parent ~= parent then
+    return
+  end
+  tracked[id] = existing or { parent = parent, owners = {} }
+  for key, owner in pairs(tracked[parent].owners) do
+    add_owner(id, key, owner)
+  end
+  if not existing then
+    subscribe(id)
+  end
 end
 
 local function show_plan(entry, markdown)
@@ -73,10 +100,12 @@ function M.handle(method, params)
     end
     return
   elseif method == "claude_agents/closed" then
-    for id, entry in pairs(tracked) do
-      if id == entry.root then
-        dispatch(id, { hook_event_name = "StopFailure" })
-      end
+    for id in pairs(tracked) do
+      each_owner(id, function(owner)
+        if id == owner.root then
+          dispatch(id, { hook_event_name = "StopFailure" }, owner)
+        end
+      end)
     end
     return
   end
@@ -87,9 +116,11 @@ function M.handle(method, params)
   end
   if method == "turn/started" then
     entry.waiting = false
-    if id == entry.root then
-      dispatch(id, { hook_event_name = "UserPromptSubmit" })
-    end
+    each_owner(id, function(owner)
+      if id == owner.root then
+        dispatch(id, { hook_event_name = "UserPromptSubmit" }, owner)
+      end
+    end)
   elseif method == "item/started" or method == "item/completed" then
     local item = tools.normalize(params.item)
     if item.type == "subAgentActivity" then
@@ -103,7 +134,7 @@ function M.handle(method, params)
         child(id, child_id)
       end
     end
-    for _, call in ipairs(tools.calls(item, entry.cwd)) do
+    for _, call in ipairs(tools.calls(item, M.get(id).cwd)) do
       dispatch(id, {
         hook_event_name = method == "item/started" and "PreToolUse" or "PostToolUse",
         tool_name = call.name,
@@ -113,7 +144,9 @@ function M.handle(method, params)
       })
     end
     if item.type == "plan" and method == "item/completed" then
-      show_plan(entry, item.text)
+      each_owner(id, function(owner)
+        show_plan(owner, item.text)
+      end)
     end
   elseif method == "thread/status/changed" then
     local status = type(params.status) == "table" and params.status or {}
@@ -149,51 +182,87 @@ function M.handle(method, params)
   elseif method == "turn/completed" then
     entry.waiting = false
     local status = (params.turn or {}).status
-    if id ~= entry.root then
-      dispatch(id, { hook_event_name = "SubagentStop" })
-    elseif status == "interrupted" then
-      if entry.kind == "tab" then
-        require("claude_agents.status").note_interrupt(entry.tab)
+    each_owner(id, function(owner)
+      if id ~= owner.root then
+        dispatch(id, { hook_event_name = "SubagentStop" }, owner)
+      elseif status == "interrupted" then
+        if owner.kind == "tab" then
+          require("claude_agents.status").note_interrupt(owner.tab)
+        end
+        if package.loaded["claude_agents.agents.model"] then
+          require("claude_agents.agents.model").note_interrupt(owner.root)
+        end
+      else
+        dispatch(id, { hook_event_name = status == "failed" and "StopFailure" or "Stop" }, owner)
       end
-      if package.loaded["claude_agents.agents.model"] then
-        require("claude_agents.agents.model").note_interrupt(entry.root)
-      end
-    else
-      dispatch(id, { hook_event_name = status == "failed" and "StopFailure" or "Stop" })
-    end
+    end)
   elseif method == "turn/plan/updated" then
     local lines = { type(params.explanation) == "string" and params.explanation or "# Plan" }
     for _, step in ipairs(params.plan or {}) do
       lines[#lines + 1] = (step.status == "completed" and "- [x] " or "- [ ] ") .. step.step
     end
-    show_plan(entry, table.concat(lines, "\n"))
+    each_owner(id, function(owner)
+      show_plan(owner, table.concat(lines, "\n"))
+    end)
   elseif method == "thread/deleted" or method == "thread/closed" then
-    if id == entry.root then
-      dispatch(id, { hook_event_name = "SessionEnd" })
-    end
+    each_owner(id, function(owner)
+      if id == owner.root then
+        dispatch(id, { hook_event_name = "SessionEnd" }, owner)
+      end
+    end)
     M.untrack(id)
   end
 end
 
 function M.track(id, info)
-  tracked[id] = {
+  local existing = tracked[id]
+  tracked[id] = existing or { owners = {} }
+  sequence = sequence + 1
+  local owner = {
     root = id,
     tab = info.tab,
     agent_key = info.agent_key,
     cwd = info.cwd,
     kind = info.kind,
     instance = info.instance,
+    sequence = sequence,
   }
+  local key = info.agent_key and ("agent:" .. info.agent_key) or ("tab:" .. tostring(info.tab))
+  add_owner(id, key, owner)
   if not unsubscribe then
     unsubscribe = M._server().listen(M.handle)
   end
-  dispatch(id, { hook_event_name = "SessionStart", source = "startup" })
-  subscribe(id)
+  dispatch(id, { hook_event_name = "SessionStart", source = "startup" }, owner)
+  if not existing then
+    subscribe(id)
+  end
 end
 
-function M.untrack(id)
+function M.untrack(id, opts)
+  if not opts then
+    -- A server-side close removes the thread and its descendants.
+    tracked[id] = nil
+    for thread, entry in pairs(tracked) do
+      if entry.parent == id then
+        M.untrack(thread)
+      end
+    end
+  end
   for thread, entry in pairs(tracked) do
-    if thread == id or entry.root == id then
+    for key, owner in pairs(entry.owners) do
+      local matches = true
+      if opts and opts.agent_key then
+        matches = owner.agent_key == opts.agent_key
+      elseif opts and opts.tab then
+        matches = owner.tab == opts.tab and not owner.agent_key
+      elseif opts and opts.instance then
+        matches = owner.instance == opts.instance
+      end
+      if owner.root == id and matches then
+        entry.owners[key] = nil
+      end
+    end
+    if next(entry.owners) == nil then
       tracked[thread] = nil
     end
   end
@@ -204,11 +273,19 @@ function M.untrack(id)
 end
 
 function M.get(id)
-  return id and tracked[id] or nil
+  -- MCP requests identify only a thread: prefer its most recent surviving
+  -- attachment. Live events are delivered to every attachment.
+  local latest
+  each_owner(id, function(owner)
+    if not latest or owner.sequence > latest.sequence then
+      latest = owner
+    end
+  end)
+  return latest
 end
 
 function M._reset()
-  tracked = {}
+  tracked, sequence = {}, 0
   if unsubscribe then
     unsubscribe()
     unsubscribe = nil

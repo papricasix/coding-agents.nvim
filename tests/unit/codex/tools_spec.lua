@@ -1,6 +1,18 @@
 require("tests.busted_setup")
 local tools = require("claude_agents.codex.tools")
 describe("Codex tool normalization", function()
+  it("attributes live and persisted moves to the destination", function()
+    for _, changes in ipairs({
+      { ["old.txt"] = { type = "update", move_path = "new.txt", unified_diff = "@@ -1 +1 @@\n-a\n+b\n" } },
+      { { path = "old.txt", kind = { type = "update", move_path = "new.txt" }, diff = "@@ -1 +1 @@\n-a\n+b\n" } },
+    }) do
+      local item = { type = "FileChange", id = "move", status = "completed", changes = changes }
+      local call = tools.calls(tools.normalize(item), "/proj")[1]
+      assert.equals("/proj/new.txt", call.input.file_path)
+      assert.equals("/proj/new.txt", call.result.filePath)
+      assert.equals(1, call.result.structuredPatch[1].newLines)
+    end
+  end)
   it("preserves added and deleted content without inventing a trailing blank line", function()
     local calls = tools.calls({
       type = "FileChange",
