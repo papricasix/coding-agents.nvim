@@ -129,6 +129,136 @@ describe("Codex rollout store", function()
     assert.equals("", store.content(store.path(root)))
   end)
 
+  describe("Tasks", function()
+    local tasks
+    local start = 1794664848
+    local function iso(epoch)
+      return os.date("!%Y-%m-%dT%H:%M:%S", math.floor(epoch))
+        .. string.format(".%03dZ", math.floor((epoch % 1) * 1000 + 0.5))
+    end
+    local function append(id, payload, at)
+      local path = "rollout-" .. id .. ".jsonl"
+      files[path] = files[path]
+        .. vim.json.encode({ type = "event_msg", timestamp = iso(at), payload = payload })
+        .. "\n"
+    end
+    local function rollout(id, meta)
+      meta.id, meta.cwd = id, "/proj"
+      files["rollout-" .. id .. ".jsonl"] = vim.json.encode({
+        type = "session_meta",
+        timestamp = meta.timestamp,
+        payload = meta,
+      }) .. "\n"
+    end
+    local function child()
+      rollout(kid, {
+        parent_thread_id = root,
+        thread_source = "subagent",
+        history_mode = "paginated",
+        timestamp = iso(start),
+        source = {
+          subagent = {
+            thread_spawn = {
+              parent_thread_id = root,
+              agent_path = "/root/reviewer",
+              agent_nickname = "Maxwell",
+            },
+          },
+        },
+      })
+    end
+    local function rows(at)
+      tasks.refresh(store.path(root))
+      return tasks.rows(store.path(root), { live = true, now = at })
+    end
+    before_each(function()
+      files = {}
+      package.loaded["claude_agents.agents.subagents"] = nil
+      tasks = require("claude_agents.agents.subagents")
+      rollout(root, { timestamp = iso(start), history_mode = "paginated", thread_source = "user" })
+    end)
+    after_each(function()
+      package.loaded["claude_agents.agents.subagents"] = nil
+    end)
+
+    it("excludes internal approval reviews from Tasks and Sessions", function()
+      rollout(kid, {
+        parent_thread_id = root,
+        thread_source = "guardian_review",
+        timestamp = iso(start),
+        source = { subagent = { other = "guardian" } },
+      })
+      rollout(parent, { thread_source = "guardian_review", timestamp = iso(start) })
+      assert.equals(1, #store.list("/proj"))
+      assert.same({}, rows(start + 90000))
+    end)
+
+    it("uses the task name and creation time before the child writes any messages", function()
+      child()
+      local row = rows(start + 5)[1]
+      assert.equals("/root/reviewer", row.description)
+      assert.equals(5, row.runtime_s)
+      assert.equals("running", row.state)
+    end)
+
+    it("reads the child's own end and times a resumed turn from its new start", function()
+      child()
+      append(kid, { type = "task_started", turn_id = "first", started_at = start }, start)
+      append(kid, { type = "task_complete", turn_id = "first", duration_ms = 2345 }, start + 3)
+      append(root, {
+        type = "item_completed",
+        item = {
+          type = "SubAgentActivity",
+          kind = "completed",
+          id = "forwarded-end",
+          agent_thread_id = kid,
+        },
+      }, start + 4)
+      local row = rows(start + 100)[1]
+      assert.equals("done", row.state)
+      assert.equals(2.345, row.runtime_s)
+      assert.equals(2.345, rows(start + 10000)[1].runtime_s)
+      append(kid, { type = "task_started", turn_id = "second", started_at = start + 3600 }, start + 3600)
+      row = rows(start + 3603)[1]
+      assert.equals("running", row.state)
+      assert.equals(3, row.runtime_s)
+      append(kid, { type = "task_complete", turn_id = "second", duration_ms = 4200 }, start + 3605)
+      row = rows(start + 7200)[1]
+      assert.equals("done", row.state)
+      assert.equals(4.2, row.runtime_s)
+    end)
+
+    it("stops an interrupted child's timer even while its parent is live", function()
+      child()
+      append(kid, { type = "task_started", turn_id = "first", started_at = start }, start)
+      append(kid, { type = "turn_aborted", turn_id = "first" }, start + 7)
+      local row = rows(start + 100)[1]
+      assert.equals("stopped", row.state)
+      assert.equals(7, row.runtime_s)
+    end)
+
+    it("leaves the runtime unknown when the child has no timestamps", function()
+      rollout(kid, { parent_thread_id = root, thread_source = "subagent", history_mode = "paginated" })
+      local row = rows(start + 100)[1]
+      assert.is_nil(row.runtime_s)
+      assert.equals("·", tasks.format_runtime(row.runtime_s))
+    end)
+
+    it("recognizes a resumed turn within the same second as the previous completion", function()
+      child()
+      append(kid, { type = "task_started", turn_id = "first" }, start)
+      append(kid, { type = "task_complete", turn_id = "first", duration_ms = 100 }, start + 0.1)
+      assert.equals("done", rows(start + 0.2)[1].state)
+      append(kid, { type = "task_started", turn_id = "second" }, start + 0.3)
+      local row = rows(start + 3.3)[1]
+      assert.equals("running", row.state)
+      assert.near(3, row.runtime_s, 0.001)
+      append(kid, { type = "task_complete", turn_id = "second", duration_ms = 4000 }, start + 4.3)
+      assert.equals("done", rows(start + 30)[1].state)
+      assert.equals(4, rows(start + 30)[1].runtime_s)
+    end)
+  end)
+
   describe("legacy history", function()
     local path
     local function append(kind, payload)

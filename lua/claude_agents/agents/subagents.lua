@@ -429,38 +429,45 @@ local function classify(agent, index, opts)
   local first = (sum and sum.first_ts and sum.first_ts > 0) and sum.first_ts or agent.started
   local last = (sum and sum.last_ts and sum.last_ts > 0) and sum.last_ts or agent.mtime
   local live_tokens = sum and sum.tokens or nil
+  local function elapsed(finish, start)
+    return start and start > 0 and finish and finish > 0 and math.max(0, finish - start) or nil
+  end
 
   local result = agent.tool_use_id and index.results[agent.tool_use_id]
   if result then
     return result.status == "completed" and "done" or "failed",
       result.tokens or live_tokens,
-      result.duration_ms and result.duration_ms / 1000 or math.max(0, last - first)
+      result.duration_ms and result.duration_ms / 1000 or elapsed(last, first)
   end
 
   -- A notification older than the transcript's newest line belongs to an earlier
-  -- stop: the agent was sent another message and is working again. Same-second
-  -- counts as ended, since the notification is written after the run's last line.
+  -- stop: the agent was sent another message and is working again. Coordinator
+  -- timestamps preserve the order of a stop and resume within the same second.
   -- An interim one ends nothing: the run waits on background work of its own and
   -- carries on when it reports, so it reads running while it could be.
-  local note = index.notes[agent.id]
-  if note and not note.interim and last <= note.ts then
+  -- A child's own end is authoritative. A forwarded report in its parent can
+  -- arrive later and omit the duration, or arrive after the child resumed.
+  local note = (sum and sum.task_notes and sum.task_notes[agent.id]) or index.notes[agent.id]
+  local sent = sum and sum.sent_ts or {}
+  local resumed = note and sent[#sent] and sent[#sent] > note.ts
+  if note and not note.interim and not resumed and last <= note.ts then
     return ENDED[note.status] or "failed",
       note.tokens or live_tokens,
-      note.duration_ms and note.duration_ms / 1000 or math.max(0, last - first)
+      note.duration_ms and note.duration_ms / 1000 or elapsed(last, first)
   end
 
   -- A foreground call the user interrupted or declined never gets a result.
   local call = agent.tool_use_id and index.calls[agent.tool_use_id]
   if call and not note and (call.status == "interrupted" or call.status == "rejected") then
-    return "stopped", live_tokens, math.max(0, last - first)
+    return "stopped", live_tokens, elapsed(last, first)
   end
 
   local recent = (opts.now - math.max(agent.mtime or 0, agent.started or 0)) < M.STALE_S
   local since = stretch_start(agent, sum, note, first)
   if opts.live or recent then
-    return "running", live_tokens, math.max(0, opts.now - since)
+    return "running", live_tokens, elapsed(opts.now, since)
   end
-  return "stopped", live_tokens, math.max(0, last - since)
+  return "stopped", live_tokens, elapsed(last, since)
 end
 
 --- What a shell's notification status means for its row.

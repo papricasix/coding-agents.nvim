@@ -101,6 +101,8 @@ Codex conversations appear in the agents view with `⬡`, including conversation
 
 Several terminals in the same Neovim can attach to one owned thread. Each receives its live events, and closing one leaves the others tracked. Since `open_files` requests identify the thread, they target its most recently attached terminal that is still open. Model changes apply to the shared thread.
 
+Tasks lists spawned subagents using their task paths or names. Internal Codex approval-review threads are excluded. The right-hand columns show tokens and elapsed time (`·` means unknown); completed times stay fixed, and a resumed subagent starts timing its next turn.
+
 A conversation already open in another Codex process may be read-only when resumed here: Codex allows only one writer. Close the original session before resuming it in Neovim, or use `agents = { resume_mode = "fork" }` to continue a separate copy. Restarting Neovim does not stop the original Codex process.
 
 Approvals are answered in the Codex TUI. **Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, and API-key profiles are not implemented for Codex yet.** Codex edits follow its own sandbox and approval configuration. `:checkhealth claude_agents` reports the executable, owned server, and history location.

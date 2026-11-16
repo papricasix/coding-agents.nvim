@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Codex Tasks excludes internal approval-review threads, shows subagent task names, and stops timers when the child finishes. Resumed turns restart their elapsed time; missing timestamps no longer count from 1970.
 - Codex MCP authentication uses an environment-backed header, keeping its token out of process arguments.
 - Resumed Codex conversations apply their profile's model; replacing a toggled Codex terminal clears its pending launch state.
 - Legacy Codex histories show messages and tool results, and file moves use the destination path in Changes and live events.

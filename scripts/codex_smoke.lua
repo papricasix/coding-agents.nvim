@@ -551,6 +551,27 @@ wait(5000, function()
   return #child_rows >= 2
 end)
 check("the agents store exposes the Codex subagent", #child_rows >= 2)
+local tasks = require("claude_agents.agents.subagents")
+local task_rows = {}
+local finished_child = wait(5000, function()
+  tasks.refresh(store.path(thread))
+  task_rows = tasks.rows(store.path(thread), { live = true })
+  return #task_rows == 1 and task_rows[1].state == "done"
+end)
+check("Tasks marks the actual Codex child finished while its parent stays open", finished_child)
+local child_row = task_rows[1]
+check("Tasks shows the child's task name", child_row and (child_row.description or ""):find("smoke_child", 1, true))
+local later = tasks.rows(store.path(thread), { live = true, now = os.time() + 3600 })[1]
+check(
+  "the completed child's runtime stays bounded and does not keep counting",
+  child_row and child_row.runtime_s and child_row.runtime_s < 60 and later and later.runtime_s == child_row.runtime_s
+)
+if vim.env.CODEX_SMOKE_CAPTURE and vim.env.CODEX_SMOKE_CAPTURE ~= "" then
+  local task_buf = vim.api.nvim_create_buf(false, true)
+  require("claude_agents.agents.render").subagents(task_buf, task_rows, { width = 70 })
+  vim.fn.writefile(vim.api.nvim_buf_get_lines(task_buf, 0, -1, false), vim.env.CODEX_SMOKE_CAPTURE .. ".tasks")
+  vim.api.nvim_buf_delete(task_buf, { force = true })
+end
 
 -- A TUI rename must reach the shared sessions parser without another turn.
 type_prompt(tab_buf, "/rename Codex renamed smoke")

@@ -73,6 +73,21 @@ local function root_of(id)
   return id
 end
 
+local function spawn_meta(meta)
+  local source = type(meta.source) == "table" and meta.source or {}
+  local subagent = type(source.subagent) == "table" and source.subagent or {}
+  return type(subagent.thread_spawn) == "table" and subagent.thread_spawn or {}, subagent
+end
+
+local function internal(meta)
+  local _, subagent = spawn_meta(meta)
+  return meta.thread_source == "thread_title" or meta.thread_source == "guardian_review" or subagent.other == "guardian"
+end
+
+local function epoch(timestamp)
+  return require("claude_agents.agents.transcript")._iso_to_epoch_precise(timestamp)
+end
+
 local function scan(force)
   local now = M._io.now()
   if not force and scanned_at and now - scanned_at < 3 then
@@ -90,10 +105,9 @@ local function scan(force)
         local record = decode(M._io.head(path))
         meta = record and record.type == "session_meta" and record.payload or nil
       end
-      if meta and type(meta.id) == "string" and meta.thread_source ~= "thread_title" then
+      if meta and type(meta.id) == "string" and not internal(meta) then
         id = meta.id
-        local source = type(meta.source) == "table" and meta.source or {}
-        local spawn = type(source.subagent) == "table" and source.subagent.thread_spawn or {}
+        local spawn = spawn_meta(meta)
         local parent = type(meta.parent_thread_id) == "string" and meta.parent_thread_id
           or (type(spawn) == "table" and spawn.parent_thread_id or nil)
         if not found[id] or st.mtime >= found[id].st.mtime then
@@ -130,21 +144,44 @@ local function message(store, role, content, ts, extra)
   write(store, record)
 end
 
-local function note_child(store, item, call_id)
+local function note_child(store, item, call_id, timestamp)
   local id = item.agentThreadId or (item.receiverThreadIds or {})[1]
   if type(id) ~= "string" then
     return
   end
   local root = root_of(store.id)
   children[root] = children[root] or {}
-  children[root][id] = children[root][id]
-    or {
-      agentType = "Codex",
-      description = item.agentPath or item.prompt or "Codex subagent",
-      toolUseId = call_id,
-      requestShape = "background",
-      parentAgentId = store.id ~= root and store.id or nil,
-    }
+  local meta = children[root][id] or { agentType = "Codex", requestShape = "background" }
+  children[root][id] = meta
+  meta.description = item.agentPath or item.prompt or meta.description
+  meta.toolUseId = meta.toolUseId or call_id
+  meta.parentAgentId = store.id ~= root and store.id or nil
+  meta.started = meta.started or (type(item.startedAtMs) == "number" and item.startedAtMs / 1000) or epoch(timestamp)
+end
+
+---A child's own turn end is available even when the parent kept no notification.
+local function task_ended(store, payload, timestamp, status)
+  local duration = tonumber(payload.duration_ms)
+  if not duration and store.turn_started and store.turn_started > 0 then
+    local finished = epoch(timestamp)
+    if finished > 0 then
+      duration = math.max(0, (finished - store.turn_started) * 1000)
+    end
+  end
+  write(store, {
+    type = "queue-operation",
+    operation = "enqueue",
+    timestamp = timestamp,
+    content = "<task-notification><task-id>"
+      .. store.id
+      .. "</task-id><status>"
+      .. status
+      .. "</status><summary>Codex subagent "
+      .. status
+      .. "</summary>"
+      .. (duration and ("<usage><duration_ms>" .. math.floor(duration) .. "</duration_ms></usage>") or "")
+      .. "</task-notification>",
+  })
 end
 
 local function fold(store, record)
@@ -156,7 +193,26 @@ local function fold(store, record)
   end
   if record.type == "event_msg" and payload.type == "turn_aborted" then
     message(store, "user", "[Request interrupted by user]", record.timestamp)
+    if store.is_child then
+      task_ended(store, payload, record.timestamp, "cancelled")
+    end
     return
+  end
+  if store.is_child and record.type == "event_msg" then
+    if payload.type == "task_started" or payload.type == "turn_started" then
+      store.turn_started = tonumber(payload.started_at) or epoch(record.timestamp)
+      -- The shared Tasks fold already uses coordinator timestamps to time a
+      -- resumed run. A system marker records the turn without inventing a prompt.
+      write(store, {
+        type = "system",
+        subtype = "task_started",
+        timestamp = record.timestamp,
+        origin = { kind = "coordinator" },
+      })
+    elseif payload.type == "task_complete" or payload.type == "turn_complete" then
+      task_ended(store, payload, record.timestamp, "completed")
+      return
+    end
   end
   local raw
   if record.type == "event_msg" and payload.type == "item_completed" then
@@ -204,7 +260,7 @@ local function fold(store, record)
   else
     for _, call in ipairs(tools.calls(item, store.cwd)) do
       if call.name == "Task" then
-        note_child(store, item, call.id)
+        note_child(store, item, call.id, ts)
       end
       message(store, "assistant", { { type = "tool_use", id = call.id, name = call.name, input = call.input } }, ts)
       message(store, "user", {
@@ -225,8 +281,10 @@ function M.refresh(id, cb)
   if not loc then
     local path = require("claude_agents.codex").rollout_path(id)
     local record = path and decode(M._io.head(path))
-    if record and record.payload then
-      loc = { path = path, cwd = record.payload.cwd, meta = record.payload }
+    if record and record.payload and not internal(record.payload) then
+      local meta = record.payload
+      local spawn = spawn_meta(meta)
+      loc = { path = path, cwd = meta.cwd, meta = meta, parent = meta.parent_thread_id or spawn.parent_thread_id }
       locations[id] = loc
     end
   end
@@ -242,6 +300,7 @@ function M.refresh(id, cb)
     store = {
       id = id,
       cwd = loc.cwd,
+      is_child = loc.parent ~= nil,
       path = loc.path,
       offset = 0,
       parts = {},
@@ -278,7 +337,7 @@ end
 local function meta_at(path)
   local root, id = path:match("^codex://([%x%-]+)/subagents/agent%-([%x%-]+)%.meta%.json$")
   local meta = root and children[root] and children[root][id]
-  return meta and vim.json.encode(meta) or nil
+  return meta and vim.json.encode(meta) or nil, meta
 end
 function M.content(path)
   local meta = meta_at(path)
@@ -298,6 +357,10 @@ function M.content(path)
   return store.content
 end
 function M.stat(path)
+  local json, meta = meta_at(path)
+  if meta then
+    return { size = #json, mtime = meta.started or 0, ino = 1 }
+  end
   local content = M.content(path)
   local store = stores[M.id_of(path)]
   if not store and not meta_at(path) then
@@ -334,8 +397,19 @@ function M.scandir(dir)
   children[root] = children[root] or {}
   for id, loc in pairs(locations) do
     if loc.parent and root_of(id) == root then
-      children[root][id] = children[root][id]
-        or { agentType = "Codex", requestShape = "background", parentAgentId = loc.parent ~= root and loc.parent or nil }
+      local spawn = spawn_meta(loc.meta)
+      local meta = children[root][id] or { requestShape = "background" }
+      children[root][id] = meta
+      meta.agentType = spawn.agent_role or loc.meta.agent_role or meta.agentType or "Codex"
+      meta.description = meta.description
+        or spawn.agent_path
+        or loc.meta.agent_path
+        or spawn.agent_nickname
+        or loc.meta.agent_nickname
+        or titles[id]
+        or ("Codex " .. id:sub(-8))
+      meta.parentAgentId = loc.parent ~= root and loc.parent or nil
+      meta.started = meta.started or epoch(loc.meta.timestamp)
     end
   end
   local names = {}

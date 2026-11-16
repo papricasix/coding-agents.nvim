@@ -1722,7 +1722,7 @@ function M._task_notification(line)
     tool_use_id = body:match("<tool%-use%-id>([^<]+)</tool%-use%-id>"),
     output_file = body:match("<output%-file>([^<]+)</output%-file>"),
     exit_code = tonumber(exit_code),
-    ts = M._iso_to_epoch(entry.timestamp),
+    ts = M._iso_to_epoch_precise(entry.timestamp),
   }
 end
 
@@ -2036,7 +2036,7 @@ function M._fold_line(sum, line)
         note_reply(sum, ts)
         break
       elseif line:sub(kind, kind + #COORDINATOR_KIND - 1) == COORDINATOR_KIND then
-        note_sent(sum, ts)
+        note_sent(sum, M._iso_to_epoch_precise(line:sub(at + 13, at + 40)))
         break
       end
       origin = line:find(ORIGIN_KEY, kind, true)
