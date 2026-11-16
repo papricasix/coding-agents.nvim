@@ -618,6 +618,14 @@ end
 ---ones — `:fold` over a range that already holds a fold nests a new closed one
 ---inside it, so each tick added a level `<Tab>` had to open again (and the fold
 ---text grew a dash per level).
+---
+---**The window's view is put back afterwards.** `:normal` ends by scrolling the
+---cursor into view, and for `zE` that happens while every block is open: a
+---cursor below a few of them lies far past the window's bottom, so the window
+---scrolls to centre it. Refolded, the same top line leaves the cursor high on
+---the screen, and the next tick does it again from there — the end of a run
+---climbed the screen with nothing new written. Folds above or below the screen
+---leave the view alone, which is why it shows only under reasoning blocks.
 ---@param win integer
 ---@param folds { [1]: integer, [2]: integer }[]
 ---@param open table<integer, boolean> Fold ordinal -> open before the rewrite.
@@ -625,6 +633,7 @@ local function restore_folds(win, folds, open)
   utils.set_win_option(win, "foldmethod", "manual")
   utils.set_win_option(win, "foldenable", true)
   pcall(vim.api.nvim_win_call, win, function()
+    local view = vim.fn.winsaveview()
     pcall(vim.cmd, "silent! normal! zE")
     for index, range in ipairs(folds) do
       pcall(vim.cmd, ("silent! %d,%dfold"):format(range[1], range[2]))
@@ -632,8 +641,12 @@ local function restore_folds(win, folds, open)
         pcall(vim.cmd, ("silent! %dfoldopen"):format(range[1]))
       end
     end
+    pcall(vim.fn.winrestview, { topline = view.topline, topfill = view.topfill, skipcol = view.skipcol })
   end)
 end
+
+--- Injectable: tests/nvim/subagent_view_check.lua drives it in a real window.
+M._restore_folds = restore_folds
 
 local ns_live = vim.api.nvim_create_namespace("claudecode_agents_subagent_view_live")
 
