@@ -1539,6 +1539,12 @@ local function show_empty_notice()
   if new_key then
     hints[#hints + 1] = { new_key, "start a new agent" }
   end
+  -- Named here as on the offer screen: a first agent is as likely to be wanted
+  -- under another profile (OpenCode, Codex, an API key) as any later one.
+  local new_as_key = keymap_for("new_as", "ga")
+  if new_as_key then
+    hints[#hints + 1] = { new_as_key, "start a new agent under a profile you pick" }
+  end
   if help_key then
     hints[#hints + 1] = { help_key, "keys" }
   end

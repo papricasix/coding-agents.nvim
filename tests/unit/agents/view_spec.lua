@@ -1246,6 +1246,7 @@ describe("agents_view", function()
       local text = center_lines()
       expect(text:find("No conversations", 1, true) ~= nil).to_be_true()
       expect(text:find("start a new agent", 1, true) ~= nil).to_be_true()
+      expect(text:find("start a new agent under a profile you pick", 1, true) ~= nil).to_be_true()
       expect(#launched).to_be(0)
     end)
 
