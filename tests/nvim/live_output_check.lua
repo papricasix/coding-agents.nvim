@@ -399,6 +399,18 @@ end, 50)
 now_lines = buf_lines(win)
 local d_at = index_of(now_lines, "test d ... FAILED")
 check(d_at and d_at > index_of(now_lines, "── output"), "new output landed above the rule")
+
+-- The command returns, and the CLI deletes its file. Until its result is in the
+-- transcript (here: never) the float says it returned, keeping what it showed;
+-- the file is not missing.
+os.remove(output)
+vim.wait(1500, function()
+  return index_of(buf_lines(win), "○ returned") ~= nil
+end, 50)
+now_lines = buf_lines(win)
+check(index_of(now_lines, "○ returned") ~= nil, "a returned command still reads:\n" .. table.concat(now_lines, "\n"))
+check(index_of(now_lines, "no longer on disk") == nil, "a returned command's output read as missing")
+check(index_of(now_lines, "test d ... FAILED") ~= nil, "a returned command's output was dropped")
 pcall(vim.api.nvim_win_close, win, true)
 
 -- A finished call: the kept lines under its command.

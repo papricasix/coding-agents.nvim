@@ -49,8 +49,10 @@ M.TAIL_BYTES = 1024 * 1024
 M.MAX_LINES = 10000
 local TRIM_SLACK = 1000
 
-local STATE_GLYPH = { running = "●", done = "✓", failed = "✗", stopped = "⊘" }
-local STATE_HL = { done = "time", failed = "failed", stopped = "stopped" }
+-- `returned`: a foreground command whose output file is gone, which the CLI
+-- does the moment the command returns, before its result reaches the transcript.
+local STATE_GLYPH = { running = "●", done = "✓", failed = "✗", stopped = "⊘", returned = "○" }
+local STATE_HL = { done = "time", failed = "failed", stopped = "stopped", returned = "time" }
 
 --------------------------------------------------------------------------------
 -- Pure pieces
@@ -244,16 +246,18 @@ local views = {}
 local function lookup_row(view)
   local fg = view.opts.foreground
   if fg then
-    -- A foreground command has no task of its own: it is running for as long as
-    -- this float follows it, and the transcript's result is its end.
+    -- A foreground command has no task of its own: it is running until its
+    -- output file goes, which is when it returned, and the transcript's result
+    -- (the hand-off) says how it ended.
+    local now = view.returned_at or os.time()
     return {
       kind = "shell",
       task_type = "shell",
       agent_type = fg.tool or "Bash",
       description = fg.description,
       command = view.command,
-      state = "running",
-      runtime_s = math.max(0, os.time() - (fg.started or os.time())),
+      state = view.returned_at and "returned" or "running",
+      runtime_s = math.max(0, now - (fg.started or now)),
       output_path = fg.output_path,
     }
   end
@@ -404,6 +408,18 @@ local function pull(buf, done)
   end
 
   local st = view.output_path and transcript._io.stat(view.output_path) or nil
+  if st then
+    view.seen_file = true
+  elseif view.opts.foreground and view.seen_file then
+    -- The CLI deletes a foreground command's file as the command returns: that
+    -- is its end, not a file gone missing. Said until the hand-off.
+    if not view.returned_at then
+      view.returned_at = os.time()
+      view.row = lookup_row(view)
+    end
+    view.missing = false
+    return finish(false)
+  end
   view.missing = st == nil
   if not st then
     return finish(false)

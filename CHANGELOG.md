@@ -14,6 +14,7 @@
 - Codex shutdown runs before other exit cleanup, waits for the owned server to terminate, and prevents callbacks from restarting it while Neovim exits.
 - Codex conversations resumed from a fresh Neovim wait for the owned app-server before starting their terminal, preventing the first launch from exiting while the socket is still starting.
 - A Codex shell command is shown in Activity and its float as the command Codex ran (`sed -n '1,200p' src/pricing.rs`), not wrapped in the login shell Codex runs it through (`'/bin/zsh' '-lc' '…'`).
+- The float of a running command no longer says its output is "no longer on disk" in the moment between the command returning and its result: it says `○ returned`, with the time it took.
 
 ### Added
 
