@@ -30,6 +30,26 @@ describe("Codex tool normalization", function()
     assert.equals(1, calls[2].result.structuredPatch[1].oldLines)
     assert.equals(0, calls[2].result.structuredPatch[1].newLines)
   end)
+  it("names a command by the script its login shell ran", function()
+    for _, command in ipairs({
+      { "/bin/zsh", "-lc", "sed -n '1,200p' src/pricing.rs" },
+      [[/bin/zsh -lc 'sed -n '\''1,200p'\'' src/pricing.rs']],
+      { "bash", "-c", "sed -n '1,200p' src/pricing.rs" },
+    }) do
+      local call =
+        tools.calls({ type = "commandExecution", id = "c", status = "completed", command = command }, "/p")[1]
+      assert.equals("Bash", call.name)
+      assert.equals("sed -n '1,200p' src/pricing.rs", call.input.command)
+    end
+  end)
+  it("leaves a command that is not a shell's script as it ran", function()
+    local function command_of(command)
+      return tools.calls({ type = "commandExecution", id = "c", status = "completed", command = command }, "/p")[1].input.command
+    end
+    assert.equals("git status", command_of("git status"))
+    assert.equals("/bin/zsh -lc 'echo a' extra", command_of("/bin/zsh -lc 'echo a' extra"))
+    assert.equals("/usr/bin/python3 -c 'print(1)'", command_of("/usr/bin/python3 -c 'print(1)'"))
+  end)
   it("does not count a declined edit as an applied patch", function()
     local calls = tools.calls({
       type = "fileChange",

@@ -1,6 +1,26 @@
 ---Codex TurnItems in the vocabulary shared by status, cursors and transcripts.
 local common = require("claude_agents.opencode.tools")
+local utils = require("claude_agents.utils")
 local M = {}
+
+local SHELLS = { sh = true, bash = true, zsh = true, dash = true, ksh = true, fish = true }
+
+---The script a shell was handed, when the command is nothing but that: Codex
+---runs every command as `<login shell> -lc <script>` (an argv in rollouts, the
+---same joined into one string in live items), and the wrapper says nothing
+---about what ran.
+---@param argv string[]
+---@return string|nil
+local function shell_script(argv)
+  if #argv ~= 3 or type(argv[3]) ~= "string" then
+    return nil
+  end
+  local shell = (tostring(argv[1]):match("([^/\\]+)$") or ""):gsub("%.exe$", "")
+  if SHELLS[shell] and tostring(argv[2]):match("^%-l?c$") then
+    return argv[3]
+  end
+  return nil
+end
 
 ---Rollout items use PascalCase and snake_case; the app-server uses camelCase.
 function M.normalize(item)
@@ -37,11 +57,18 @@ function M.normalize(item)
     out.changes = changes
   end
   if type(out.command) == "table" then
-    local argv = {}
-    for _, arg in ipairs(out.command) do
-      argv[#argv + 1] = vim.fn.shellescape(arg)
+    local script = shell_script(out.command)
+    if script then
+      out.command = script
+    else
+      local argv = {}
+      for _, arg in ipairs(out.command) do
+        argv[#argv + 1] = vim.fn.shellescape(arg)
+      end
+      out.command = table.concat(argv, " ")
     end
-    out.command = table.concat(argv, " ")
+  elseif type(out.command) == "string" then
+    out.command = shell_script(utils.shell_split(out.command)) or out.command
   end
   if out.type == "agentMessage" and not out.text then
     local lines = {}
