@@ -14,10 +14,11 @@
 #
 # Each shot gets a fresh project; a tape with a `# seed` line also gets a seeded
 # history (demo/seed.sh). The project's transcripts are removed from the
-# Claude Code store before every shot, and its sessions from OpenCode's service,
-# so nothing from an earlier run shows. Recording costs real (haiku) usage on the
-# account `claude` is logged in to, and on OpenCode's `anthropic` provider for a
-# shot that runs OpenCode (`opencode` must then be on PATH).
+# Claude Code store before every shot, its sessions from OpenCode's service and
+# its threads from Codex, so nothing from an earlier run shows. Recording costs
+# real (haiku) usage on the account `claude` is logged in to, and on the Codex
+# account for a shot that runs Codex; OpenCode runs on a free model of its own
+# (`opencode` and `codex` must then be on PATH).
 
 set -euo pipefail
 
@@ -76,10 +77,12 @@ mkdir -p "$DEMO_ROOT/bin"
 for tool in claude nvim git cargo; do
   ln -sf "$(command -v "$tool")" "$DEMO_ROOT/bin/$tool"
 done
-# Only the shot with OpenCode beside Claude needs it.
-if command -v opencode >/dev/null; then
-  ln -sf "$(command -v opencode)" "$DEMO_ROOT/bin/opencode"
-fi
+# Only the shot with OpenCode and Codex beside Claude needs them.
+for tool in opencode codex; do
+  if command -v "$tool" >/dev/null; then
+    ln -sf "$(command -v "$tool")" "$DEMO_ROOT/bin/$tool"
+  fi
+done
 export DEMO_PATH="$DEMO_ROOT/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 # Neovim keeps its state (agents flags and checkpoints, caches) under its own
 # name, away from the user's. NVIM_APPNAME moves only Neovim's directories.
@@ -100,8 +103,10 @@ forget_transcripts() {
     return 1
   fi
   rm -rf "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$slug"
-  # And the project's sessions in OpenCode's service, if it runs.
+  # And the project's sessions in OpenCode's service, if it runs, and its
+  # Codex threads.
   nvim --headless -u NONE -l "$demo/forget_opencode.lua" "$project"
+  nvim --headless -u NONE -l "$demo/forget_codex.lua" "$project"
 }
 
 shots=("$@")
@@ -114,6 +119,8 @@ fi
 
 # Claude Code asks once per folder whether to trust it; answer before recording.
 # This records the demo project as trusted in the CLI's own config (~/.claude.json).
+# Codex, which asks nothing, records it in its own (~/.codex/config.toml) the
+# first time a shot runs it.
 "$demo/sandbox.sh" "$project"
 trap forget_transcripts EXIT
 (cd "$DEMO_OUT" && vhs "$demo/tapes/trust.tape" >/dev/null && rm -f trust.gif)

@@ -33,6 +33,7 @@ local LABELS = {
   ["a"] = { pane = "start a new agent" },
   ["ga"] = { pane = "start an agent under a profile" },
   ["o"] = { menu = "run it in OpenCode" },
+  ["c"] = { menu = "run it in Codex" },
   ["A"] = { pane = "new agent named after this one" },
   ["i"] = { pane = "into the agent's terminal" },
   ["x"] = { pane = "stop this agent" },
@@ -43,6 +44,9 @@ local LABELS = {
   ["gf"] = { sessions = "search the conversations", pane = "open the file in a tab" },
   ["."] = { pane = "diff against git HEAD" },
   ["?"] = { pane = "help" },
+  ["G"] = { float = "to the end" },
+  ["]n"] = { any = "next note" },
+  ["[n"] = { any = "previous note" },
   -- keytrans() spells Ctrl-\ as <C-Bslash>.
   ["<C-Bslash><C-N>"] = { any = "leave the terminal" },
 }
@@ -213,7 +217,7 @@ local function on_key(_, typed)
   state.pending, state.pending_at = keys, now
 
   -- A key's first half waits for its second rather than flashing on its own.
-  if sequence == "g" or sequence == "<C-Bslash>" then
+  if sequence == "g" or sequence == "<C-Bslash>" or sequence == "]" or sequence == "[" then
     return
   end
   -- In a terminal's normal mode a key means what it means in any editor window.

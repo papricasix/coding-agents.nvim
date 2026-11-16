@@ -225,7 +225,7 @@ Claude asks before each call, like any MCP tool; "don't ask again" allows it for
 
 ### Notes
 
-When Claude has something to say about a spot in a file it opens — why it matters to your question, what the code does there — it can leave a note above that line ("show me where the parser handles quotes and explain"). A note is a callout in the file: `✻ Claude` and a title, then a few lines of text, indented to the code, with `code` and **bold** rendered. The lines it is about carry a bar in the sign column (`range_mark`). Notes from an agent name it (`✻ plan-2`), OpenCode's say `◇ OpenCode`.
+When Claude has something to say about a spot in a file it opens — why it matters to your question, what the code does there — it can leave a note above that line ("show me where the parser handles quotes and explain"). A note is a callout in the file: `✻ Claude` and a title, then a few lines of text, indented to the code, with `code` and **bold** rendered. The lines it is about carry a bar in the sign column (`range_mark`). Notes from an agent name it (`✻ plan-2`), OpenCode's say `◇ OpenCode` and Codex's `⬡ Codex`.
 
 Notes stay while you read, scroll and edit, and follow their code when Claude rewrites the file. They go when you clear them, or when the same conversation sends new notes for that file; other conversations' notes stay.
 

@@ -103,7 +103,7 @@ mise run format
 
 ## README media
 
-The README's GIFs are recorded with [vhs](https://github.com/charmbracelet/vhs) from `demo/`: a made-up project, a Neovim config of its own, and one tape per shot. Each recording runs a real `claude` (haiku) on the account you are logged in to, with your own Claude settings, hooks and MCP servers left out. The `mixed` shot also runs OpenCode, on haiku through its `anthropic` provider.
+The README's GIFs are recorded with [vhs](https://github.com/charmbracelet/vhs) from `demo/`: a made-up project, a Neovim config of its own, and one tape per shot. Each recording runs a real `claude` (haiku) on the account you are logged in to, with your own Claude settings, hooks and MCP servers left out. The `mixed` shot also runs OpenCode, on one of its own free models, and Codex, on its small model at low effort on the account Codex is signed in to; Codex records the demo folder as trusted in its own config the first time.
 
 ```bash
 DEMO_UNIFIED=/path/to/papricasix/unified.nvim demo/render.sh   # every shot, into /tmp/demo/out

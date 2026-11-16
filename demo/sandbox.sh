@@ -52,6 +52,34 @@ Release check for acme-shop. For this check the monitor and the subagents may ru
 3. Wait for the subagents without calling any tool; their reports arrive on their own. When all three have reported that they finished, reply with "Release check done:" followed by one short line per check.
 EOF
 
+# The shells shot types `/rename-price`: a rename done with sed, a shell command
+# whose changes the agents view lists, then a check whose long output the agent
+# filters down to its test results, while the view shows what it printed
+# before the filter. `make check` takes about twenty seconds, so it is still printing
+# when the shot opens it. The short description leaves Activity's row room for
+# the command's newest line.
+cat >.claude/commands/rename-price.md <<'EOF'
+---
+description: Rename line_total to line_price, then check the crate
+---
+For this task you may run the two shell commands written below, although CLAUDE.md says not to run commands; run no others, do not change them, and read no files. Steps, in order:
+
+1. Run this command with the Bash tool, with the description "Rename line_total": sed -i '' 's/line_total/line_price/g' src/cart.rs src/pricing.rs
+2. Run this command with the Bash tool, with the description "Check": make check 2>&1 | grep 'test result'
+3. Reply in one line with how the check ended.
+EOF
+
+# (The recipe lines start with a tab, as make requires.)
+cat >Makefile <<'EOF'
+.PHONY: check
+check:
+	@for step in fmt clippy build docs; do \
+	  echo "==> $$step"; \
+	  for n in 1 2 3 4 5 6; do echo "    $$step: unit $$n of 6 ok"; sleep 0.75; done; \
+	done
+	cargo test --color never --lib --tests
+EOF
+
 cat >Cargo.toml <<'EOF'
 [package]
 name = "acme-shop"

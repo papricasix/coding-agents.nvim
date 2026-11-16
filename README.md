@@ -8,9 +8,10 @@ Claude Code in Neovim, from one terminal to a whole team of agents.
 
 ## What you get
 
-- **The agents view.** Every conversation this project has had, read from Claude Code's own transcripts: what each one changed, file by file and edit by edit, the commands it ran, the subagents and background jobs it started, followed live while they run. Start, resume, search, flag and stop them from one tab.
+- **The agents view.** Every conversation this project has had, read from Claude Code's own transcripts: what each one changed, file by file and edit by edit, shell commands' changes included, the commands it ran, the subagents and background jobs it started, followed live while they run. Start, resume, search, flag and stop them from one tab.
 - **A live cursor** that follows Claude through your files as it reads and edits them, and plan mode's plan opened as a document in the editor.
 - **The IDE integration.** Claude sees your file and selection, opens files, reads your diagnostics, and shows each edit as a diff. `:w` accepts, `:q` rejects, and you can edit the proposal first.
+- **Files opened for you, with notes.** Ask Claude to show you some code and it opens the files here, side by side, in a split or a float, with notes above the lines its answer is about.
 - **Inline diffs** right in the file, if you have [unified.nvim](https://github.com/papricasix/unified.nvim), instead of two windows side by side.
 - **Per-tab status** for your tabline: which tab's Claude is working, which one needs you, and which answer you have not read yet.
 - **Clickable paths.** File paths in Claude's terminal open in Neovim, not in your file manager.
@@ -31,15 +32,23 @@ A tab of its own, for several Claudes at once. Diffs and files an agent opens ap
 
 ![The agents view: opening an Activity edit, a Changes file and a subagent, then flagging a session](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/agents-switch.gif)
 
-**Run Claude Code and OpenCode side by side**: `ga` starts an agent under any profile, OpenCode included. Both work at once in the same list, OpenCode's marked `◇`.
+**See what its shell commands did**: files a command such as `sed` changed are listed under it, each opening as that change. When an agent filters a long build through `grep`, its row and its float show what the build printed before the filter, as it prints it.
 
-![The agents view: a Claude agent and an OpenCode agent at work at once, the OpenCode one marked ◇; then the Claude agent's finished edit](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/mixed.gif)
+![The agents view: an agent renames a function with sed, and the two files it changed are listed under the command; then its check, piped through grep, is opened while it runs and streams the build's output, ending in cargo's report above grep's result; then the sed change opens as an inline diff](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/shells.gif)
+
+**Run Claude Code, OpenCode and Codex side by side**: `ga` starts an agent under any profile, OpenCode and Codex included. They work at once in the same list, OpenCode's marked `◇` and Codex's `⬡`.
+
+![The agents view: a Claude agent, an OpenCode agent and a Codex agent at work at once, marked ◇ and ⬡ in the list; then each one's finished edit](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/mixed.gif)
 
 ## In your editor
 
 With one Claude beside your code, as `:ClaudeCode` opens it. **The live cursor** follows Claude through the files it reads, and **its edit** opens as an inline diff in your editor that you accept with `:w`.
 
 ![A preview split following Claude through the files it reads, then its edit as an inline diff, accepted with :w](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/editor.gif)
+
+**Ask it to show you something** and the files open here, with notes on the lines its answer is about. `]n` steps through them.
+
+![Claude, asked how a cart's total is computed, opens cart.rs and pricing.rs side by side in a new tab, each with notes above the lines that matter; ]n steps from note to note](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/notes.gif)
 
 ## Install
 
