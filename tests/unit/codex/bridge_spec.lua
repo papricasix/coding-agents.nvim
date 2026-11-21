@@ -72,6 +72,64 @@ describe("Codex live events", function()
     assert.equals(1, #requests)
   end)
 
+  it("names the call a prompt is about, so its result ends the prompt however fast it was answered", function()
+    local thread = "01a1da54-0016-7401-ac61-b9492b21029c"
+    bridge.track(thread, { tab = 5, kind = "tab", cwd = "/proj" })
+    package.loaded["claude_agents.status"] = nil
+    local status = require("claude_agents.status")
+    local record, now = nil, 0
+    bridge._dispatch = function(event)
+      events[#events + 1] = event
+      status.identify(event)
+      local state, info = status.advance(record, event, { now = now })
+      if state then
+        record = { state = state, questions = info.questions, tool = info.tool }
+      end
+    end
+    events = {}
+    replay("turn-approval-requested")
+    assert.equals("waiting", record.state)
+    local asked = {}
+    for _, event in ipairs(events) do
+      if event.hook_event_name == "PermissionRequest" then
+        asked[#asked + 1] = event
+      end
+    end
+    assert.equals(2, #asked)
+    assert.equals("call_patch_1:1", asked[2].tool_use_id)
+    assert.equals("Edit", asked[2].tool_name)
+    assert.equals("/proj/a.txt", asked[2].tool_input.file_path)
+    -- Answered at once: well inside the window where an unnamed call counts as
+    -- one that started with the prompt.
+    now = 100
+    bridge.handle("serverRequest/resolved", { threadId = thread, requestId = 0 })
+    bridge.handle("item/completed", {
+      threadId = thread,
+      item = {
+        type = "fileChange",
+        id = "call_patch_1",
+        status = "completed",
+        changes = { { path = "/proj/a.txt", kind = { type = "update" }, diff = "@@ -1 +1 @@\n-hello\n+hello codex\n" } },
+      },
+    })
+    assert.equals("busy", record.state)
+    package.loaded["claude_agents.status"] = nil
+  end)
+
+  it("shows a plan-mode plan, never the task checklist", function()
+    local shown = {}
+    package.loaded["claude_agents.plan_view"] = {
+      show = function(markdown)
+        shown[#shown + 1] = markdown
+      end,
+    }
+    bridge.handle("turn/plan/updated", { threadId = root, plan = { { step = "edit", status = "pending" } } })
+    assert.equals(0, #shown)
+    bridge.handle("item/completed", { threadId = root, item = { type = "plan", id = "p", text = "# The plan" } })
+    assert.same({ "# The plan" }, shown)
+    package.loaded["claude_agents.plan_view"] = nil
+  end)
+
   it("follows children under the root and forgets them with their launch", function()
     local parent = "01a1da5c-3ebc-7ef2-9f22-1e2324c66701"
     local kid = "01a1da5c-5d0e-7640-a744-bdbedb08fb3f"

@@ -134,7 +134,14 @@ function M.handle(method, params)
         child(id, child_id)
       end
     end
-    for _, call in ipairs(tools.calls(item, M.get(id).cwd)) do
+    local calls = tools.calls(item, M.get(id).cwd)
+    if type(item.id) == "string" and calls[1] then
+      -- What an approval request for this item is about: it names only the
+      -- item, while the item's calls are reported as `<item id>[:<n>]`.
+      entry.items = entry.items or {}
+      entry.items[item.id] = calls[1]
+    end
+    for _, call in ipairs(calls) do
       dispatch(id, {
         hook_event_name = method == "item/started" and "PreToolUse" or "PostToolUse",
         tool_name = call.name,
@@ -155,8 +162,12 @@ function M.handle(method, params)
       waiting = waiting or flag == "waitingOnApproval" or flag == "waitingOnUserInput"
     end
     if waiting then
-      entry.waiting = true
-      dispatch(id, { hook_event_name = "PermissionRequest" })
+      -- The request itself names the call; this flag says only that something
+      -- is asked, so it reports a prompt only when no request has yet.
+      if not entry.waiting then
+        entry.waiting = true
+        dispatch(id, { hook_event_name = "PermissionRequest" })
+      end
     elseif entry.waiting and status.type == "active" then
       entry.waiting = false
       dispatch(id, { hook_event_name = "PreToolUse" })
@@ -167,11 +178,15 @@ function M.handle(method, params)
     or method == "item/tool/requestUserInput"
   then
     entry.waiting = true
+    local call = (entry.items or {})[params.itemId]
+    local question = method == "item/tool/requestUserInput"
     dispatch(id, {
       hook_event_name = "PermissionRequest",
-      tool_use_id = params.itemId,
-      tool_name = method == "item/tool/requestUserInput" and "AskUserQuestion" or nil,
-      tool_input = { questions = params.questions },
+      -- The call the prompt is about, as its `PostToolUse` will name it, so the
+      -- prompt ends with that call's result however fast it was answered.
+      tool_use_id = call and call.id or params.itemId,
+      tool_name = question and "AskUserQuestion" or (call and call.name) or nil,
+      tool_input = question and { questions = params.questions } or (call and call.input) or {},
     })
     -- The TUI owns the answer. Never respond to approval requests here.
   elseif method == "serverRequest/resolved" then
@@ -181,6 +196,7 @@ function M.handle(method, params)
     end
   elseif method == "turn/completed" then
     entry.waiting = false
+    entry.items = nil
     local status = (params.turn or {}).status
     each_owner(id, function(owner)
       if id ~= owner.root then
@@ -195,14 +211,6 @@ function M.handle(method, params)
       else
         dispatch(id, { hook_event_name = status == "failed" and "StopFailure" or "Stop" }, owner)
       end
-    end)
-  elseif method == "turn/plan/updated" then
-    local lines = { type(params.explanation) == "string" and params.explanation or "# Plan" }
-    for _, step in ipairs(params.plan or {}) do
-      lines[#lines + 1] = (step.status == "completed" and "- [x] " or "- [ ] ") .. step.step
-    end
-    each_owner(id, function(owner)
-      show_plan(owner, table.concat(lines, "\n"))
     end)
   elseif method == "thread/deleted" or method == "thread/closed" then
     each_owner(id, function(owner)

@@ -19,6 +19,8 @@
 - A Codex command that exits non-zero keeps its output in Activity and its float, instead of "Error: Codex tool failed"; a call you declined shows as refused (`⊘`), not as an error.
 - A bare flag (`m`) on a Codex conversation ends at your next reply, as it does for Claude, OpenCode and Antigravity.
 - The live cursor shows a Codex edit as an inline diff of the lines it changes, instead of highlighting the file's first line.
+- A Codex tab or agent stops showing "waiting" as soon as the edit or command you approved finishes, however quickly you answered the prompt.
+- Codex's task checklist no longer takes over an editor window each time it changes; the plan view shows only a plan-mode plan.
 
 ### Added
 
