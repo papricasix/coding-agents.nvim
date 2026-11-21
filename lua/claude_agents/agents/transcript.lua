@@ -300,6 +300,8 @@ local function virtual_store(path)
     return require("claude_agents.agents.opencode_store")
   elseif path:sub(1, 8) == "codex://" then
     return require("claude_agents.agents.codex_store")
+  elseif path:sub(1, 14) == "antigravity://" then
+    return require("claude_agents.agents.antigravity_store")
   end
 end
 
@@ -309,6 +311,10 @@ end
 
 local function codex_store()
   return require("claude_agents.agents.codex_store")
+end
+
+local function antigravity_store()
+  return require("claude_agents.agents.antigravity_store")
 end
 
 --- Injectable I/O so specs can drive the parser without a real event loop or
@@ -672,6 +678,9 @@ function M.session_path(cwd, session_id)
   if require("claude_agents.opencode").is_session_id(session_id) then
     return opencode_store().path(session_id)
   end
+  if require("claude_agents.antigravity").is_conversation_id(session_id) then
+    return antigravity_store().path(session_id)
+  end
   local dir = M.project_dir(cwd)
   if not dir then
     local target = M._trim_separator(vim.fn.fnamemodify(cwd, ":p"))
@@ -800,6 +809,9 @@ function M.locate(session_id, hint)
   end
   if require("claude_agents.opencode").is_session_id(session_id) then
     return opencode_store().path(session_id)
+  end
+  if require("claude_agents.antigravity").is_conversation_id(session_id) then
+    return antigravity_store().path(session_id)
   end
   if type(hint) == "string" and M._io.stat(hint) then
     return hint
@@ -2938,8 +2950,8 @@ function M.list(cwd)
       end
     end
   end
-  -- The project's OpenCode conversations, listed beside Claude's.
-  for _, provider in ipairs({ opencode_store, codex_store }) do
+  -- The project's OpenCode, Codex and Antigravity conversations, listed beside Claude's.
+  for _, provider in ipairs({ opencode_store, codex_store, antigravity_store }) do
     local ok_store, backend_rows = pcall(function()
       return provider().list(cwd)
     end)
@@ -3008,7 +3020,7 @@ function M.list_all()
       end
     end
   end
-  for _, provider in ipairs({ opencode_store, codex_store }) do
+  for _, provider in ipairs({ opencode_store, codex_store, antigravity_store }) do
     local ok_store, backend_rows = pcall(function()
       return provider().list_all()
     end)

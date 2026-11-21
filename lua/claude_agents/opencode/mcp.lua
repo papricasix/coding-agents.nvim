@@ -149,10 +149,25 @@ end
 ---@return table result
 local function call_tool(params)
   local meta = type(params._meta) == "table" and params._meta or {}
-  local backend = type(meta.threadId) == "string" and "codex" or "opencode"
-  local session_id = backend == "codex" and meta.threadId or meta[M.SESSION_META]
+  local agy_id = meta["antigravity.google/root_conversation_id"]
+    or meta["antigravity.google/conversation_id"]
+    or meta["claude_agents/launch_id"]
+  local backend, session_id
+  if type(agy_id) == "string" and agy_id ~= "" then
+    backend = "antigravity"
+    session_id = agy_id
+  elseif type(meta.threadId) == "string" then
+    backend = "codex"
+    session_id = meta.threadId
+  else
+    backend = "opencode"
+    session_id = meta[M.SESSION_META]
+  end
   local entry = type(session_id) == "string" and require("claude_agents." .. backend .. ".bridge").get(session_id)
     or nil
+  if not entry and backend == "antigravity" and type(meta["claude_agents/launch_id"]) == "string" then
+    entry = require("claude_agents.antigravity.bridge").get(meta["claude_agents/launch_id"])
+  end
   if not entry then
     return refusal(
       "This "

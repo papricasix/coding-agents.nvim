@@ -1,0 +1,139 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "server/discover",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {
+            "form": {},
+            "url": {}
+          },
+          "roots": {
+            "listChanged": true
+          }
+        },
+        "io.modelcontextprotocol/clientInfo": {
+          "name": "antigravity-client",
+          "version": "v1.0.0"
+        },
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "initialize",
+    "params": {
+      "clientInfo": {
+        "name": "antigravity-client",
+        "version": "v1.0.0"
+      },
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized",
+    "params": {}
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/list",
+    "params": {}
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/roots/list_changed",
+    "params": {}
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/roots/list_changed",
+    "params": {}
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "antigravity.google/artifacts_dir": "/tmp/agy-probe/.gemini/antigravity-cli/brain/ee5cb21a-2649-4fdb-8d9d-d4efb8bec9a9",
+        "antigravity.google/conversation_id": "ee5cb21a-2649-4fdb-8d9d-d4efb8bec9a9",
+        "antigravity.google/root_conversation_id": "ee5cb21a-2649-4fdb-8d9d-d4efb8bec9a9",
+        "progressToken": "73ff632d-e23e-4cb8-98a5-ffba395736d9:2"
+      },
+      "name": "open_files",
+      "arguments": {
+        "files": ["/tmp/agy-probe/ws/a.lua"]
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "server/discover",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/clientCapabilities": {
+          "elicitation": {
+            "form": {},
+            "url": {}
+          },
+          "roots": {
+            "listChanged": true
+          }
+        },
+        "io.modelcontextprotocol/clientInfo": {
+          "name": "antigravity-client",
+          "version": "v1.0.0"
+        },
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "initialize",
+    "params": {
+      "clientInfo": {
+        "name": "antigravity-client",
+        "version": "v1.0.0"
+      },
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+        "elicitation": {
+          "form": {},
+          "url": {}
+        },
+        "roots": {
+          "listChanged": true
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized",
+    "params": {}
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/list",
+    "params": {}
+  }
+]

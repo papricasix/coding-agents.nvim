@@ -47,6 +47,10 @@ M.OPENCODE_BUILTIN = { name = "OpenCode", key = "o", backend = "opencode" }
 --- Codex on whatever model Codex is set to.
 M.CODEX_BUILTIN = { name = "Codex", key = "c", backend = "codex" }
 
+--- Added when Antigravity is installed (or is the backend): a launch under it
+--- runs Antigravity (`agy`) on whatever model and mode it is set to.
+M.ANTIGRAVITY_BUILTIN = { name = "Antigravity", key = "g", backend = "antigravity" }
+
 --- Keys the profile menu needs for itself: moving the cursor (`hjkl`) and
 --- closing (`q`). A profile bound to one of them would take it from the menu.
 M.RESERVED_KEYS = { h = true, j = true, k = true, l = true, q = true }
@@ -64,8 +68,10 @@ local CHECK_TTL = 30
 ---@class ClaudeCodeProfile
 ---@field name string
 ---@field key string|nil Single-key accelerator in the profile menu.
----@field backend "claude"|"opencode"|"codex"|nil Which CLI a launch under it runs; nil is Claude.
----@field agent string|nil OpenCode: the agent its sessions start with (`build`, `plan`, …).
+---@field backend "claude"|"opencode"|"codex"|"antigravity"|nil Which CLI a launch under it runs; nil is Claude.
+---@field agent string|nil OpenCode or Antigravity: the agent its sessions start with (`build`, `plan`, …).
+---@field effort "low"|"medium"|"high"|"xhigh"|"max"|nil Antigravity: reasoning effort (`--effort`).
+---@field mode "accept-edits"|"auto"|"plan"|nil Antigravity: execution mode (`--mode`).
 ---@field auth "subscription"|"api"|nil Claude only.
 ---@field keychain string|nil Keychain entry (api; "default" when neither this nor api_key_cmd is set).
 ---@field api_key_cmd string|nil A command printing the key (api).
@@ -132,6 +138,8 @@ function M.builtin_list(config)
   local has_claude = backend == "claude" or present("claude", config.terminal_cmd, "claude")
   local has_opencode = present("opencode", type(config.opencode) == "table" and config.opencode.cmd or nil, "opencode")
   local has_codex = present("codex", type(config.codex) == "table" and config.codex.cmd or nil, "codex")
+  local has_antigravity =
+    present("antigravity", type(config.antigravity) == "table" and config.antigravity.cmd or nil, "agy")
 
   local list = {}
   if has_claude then
@@ -144,6 +152,9 @@ function M.builtin_list(config)
   end
   if has_codex then
     list[#list + 1] = M.CODEX_BUILTIN
+  end
+  if has_antigravity then
+    list[#list + 1] = M.ANTIGRAVITY_BUILTIN
   end
   return list
 end
@@ -208,13 +219,13 @@ end
 
 ---Which CLI a launch under a profile runs.
 ---@param profile ClaudeCodeProfile|string|nil
----@return "claude"|"opencode"|"codex"|nil backend nil for no profile.
+---@return "claude"|"opencode"|"codex"|"antigravity"|nil backend nil for no profile.
 function M.backend(profile)
   profile = type(profile) == "string" and M.get(profile) or profile
   if type(profile) ~= "table" then
     return nil
   end
-  if profile.backend == "opencode" or profile.backend == "codex" then
+  if profile.backend == "opencode" or profile.backend == "codex" or profile.backend == "antigravity" then
     return profile.backend
   end
   return "claude"
@@ -475,6 +486,7 @@ end
 ---Which conversation a command names, and how.
 ---@param argv string[]
 ---@return string|nil session_id
+---@return "antigravity"|nil explicit_backend Set when the flag itself identifies the CLI (`--conversation`).
 function M.session_of_argv(argv)
   for i, word in ipairs(argv) do
     local flag, inline = word:match("^(%-%-[%w-]+)=(.*)$")
@@ -483,6 +495,12 @@ function M.session_of_argv(argv)
       local value = inline or argv[i + 1]
       if type(value) == "string" and value:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
         return value
+      end
+    elseif flag == "--conversation" then
+      -- Antigravity names its conversation with `--conversation <uuid>`.
+      local value = inline or argv[i + 1]
+      if type(value) == "string" and value:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
+        return value, "antigravity"
       end
     elseif flag == "--session" or flag == "-s" then
       -- OpenCode names its conversation with `--session <ses_…>`.
@@ -553,6 +571,25 @@ end
 function M.launch_parts(profile, argv)
   if type(profile) ~= "table" then
     return nil
+  end
+  if profile.backend == "antigravity" then
+    -- Antigravity keeps its own credentials too. Model, effort, mode and agent
+    -- travel separately so the launch builder can let `:ClaudeCodeSelectModel`
+    -- and explicit CLI flags win over the profile's values.
+    local env = {}
+    for key, value in pairs(type(profile.env) == "table" and profile.env or {}) do
+      env[key] = value
+    end
+    return {
+      args = (type(profile.args) == "string" and profile.args) or "",
+      env = env,
+      settings = nil,
+      workspace = nil,
+      model = (type(profile.model) == "string" and profile.model ~= "") and profile.model or nil,
+      effort = (type(profile.effort) == "string" and profile.effort ~= "") and profile.effort or nil,
+      mode = (type(profile.mode) == "string" and profile.mode ~= "") and profile.mode or nil,
+      agent = (type(profile.agent) == "string" and profile.agent ~= "") and profile.agent or nil,
+    }
   end
   if profile.backend == "codex" then
     -- Codex keeps its own credentials too. The model goes on the thread the

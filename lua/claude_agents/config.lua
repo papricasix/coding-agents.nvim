@@ -10,10 +10,10 @@ local M = {}
 M.defaults = {
   port_range = { min = 10000, max = 65535 },
   auto_start = true,
-  -- Which agent plain launches run: "claude" (the Claude Code CLI), "opencode"
-  -- or "codex" (OpenAI Codex). A launch profile with its own `backend` overrides
-  -- it for that launch, and resuming a conversation runs it in the CLI it
-  -- belongs to.
+  -- Which agent plain launches run: "claude" (the Claude Code CLI), "opencode",
+  -- "codex" (OpenAI Codex) or "antigravity" (Google Antigravity CLI). A launch
+  -- profile with its own `backend` overrides it for that launch, and resuming a
+  -- conversation runs it in the CLI it belongs to.
   backend = "claude",
   -- OpenCode, when a launch runs it (see `backend`).
   opencode = {
@@ -45,6 +45,11 @@ M.defaults = {
     -- to answer one request.
     server_timeout_ms = 15000,
     request_timeout_ms = 15000,
+  },
+  -- Google Antigravity CLI, when a launch runs it (see `backend`).
+  antigravity = {
+    cmd = "agy", -- the Antigravity executable, leading arguments allowed
+    model_timeout_ms = 15000, -- how long `agy models` may take for :ClaudeCodeSelectModel
   },
   -- Also create backend-neutral names for the commands: :Agent, :AgentSend,
   -- :Agents, :AgentNew, ... (ClaudeCode -> Agent). Off by default; a name some
@@ -147,6 +152,9 @@ M.defaults = {
     -- The same for Codex; its busy default is Codex's own spinner
     -- (`require("claude_agents.status").CODEX_SPINNER`).
     codex_icons = nil,
+    -- The same for Antigravity; its busy default is Antigravity's spinner
+    -- (`require("claude_agents.status").ANTIGRAVITY_SPINNER`).
+    antigravity_icons = nil,
     spinner_ms = 120, -- frame interval for animated icons (0 disables animation)
     highlights = {
       busy = "ClaudeCodeStatusBusy", -- defaults to a link to DiagnosticInfo
@@ -449,16 +457,47 @@ function M.validate_profiles(profiles)
     names[profile.name] = true
     if profile.backend ~= nil then
       assert(
-        profile.backend == "claude" or profile.backend == "opencode" or profile.backend == "codex",
-        label .. '.backend must be "claude", "opencode" or "codex"'
+        profile.backend == "claude"
+          or profile.backend == "opencode"
+          or profile.backend == "codex"
+          or profile.backend == "antigravity",
+        label .. '.backend must be "claude", "opencode", "codex" or "antigravity"'
       )
     end
-    if profile.backend == "codex" then
+    if profile.backend == "antigravity" then
+      local agy = require("claude_agents.antigravity")
+      assert(
+        profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
+        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not Antigravity ones"
+      )
+      if profile.model ~= nil then
+        assert(type(profile.model) == "string" and profile.model ~= "", label .. ".model must be a non-empty string")
+      end
+      if profile.effort ~= nil then
+        assert(
+          type(profile.effort) == "string" and agy.EFFORTS[profile.effort],
+          label .. '.effort must be "low", "medium", "high", "xhigh" or "max"'
+        )
+      end
+      if profile.mode ~= nil then
+        assert(
+          type(profile.mode) == "string" and agy.MODES[profile.mode],
+          label .. '.mode must be "accept-edits", "auto" or "plan"'
+        )
+      end
+      if profile.agent ~= nil then
+        assert(type(profile.agent) == "string" and profile.agent ~= "", label .. ".agent must be a non-empty string")
+      end
+    elseif profile.backend == "codex" then
       assert(
         profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
         label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not Codex ones"
       )
-      assert(profile.agent == nil, label .. '.agent is for OpenCode profiles (backend = "opencode")')
+      assert(profile.agent == nil, label .. ".agent is for OpenCode or Antigravity profiles")
+      assert(
+        profile.effort == nil and profile.mode == nil,
+        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
+      )
       if profile.model ~= nil then
         assert(type(profile.model) == "string" and profile.model ~= "", label .. ".model must be a non-empty string")
       end
@@ -466,6 +505,10 @@ function M.validate_profiles(profiles)
       assert(
         profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
         label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not OpenCode ones"
+      )
+      assert(
+        profile.effort == nil and profile.mode == nil,
+        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
       )
       if profile.model ~= nil then
         assert(
@@ -478,7 +521,11 @@ function M.validate_profiles(profiles)
       end
     else
       assert(profile.auth == "subscription" or profile.auth == "api", label .. '.auth must be "subscription" or "api"')
-      assert(profile.agent == nil, label .. '.agent is for OpenCode profiles (backend = "opencode")')
+      assert(profile.agent == nil, label .. ".agent is for OpenCode or Antigravity profiles")
+      assert(
+        profile.effort == nil and profile.mode == nil,
+        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
+      )
     end
     if profile.key ~= nil then
       assert(type(profile.key) == "string" and profile.key ~= "", label .. ".key must be a non-empty string")
@@ -545,9 +592,25 @@ function M.validate(config)
 
   if config.backend ~= nil then
     assert(
-      config.backend == "claude" or config.backend == "opencode" or config.backend == "codex",
-      'backend must be "claude", "opencode" or "codex"'
+      config.backend == "claude"
+        or config.backend == "opencode"
+        or config.backend == "codex"
+        or config.backend == "antigravity",
+      'backend must be "claude", "opencode", "codex" or "antigravity"'
     )
+  end
+  if config.antigravity ~= nil then
+    local agy = config.antigravity
+    assert(type(agy) == "table", "antigravity must be a table")
+    if agy.cmd ~= nil then
+      assert(type(agy.cmd) == "string" and agy.cmd ~= "", "antigravity.cmd must be a non-empty string")
+    end
+    if agy.model_timeout_ms ~= nil then
+      assert(
+        type(agy.model_timeout_ms) == "number" and agy.model_timeout_ms > 0,
+        "antigravity.model_timeout_ms must be a positive number"
+      )
+    end
   end
   if config.codex ~= nil then
     local cx = config.codex
@@ -1164,7 +1227,7 @@ function M.validate(config)
     if st.spinner_ms ~= nil then
       assert(type(st.spinner_ms) == "number" and st.spinner_ms >= 0, "status.spinner_ms must be a non-negative number")
     end
-    for _, field in ipairs({ "icons", "opencode_icons", "codex_icons", "highlights" }) do
+    for _, field in ipairs({ "icons", "opencode_icons", "codex_icons", "antigravity_icons", "highlights" }) do
       if st[field] ~= nil then
         assert(type(st[field]) == "table", "status." .. field .. " must be a table")
         local is_icons = field ~= "highlights"

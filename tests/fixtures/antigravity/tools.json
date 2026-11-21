@@ -1,0 +1,57 @@
+{
+  "read_file": ["ByteOffset", "EndLine", "Path", "StartLine"],
+  "run_command": [
+    "CommandLine",
+    "IsDaemon",
+    "WaitMsBeforeAsync",
+    "toolSummary"
+  ],
+  "manage_task": ["Action", "Input", "TaskId"],
+  "send_message": ["Message", "Recipient"],
+  "schedule": [
+    "CronExpression",
+    "DurationSeconds",
+    "ExactTiming",
+    "IsDaemon",
+    "MaxIterations",
+    "Prompt",
+    "TimerCondition"
+  ],
+  "invoke_subagent": ["Model", "Prompt", "Role", "TypeName", "Workspace"],
+  "define_subagent": [
+    "Description",
+    "EnableMCPTools",
+    "EnableSubagentTools",
+    "EnableWriteTools",
+    "Name",
+    "SystemPrompt"
+  ],
+  "manage_subagents": ["Action", "ConversationIds"],
+  "write_file": ["Append", "ArtifactMetadata", "Content", "Overwrite", "Path"],
+  "edit_file": ["ArtifactMetadata", "Path", "Replacement", "Target"],
+  "search_web": ["domain", "query"],
+  "run_workflow": [
+    "Args",
+    "Cwd",
+    "Description",
+    "Script",
+    "ScriptPath",
+    "WaitMsBeforeAsync"
+  ],
+  "swarm": [
+    "action",
+    "all",
+    "brief",
+    "fork",
+    "model",
+    "n",
+    "name",
+    "tasks",
+    "title",
+    "workspace"
+  ],
+  "ask_question": ["questions"],
+  "call_mcp_tool": ["Arguments", "ServerName", "ToolName"],
+  "list_resources": ["ServerName"],
+  "read_resource": ["ServerName", "Uri"]
+}

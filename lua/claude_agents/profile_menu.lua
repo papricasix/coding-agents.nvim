@@ -47,10 +47,16 @@ local function trailer(profile, note)
     parts[#parts + 1] = note
   end
   local warn
-  if profile.backend == "opencode" or profile.backend == "codex" then
+  if profile.backend == "opencode" or profile.backend == "codex" or profile.backend == "antigravity" then
     parts[#parts + 1] = require("claude_agents.backend").label(profile.backend)
     if type(profile.model) == "string" and profile.model ~= "" then
       parts[#parts + 1] = profile.model
+    end
+    if type(profile.effort) == "string" and profile.effort ~= "" then
+      parts[#parts + 1] = profile.effort
+    end
+    if type(profile.mode) == "string" and profile.mode ~= "" then
+      parts[#parts + 1] = profile.mode
     end
     if type(profile.agent) == "string" and profile.agent ~= "" then
       parts[#parts + 1] = profile.agent

@@ -117,7 +117,7 @@ end
 ---@field tab integer|nil Tabpage the asking Claude belongs to.
 ---@field kind "tab"|"agent"|nil
 ---@field session_id string|nil
----@field backend "claude"|"opencode"|"codex"|nil
+---@field backend "claude"|"opencode"|"codex"|"antigravity"|nil
 ---@field cwd string|nil Where relative paths are taken from.
 ---@field term_win integer|nil The window showing its terminal, if one does.
 
@@ -728,7 +728,9 @@ end
 local function note_author(asker)
   local backends = require("claude_agents.backend")
   local backend = asker.backend or backends.of(asker.session_id) or "claude"
-  local glyph = (backend == "opencode" or backend == "codex") and require("claude_agents." .. backend).MARK or "✻"
+  local glyph = (backend == "opencode" or backend == "codex" or backend == "antigravity")
+      and require("claude_agents." .. backend).MARK
+    or "✻"
   if asker.kind == "agent" and asker.session_id then
     return "agent:" .. asker.session_id, glyph .. " " .. utils.truncate(agent_name(asker.session_id), 24)
   end

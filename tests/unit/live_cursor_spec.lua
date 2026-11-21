@@ -408,6 +408,34 @@ describe("live_cursor", function()
       expect(#shown).to_be(0)
     end)
 
+    it("diffs a Write that has already landed against what its reporter says the file held", function()
+      package.loaded["claude_agents.diff"] = {
+        is_live_for_file = function()
+          return false
+        end,
+      }
+      local written = {}
+      live_cursor.show_write = function(file, content, before)
+        table.insert(written, { file = file, content = content, before = before })
+        return true
+      end
+      live_cursor.dispatch({
+        hook_event_name = "PreToolUse",
+        tool_name = "Write",
+        tool_input = { file_path = "/does/not/exist.lua", content = "local a = 2\n" },
+        write_before = "local a = 1\n",
+      })
+      expect(written[1].before).to_be("local a = 1\n")
+      -- A file the write created: nothing was there, whatever the disk shows now.
+      live_cursor.dispatch({
+        hook_event_name = "PreToolUse",
+        tool_name = "Write",
+        tool_input = { file_path = "/does/not/exist.lua", content = "local a = 2\n" },
+        write_before = "",
+      })
+      expect(written[2].before).to_be("")
+    end)
+
     it("falls back to the line highlight for a Write with no content payload", function()
       package.loaded["claude_agents.diff"] = {
         is_live_for_file = function()

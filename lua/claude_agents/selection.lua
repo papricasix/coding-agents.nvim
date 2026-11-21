@@ -200,9 +200,9 @@ function M.update_selection()
   local buf_name = vim.api.nvim_buf_get_name(current_buf)
 
   -- If the buffer name starts with "term://" and names an agent CLI (claude,
-  -- opencode or codex), do not update selection. Nor in a terminal the plugin
-  -- stamped as another CLI's: its command may be a wrapper or alias that names
-  -- none of them.
+  -- opencode, codex or antigravity/agy), do not update selection. Nor in a
+  -- terminal the plugin stamped as another CLI's: its command may be a wrapper
+  -- or alias that names none of them.
   local lower_name = buf_name and buf_name:lower() or ""
   if
     (
@@ -212,6 +212,8 @@ function M.update_selection()
         lower_name:find("claude", 1, true)
         or lower_name:find("opencode", 1, true)
         or lower_name:find("codex", 1, true)
+        or lower_name:find("antigravity", 1, true)
+        or lower_name:match("[:/%s]agy%f[%W]") ~= nil
       )
     ) or vim.b[current_buf].claudecode_backend ~= nil
   then

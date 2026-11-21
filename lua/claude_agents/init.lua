@@ -450,6 +450,8 @@ function M.setup(opts)
   require("claude_agents.opencode").setup(M.state.config)
   require("claude_agents.codex").setup(M.state.config)
   require("claude_agents.codex.mcp").setup()
+  require("claude_agents.antigravity").setup(M.state.config)
+  require("claude_agents.antigravity.mcp").setup()
 
   local diff = require("claude_agents.diff")
   diff.setup(M.state.config)
@@ -530,6 +532,11 @@ function M.setup(opts)
       if package.loaded["claude_agents.opencode.events"] then
         pcall(function()
           require("claude_agents.opencode.events").stop()
+        end)
+      end
+      if package.loaded["claude_agents.antigravity.launch"] then
+        pcall(function()
+          require("claude_agents.antigravity.launch").cleanup()
         end)
       end
     end,
@@ -618,6 +625,22 @@ function M.setup(opts)
               cx_launch.forget_tab(tab)
             else
               cx_launch.ended(codex_thread, {
+                tab = tab,
+                keep = require("claude_agents.terminal").is_restarting(tab),
+              })
+            end
+          end)
+        end
+        -- An Antigravity tab terminal: stop tracking its launch and remove its
+        -- temporary `--settings` file.
+        local agy_launch = vim.b[args.buf].claudecode_antigravity_launch
+        if agy_launch then
+          pcall(function()
+            local launch = require("claude_agents.antigravity.launch")
+            if M.state.shutting_down then
+              launch.forget_tab(tab)
+            else
+              launch.ended(agy_launch, {
                 tab = tab,
                 keep = require("claude_agents.terminal").is_restarting(tab),
               })
@@ -1163,6 +1186,18 @@ create_commands = function()
     require("claude_agents.agents_view").start_opencode_service()
   end, {
     desc = "Start OpenCode's background service, whose conversations the agents view lists only while it runs",
+  })
+
+  vim.api.nvim_create_user_command("ClaudeCodeAntigravityInstall", function()
+    require("claude_agents.antigravity.plugin").install()
+  end, {
+    desc = "Install the bundled Antigravity plugin (open_files MCP + lifecycle hooks) via agy plugin install",
+  })
+
+  vim.api.nvim_create_user_command("ClaudeCodeAntigravityUninstall", function()
+    require("claude_agents.antigravity.plugin").uninstall()
+  end, {
+    desc = "Uninstall the bundled Antigravity plugin via agy plugin uninstall",
   })
 
   vim.api.nvim_create_user_command("ClaudeCodeStatus", function()
@@ -1898,6 +1933,55 @@ function M._open_codex_with_model(additional_args)
   page(nil)
 end
 
+---Pick from Antigravity's advertised models (`agy models`), preserving the tab
+---when the async command finishes.
+---@param additional_args string|nil
+function M._open_antigravity_with_model(additional_args)
+  local tab = vim.api.nvim_get_current_tabpage()
+  require("claude_agents.antigravity.models").list(function(err, models)
+    if err or type(models) ~= "table" or #models == 0 then
+      logger.error("command", "Could not list Antigravity models: " .. tostring(err or "none returned"))
+      return
+    end
+    if not vim.api.nvim_tabpage_is_valid(tab) then
+      return
+    end
+    vim.ui.select(models, {
+      prompt = "Select Antigravity model:",
+      format_item = function(item)
+        if item.name and item.name ~= item.id then
+          return item.id .. "  " .. item.name
+        end
+        return item.id
+      end,
+    }, function(choice)
+      if not choice or not vim.api.nvim_tabpage_is_valid(tab) then
+        return
+      end
+      vim.api.nvim_set_current_tabpage(tab)
+      local terminal = require("claude_agents.terminal")
+      local id = require("claude_agents.antigravity.launch").tab_session(tab)
+      local current_profile = require("claude_agents.profiles").of_tab(tab)
+      local has_id = id and require("claude_agents.antigravity").is_uuid(id)
+      local launch_opts = {
+        model = choice.id,
+        profile = current_profile,
+        keep_session = has_id == true,
+      }
+      local final_args = additional_args
+      if has_id then
+        local resume = "--conversation " .. id
+        final_args = (final_args and final_args ~= "") and (resume .. " " .. final_args) or resume
+      end
+      if terminal.is_running() then
+        terminal.restart_with(final_args, launch_opts)
+      else
+        terminal.open({}, final_args, launch_opts)
+      end
+    end)
+  end)
+end
+
 M.open_with_model = function(additional_args)
   -- OpenCode names its models `provider/model` and lists them itself; Claude's
   -- aliases in `models` mean nothing to it.
@@ -1913,6 +1997,10 @@ M.open_with_model = function(additional_args)
   end
   if ok_backend and backend == "codex" then
     M._open_codex_with_model(additional_args)
+    return
+  end
+  if ok_backend and backend == "antigravity" then
+    M._open_antigravity_with_model(additional_args)
     return
   end
 

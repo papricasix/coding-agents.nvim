@@ -133,7 +133,7 @@ describe("choosing Codex", function()
       for _, entry in ipairs(profiles.builtin_list({})) do
         names[#names + 1] = entry.name .. "=" .. (entry.key or "")
       end
-      expect(table.concat(names, ",")).to_be("subscription=s,API key=a,OpenCode=o,Codex=c")
+      expect(table.concat(names, ",")).to_be("subscription=s,API key=a,OpenCode=o,Codex=c,Antigravity=g")
     end)
 
     it("offers it when it is the backend, and leaves Claude's out when only Codex is there", function()

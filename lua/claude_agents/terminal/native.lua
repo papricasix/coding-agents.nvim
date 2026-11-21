@@ -264,6 +264,8 @@ local function find_existing_claude_terminal()
         buf_name:match("claude")
         or buf_name:match("opencode")
         or buf_name:match("codex")
+        or buf_name:match("antigravity")
+        or buf_name:match("[:/%s]agy%f[%W]") ~= nil
         or vim.b[buf].claudecode_backend ~= nil
       then
         logger.debug("terminal", "Found existing Claude terminal in buffer", buf, "window", win)

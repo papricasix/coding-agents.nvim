@@ -8,8 +8,10 @@ Everything the [README](../README.md) leaves out except the agents view, which h
 :ClaudeCode [args]              " toggle the Claude terminal; args go to the CLI (--resume, --continue, ...)
 :ClaudeCodeFocus                " jump to the terminal, or hide it when you are in it
 :ClaudeCodeOpen [args] / :ClaudeCodeClose
-:ClaudeCodeSelectModel          " pick a model, then open Claude with it (OpenCode: switch a running one)
-:ClaudeCodeProfile [name]       " start this tab's Claude on a profile (subscription, API key, OpenCode), or switch it
+:ClaudeCodeSelectModel          " pick a model, then open the CLI with it (OpenCode/Codex/Antigravity list their own)
+:ClaudeCodeProfile [name]       " start this tab's agent on a profile (subscription, API key, OpenCode, Codex, Antigravity), or switch it
+:ClaudeCodeAntigravityInstall   " install the optional bundled Antigravity plugin (open_files MCP + lifecycle hooks)
+:ClaudeCodeAntigravityUninstall " uninstall the bundled Antigravity plugin
 :'<,'>ClaudeCodeSend            " send the selection to Claude
 :ClaudeCodeAdd {file} [from] [to]   " add a file, or some of its lines; % is the current buffer
 :ClaudeCodeTreeAdd              " add the file(s) under the cursor in nvim-tree, neo-tree, oil, mini.files or netrw
@@ -106,6 +108,36 @@ Tasks lists spawned subagents using their task paths or names. Internal Codex ap
 A conversation already open in another Codex process may be read-only when resumed here: Codex allows only one writer. Close the original session before resuming it in Neovim, or use `agents = { resume_mode = "fork" }` to continue a separate copy. Restarting Neovim does not stop the original Codex process.
 
 Approvals are answered in the Codex TUI. **Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, and API-key profiles are not implemented for Codex yet.** Codex edits follow its own sandbox and approval configuration. `:checkhealth claude_agents` reports the executable, owned server, and history location.
+
+## Antigravity
+
+Google Antigravity CLI (`agy`, tested with `1.5.13`) can run beside Claude Code, OpenCode, and Codex. With `agy` on PATH, pick the built-in `Antigravity` profile (`:ClaudeCodeProfile Antigravity` or key `g`, and `ga` in the agents view). To make it the default:
+
+```lua
+require("claude_agents").setup({
+  backend = "antigravity",
+  antigravity = {
+    cmd = "agy",
+    model_timeout_ms = 15000,
+  },
+  profiles = {
+    list = {
+      { name = "Antigravity", key = "g", backend = "antigravity" },
+      { name = "Antigravity · Plan", key = "P", backend = "antigravity", mode = "plan", effort = "high" },
+    },
+  },
+})
+```
+
+Profiles support `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `mode` (`accept-edits`, `auto`, `plan`), `agent`, `args`, `env`, and `mark`.
+
+The plugin writes nothing to `~/.gemini/`. Each launch gets a settings file of its own (`--settings`, for that session only) that adds a `title` command to your settings, and through it Antigravity tells Neovim which conversation the terminal is in and what it is doing. So the tab's status follows it: busy during a turn, **waiting while a permission prompt or a question is up** or an artifact asks for your review, idle when a turn ends or you cancel it. `/new`, `/fork` and `/resume` inside the TUI are followed. The command still sets your terminal's title: to the conversation's title, or to whatever the `title.command` in your own settings prints. The live cursor and the plan view follow the conversation's transcript. `status.antigravity_icons` sets its status icons apart. `:ClaudeCodeSelectModel` lists `agy models` and restarts the tab's Antigravity on the one you pick, in the same conversation.
+
+For `open_files` (with notes signed `✦ Antigravity`), run `:ClaudeCodeAntigravityInstall` once. It installs the small Antigravity plugin that ships in `antigravity-plugin/` (`agy plugin install`); `:ClaudeCodeAntigravityUninstall` removes it. The plugin also reports each tool call the moment it starts, where the transcript shows a call that needs no permission only once it has run, and it reports a subagent's calls as they happen. In an Antigravity you start outside Neovim it does nothing. Antigravity keeps a copy of the plugin, so after updating this plugin `:checkhealth claude_agents` tells you when to run the install command again.
+
+Antigravity conversations appear in the agents view with `✦`, read from Antigravity's own store under `~/.gemini/antigravity-cli/` (this needs the `sqlite3` command; `:checkhealth` says when it is missing), including the ones you had outside Neovim. Changes, Activity, Tasks (subagents), search, checkpoints, flags and resume work as for Claude. A call you refused is drawn as declined, and one you cancelled as stopped. `dd` deletes a conversation with its subagents; Antigravity has no command for that, so the plugin removes its files and index entries itself, and refuses while an Antigravity has the conversation open, in this Neovim or outside it (other processes are found with `lsof`). To fork, use `/fork` in the TUI; the view follows the terminal to the fork.
+
+Approvals and edit review stay in the Antigravity TUI. **Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, and forking from the agents view are not implemented for Antigravity yet.** The Antigravity plugin's scripts and the chaining of your own `title.command` need a POSIX shell, so on native Windows they work only where one is available (Git Bash, WSL); Antigravity itself has not been run under this plugin on Windows. `:checkhealth claude_agents` reports the executable, `sqlite3`, where the history is, and the Antigravity plugin's state.
 
 ## OpenCode
 

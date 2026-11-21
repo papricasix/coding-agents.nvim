@@ -383,7 +383,7 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       tab = for_tab and vim.api.nvim_get_current_tabpage() or nil,
     })
   end)
-  if ok_backend and (backend == "opencode" or backend == "codex") then
+  if ok_backend and (backend == "opencode" or backend == "codex" or backend == "antigravity") then
     return require("claude_agents." .. backend .. ".launch").build(cmd_args, {
       instance = instance,
       for_tab = for_tab,
@@ -391,6 +391,7 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       user_env = defaults.env,
       no_proxy = no_proxy_with_loopback,
       profile = launch and launch.profile,
+      session_id = launch and launch.session_id,
       name = launch and launch.name,
       model = launch and launch.model,
     })
@@ -530,9 +531,13 @@ end
 ---that must not drift between them: change it in one place and an agent's
 ---terminal would quietly behave differently from every other Claude.
 function M.send_newline()
-  -- OpenCode's and Codex's prompts take Ctrl+J as a newline (and read a
-  -- backslash as text).
-  if vim.b.claudecode_backend == "opencode" or vim.b.claudecode_backend == "codex" then
+  -- OpenCode's, Codex's and Antigravity's prompts take Ctrl+J as a newline
+  -- (and read a backslash as text).
+  if
+    vim.b.claudecode_backend == "opencode"
+    or vim.b.claudecode_backend == "codex"
+    or vim.b.claudecode_backend == "antigravity"
+  then
     vim.api.nvim_feedkeys("\n", "t", true)
     return
   end
@@ -585,9 +590,13 @@ local function tag_terminal_tab(before)
   pcall(function()
     require("claude_agents.profiles").note_tab_terminal(tab, bufnr)
   end)
-  -- An OpenCode or Codex launch built for this tab is now running: follow its
-  -- conversation.
-  for _, name in ipairs({ "claude_agents.opencode.launch", "claude_agents.codex.launch" }) do
+  -- An OpenCode, Codex or Antigravity launch built for this tab is now running:
+  -- follow its conversation.
+  for _, name in ipairs({
+    "claude_agents.opencode.launch",
+    "claude_agents.codex.launch",
+    "claude_agents.antigravity.launch",
+  }) do
     if package.loaded[name] then
       pcall(function()
         require(name).tab_started(tab, bufnr)
@@ -921,7 +930,11 @@ local function tab_session_id(tab)
   if record and record.session_id then
     return record.session_id
   end
-  for _, name in ipairs({ "claude_agents.opencode.launch", "claude_agents.codex.launch" }) do
+  for _, name in ipairs({
+    "claude_agents.opencode.launch",
+    "claude_agents.codex.launch",
+    "claude_agents.antigravity.launch",
+  }) do
     local launch = package.loaded[name]
     local id = launch and launch.tab_session(tab)
     if id then
@@ -973,6 +986,10 @@ function M.launch_profile(name)
   -- profile on the other backend starts a new one there instead.
   local target_backend = profiles.backend(profile)
   local current_backend = session_id and require("claude_agents.backend").of(session_id) or nil
+  if not current_backend then
+    local buf = active_bufnr()
+    current_backend = buf and vim.b[buf].claudecode_backend or nil
+  end
   local crosses = current_backend ~= nil and current_backend ~= target_backend
   if not session_id and not crosses then
     vim.notify(
@@ -1046,24 +1063,19 @@ function M.choose_profile()
   })
 end
 
----Restart this tab's Claude under another launch profile, carrying its
----conversation on with `--resume`.
----
----Needs the conversation id, which the CLI reports through the launch hook
----(`status`, on by default) or session persistence chose itself.
----@param profile_name string
----@param session_id string
+---Restart this tab's terminal with arbitrary `cmd_args` and `launch_opts`
+---(e.g. switching a running Antigravity tab to a new model while resuming its
+---conversation). Waits for the old CLI to exit and deletes its buffer so
+---providers like snacks open a fresh process instead of re-showing the old one.
+---@param cmd_args string|nil
+---@param launch_opts table|nil
 ---@param on_done fun(ok: boolean, err: string|nil)|nil
-function M.restart(profile_name, session_id, on_done)
+function M.restart_with(cmd_args, launch_opts, on_done)
   on_done = on_done or function() end
   local tab = vim.api.nvim_get_current_tabpage()
   local bufnr = active_bufnr()
-  -- nil: a fresh conversation (the profile runs another backend). OpenCode's
-  -- launch reads `--resume <ses_…>` as its own `--session`, Codex's
-  -- `--resume <id>` as `resume <id>`.
-  local resume_args = session_id and ("--resume " .. session_id) or nil
   if not bufnr then
-    M.open({}, resume_args, { profile = profile_name })
+    M.open({}, cmd_args, launch_opts)
     on_done(true)
     return
   end
@@ -1076,17 +1088,33 @@ function M.restart(profile_name, session_id, on_done)
     end
     if vim.api.nvim_tabpage_is_valid(tab) then
       pcall(vim.api.nvim_set_current_tabpage, tab)
-      if not session_id then
+      if not (launch_opts and launch_opts.keep_session) then
         -- The conversation stays where it was; this tab starts a new one.
         pcall(function()
           require("claude_agents.session_state").forget(tab)
         end)
       end
-      M.open({}, resume_args, { profile = profile_name })
+      M.open({}, cmd_args, launch_opts)
     end
     restarting[tab] = nil
     on_done(true)
   end)
+end
+
+---Restart this tab's Claude under another launch profile, carrying its
+---conversation on with `--resume`.
+---
+---Needs the conversation id, which the CLI reports through the launch hook
+---(`status`, on by default) or session persistence chose itself.
+---@param profile_name string
+---@param session_id string
+---@param on_done fun(ok: boolean, err: string|nil)|nil
+function M.restart(profile_name, session_id, on_done)
+  -- nil: a fresh conversation (the profile runs another backend). OpenCode's
+  -- launch reads `--resume <ses_…>` as its own `--session`, Codex's
+  -- `--resume <id>` as `resume <id>`, Antigravity's as `--conversation <id>`.
+  local resume_args = session_id and ("--resume " .. session_id) or nil
+  M.restart_with(resume_args, { profile = profile_name, keep_session = session_id ~= nil }, on_done)
 end
 
 ---Toggle open terminal without focus if not already visible, otherwise do nothing.

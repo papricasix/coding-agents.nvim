@@ -18,10 +18,10 @@ local utils = require("claude_agents.utils")
 
 local M = {}
 
----@alias ClaudeCodeBackend "claude"|"opencode"|"codex"
+---@alias ClaudeCodeBackend "claude"|"opencode"|"codex"|"antigravity"
 
 --- Every backend, and what it is called in messages.
-M.LABELS = { claude = "Claude", opencode = "OpenCode", codex = "Codex" }
+M.LABELS = { claude = "Claude", opencode = "OpenCode", codex = "Codex", antigravity = "Antigravity" }
 
 ---@type ClaudeCodeBackend
 local default_backend = "claude"
@@ -39,7 +39,8 @@ function M.default()
 end
 
 ---The backend a conversation id belongs to: `ses_…` is OpenCode's, a version 7
----UUID Codex's, any other UUID Claude's.
+---UUID Codex's, a pending or already-known Antigravity id Antigravity's, any
+---other UUID Claude's. Pure (no filesystem I/O, no `vim.fn`, fast-context safe).
 ---@param id string|nil
 ---@return ClaudeCodeBackend|nil
 function M.of(id)
@@ -51,6 +52,9 @@ function M.of(id)
   end
   if require("claude_agents.codex").is_thread_id(id) then
     return "codex"
+  end
+  if require("claude_agents.antigravity").is_known_or_pending(id) then
+    return "antigravity"
   end
   if id:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
     return "claude"
@@ -79,10 +83,15 @@ function M.resolve(query)
   end
 
   local session_id = query.session_id
+  local argv_backend = nil
   if not session_id and type(query.cmd_args) == "string" and query.cmd_args ~= "" then
-    session_id = profiles.session_of_argv(utils.shell_split(query.cmd_args))
+    local words = utils.shell_split(query.cmd_args)
+    session_id, argv_backend = profiles.session_of_argv(words)
   end
-  local named = M.of(session_id)
+  local named = argv_backend or M.of(session_id)
+  if named == "claude" and session_id and require("claude_agents.antigravity").is_conversation_id(session_id) then
+    named = "antigravity"
+  end
   if named then
     return named
   end
@@ -92,6 +101,14 @@ function M.resolve(query)
     if ok and session_state.is_enabled() and not session_state.is_disowned(query.tab) then
       local record = session_state.get(query.tab)
       local recorded = record and M.of(record.session_id)
+      if
+        recorded == "claude"
+        and record
+        and record.session_id
+        and require("claude_agents.antigravity").is_conversation_id(record.session_id)
+      then
+        recorded = "antigravity"
+      end
       if recorded then
         return recorded
       end

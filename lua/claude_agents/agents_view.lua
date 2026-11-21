@@ -1372,14 +1372,11 @@ local function show_start_prompt(session_id)
   else
     local backend = require("claude_agents.backend")
     local own = backend.of(session_id)
-    if own == "opencode" or own == "codex" then
+    if own == "opencode" or own == "codex" or own == "antigravity" then
       local at = #lines
       local mark = require("claude_agents." .. own).MARK
-      table.insert(
-        lines,
-        at,
-        "  " .. mark .. " a" .. (own == "opencode" and "n " or " ") .. backend.label(own) .. " conversation"
-      )
+      local article = (own == "opencode" or own == "antigravity") and "an " or "a "
+      table.insert(lines, at, "  " .. mark .. " " .. article .. backend.label(own) .. " conversation")
       marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
     end
   end
@@ -3035,6 +3032,8 @@ local function start_agent(launch)
       return nil
     end
     session_id = thread_id
+  elseif backend == "antigravity" then
+    session_id = require("claude_agents.antigravity.launch").new_agent_id()
   elseif backend == "opencode" then
     session_id = require("claude_agents.opencode.ids").new_session_id()
   else
@@ -4359,7 +4358,8 @@ function M.note(event, source_tab, agent_id)
   -- permission prompts and long after its turn was over. The panes still follow
   -- the event. An OpenCode launch always reports how a state ends: its events
   -- come from the service's stream, which carries every one of them.
-  local reports = hooks_report_state() or (type(event) == "table" and (event.opencode == true or event.codex == true))
+  local reports = hooks_report_state()
+    or (type(event) == "table" and (event.opencode == true or event.codex == true or event.antigravity == true))
   model.note(event, source_tab, { classify = reports })
 end
 

@@ -340,4 +340,68 @@ describe("health", function()
       end
     end)
   end)
+
+  describe("Antigravity", function()
+    local plugin_status
+
+    before_each(function()
+      plugin_status = { installed = false, enabled = false }
+      package.loaded["claude_agents.antigravity.plugin"] = {
+        status = function()
+          return plugin_status
+        end,
+      }
+    end)
+
+    after_each(function()
+      package.loaded["claude_agents.antigravity.plugin"] = nil
+    end)
+
+    it("treats missing agy as optional when Claude is the backend", function()
+      health.check()
+      expect(has_report("start", "Antigravity")).to_be_true()
+      expect(has_report("info", "Antigravity is optional")).to_be_true()
+      expect(has_report("error", "Antigravity")).to_be_false()
+    end)
+
+    it("errors when backend is antigravity and agy is missing, and downgrades missing claude to info", function()
+      executables = {}
+      fake_state.config.backend = "antigravity"
+      health.check()
+      expect(has_report("info", "Claude CLI not found")).to_be_true()
+      expect(has_report("error", "Claude CLI not found")).to_be_false()
+      expect(has_report("error", "Antigravity CLI not found")).to_be_true()
+    end)
+
+    it("reports agy binary and optional bundled plugin status when installed", function()
+      executables.agy = true
+      executables.sqlite3 = true
+      plugin_status = { installed = true, enabled = true, version = "0.1.0" }
+      health.check()
+      expect(has_report("ok", "Antigravity found:")).to_be_true()
+      expect(has_report("ok", "sqlite3 found:")).to_be_true()
+      expect(has_report("ok", "Bundled plugin `claude%-agents` installed")).to_be_true()
+    end)
+
+    it("warns when sqlite3 is missing from PATH", function()
+      executables.agy = true
+      executables.sqlite3 = false
+      health.check()
+      expect(has_report("warn", "sqlite3 not found")).to_be_true()
+    end)
+
+    it("mentions :ClaudeCodeAntigravityInstall when the bundled plugin is not installed", function()
+      executables.agy = true
+      health.check()
+      expect(has_report("info", ":ClaudeCodeAntigravityInstall")).to_be_true()
+    end)
+
+    it("warns when the installed plugin is an older copy than the one shipped", function()
+      executables.agy = true
+      plugin_status = { installed = true, enabled = true, version = "1.0.0", bundled = "1.1.0", stale = true }
+      health.check()
+      expect(has_report("warn", "installed as 1%.0%.0; this plugin ships 1%.1%.0")).to_be_true()
+      expect(has_report("ok", "Bundled plugin")).to_be_false()
+    end)
+  end)
 end)

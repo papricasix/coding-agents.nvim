@@ -1,0 +1,7 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "claude-agents",
+  "displayName": "Claude Agents Neovim",
+  "version": "1.1.0",
+  "description": "Connects Antigravity CLI sessions launched from claude-agents.nvim for open_files MCP and live editor hooks."
+}

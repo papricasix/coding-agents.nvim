@@ -1,0 +1,625 @@
+{
+  "reports": [
+    {
+      "at_ms": 200,
+      "kind": "title",
+      "lines": 0,
+      "payload": {
+        "conversation_id": "",
+        "agent_state": "authenticating",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 518,
+      "kind": "title",
+      "lines": 0,
+      "payload": {
+        "conversation_id": "",
+        "agent_state": "initializing",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 17617,
+      "kind": "title",
+      "lines": 0,
+      "payload": {
+        "conversation_id": "",
+        "agent_state": "idle",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 19284,
+      "kind": "hook",
+      "emitted": 1795264648850551,
+      "payload": {
+        "hookEventName": "SessionStart",
+        "workspacePaths": ["/work/project"],
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER run the probe"
+      }
+    },
+    {
+      "at_ms": 19300,
+      "kind": "hook",
+      "emitted": 1795264648869474,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "invocationNum": 0,
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreInvocation",
+        "initialNumSteps": 1,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER run the probe"
+      }
+    },
+    {
+      "at_ms": 19513,
+      "kind": "title",
+      "lines": 1,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 20057,
+      "kind": "title",
+      "lines": 2,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 20076,
+      "kind": "hook",
+      "emitted": 1795264649641806,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "Path": "/work/project/hello.lua",
+            "Content": "local x = 1\nreturn x\n"
+          },
+          "name": "write_file",
+          "id": "0bfe5d6a-524b-48a1-a690-ff65075ce130"
+        },
+        "stepIdx": 2,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER run the probe"
+      }
+    },
+    {
+      "at_ms": 20360,
+      "kind": "title",
+      "lines": 2,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "tool_use",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 21702,
+      "kind": "title",
+      "lines": 3,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "tool_use",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 21994,
+      "kind": "title",
+      "lines": 3,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "idle",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 24833,
+      "kind": "title",
+      "lines": 4,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "idle",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 24861,
+      "kind": "hook",
+      "emitted": 1795264654428720,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "invocationNum": 0,
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreInvocation",
+        "initialNumSteps": 4,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 25135,
+      "kind": "title",
+      "lines": 4,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 25600,
+      "kind": "title",
+      "lines": 5,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 25618,
+      "kind": "hook",
+      "emitted": 1795264655182789,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "toolSummary": "Echo",
+            "CommandLine": "echo denied-or-not",
+            "WaitMsBeforeAsync": 5000
+          },
+          "name": "run_command",
+          "id": "53212a2c-50ae-4e9b-8c26-c853ac2c13b7"
+        },
+        "stepIdx": 5,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 25895,
+      "kind": "title",
+      "lines": 5,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "tool_use",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 26970,
+      "kind": "title",
+      "lines": 5,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 26997,
+      "kind": "hook",
+      "emitted": 1795264656564924,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "error": "",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "toolSummary": "Echo",
+            "CommandLine": "echo denied-or-not",
+            "WaitMsBeforeAsync": 5000
+          },
+          "name": "run_command",
+          "id": "53212a2c-50ae-4e9b-8c26-c853ac2c13b7"
+        },
+        "stepIdx": 5,
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 27014,
+      "kind": "hook",
+      "emitted": 1795264656583121,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "invocationNum": 1,
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreInvocation",
+        "initialNumSteps": 6,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 27266,
+      "kind": "title",
+      "lines": 7,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 27755,
+      "kind": "title",
+      "lines": 8,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 27774,
+      "kind": "hook",
+      "emitted": 1795264657340621,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "questions": [
+              {
+                "question": "Pick one?",
+                "options": ["Alpha", "Beta"]
+              }
+            ]
+          },
+          "name": "ask_question",
+          "id": "07bfa68f-5363-4c7b-8bfe-890bc0b7bafb"
+        },
+        "stepIdx": 8,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 28043,
+      "kind": "title",
+      "lines": 8,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "tool_use",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 29436,
+      "kind": "title",
+      "lines": 8,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 29453,
+      "kind": "hook",
+      "emitted": 1795264659018771,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "error": "",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "questions": [
+              {
+                "question": "Pick one?",
+                "options": ["Alpha", "Beta"]
+              }
+            ]
+          },
+          "name": "ask_question",
+          "id": "07bfa68f-5363-4c7b-8bfe-890bc0b7bafb"
+        },
+        "stepIdx": 8,
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 29471,
+      "kind": "hook",
+      "emitted": 1795264659039293,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "invocationNum": 2,
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreInvocation",
+        "initialNumSteps": 9,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 29742,
+      "kind": "title",
+      "lines": 9,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 30214,
+      "kind": "title",
+      "lines": 10,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 30232,
+      "kind": "hook",
+      "emitted": 1795264659797636,
+      "payload": {
+        "modelName": "gemini-3.1-pro-low",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "toolSummary": "Long sleep",
+            "CommandLine": "sleep 20",
+            "WaitMsBeforeAsync": 30000
+          },
+          "name": "run_command",
+          "id": "211f26b2-09aa-4b84-814c-5a9f9419c113"
+        },
+        "stepIdx": 10,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/8946d362-1701-4ff5-996a-eace80da6e2f",
+        "conversationId": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "cwd": "/work/project",
+        "lastUserInput": "PARENT_MARKER continue"
+      }
+    },
+    {
+      "at_ms": 30505,
+      "kind": "title",
+      "lines": 10,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "tool_use",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 31900,
+      "kind": "title",
+      "lines": 10,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "working",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    },
+    {
+      "at_ms": 34489,
+      "kind": "title",
+      "lines": 10,
+      "payload": {
+        "conversation_id": "8946d362-1701-4ff5-996a-eace80da6e2f",
+        "agent_state": "idle",
+        "cwd": "/work/project",
+        "transcript_path": "/home/dev/.gemini/antigravity/brain/8946d362-1701-4ff5-996a-eace80da6e2f/.system_generated/logs/transcript.jsonl"
+      }
+    }
+  ],
+  "transcripts": {
+    "8946d362-1701-4ff5-996a-eace80da6e2f": [
+      {
+        "step_index": 0,
+        "source": "USER_EXPLICIT",
+        "type": "USER_INPUT",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:28Z",
+        "content": "<USER_REQUEST>\nPARENT_MARKER run the probe\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-21T13:37:28+01:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Gemini 3.1 Pro (Low). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+      },
+      {
+        "step_index": 1,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:28Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "write_file",
+            "args": {
+              "Content": "local x = 1\nreturn x\n",
+              "Path": "/work/project/hello.lua"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 2,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "ERROR",
+        "error": "permission check failed for write_file \"/work/project/hello.lua\": user denied permission for write_file(/work/project/hello.lua)\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action.",
+        "created_at": "2026-11-21T12:37:29Z",
+        "content": "Created At: 2026-11-21T13:37:29+01:00\nCompleted At: 2026-11-21T13:37:31+01:00\nEncountered error in step execution: permission check failed for write_file \"/work/project/hello.lua\": user denied permission for write_file(/work/project/hello.lua)\nDo not attempt to circumvent this denial by rephrasing the command, using alternative tools/scripts (e.g. python, sh, curl), or accessing the same target resource. Proceed without performing this action."
+      },
+      {
+        "step_index": 3,
+        "source": "USER_EXPLICIT",
+        "type": "USER_INPUT",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:34Z",
+        "content": "<USER_REQUEST>\nPARENT_MARKER continue\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-21T13:37:34+01:00.\n</ADDITIONAL_METADATA>"
+      },
+      {
+        "step_index": 4,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:34Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "run_command",
+            "args": {
+              "CommandLine": "echo denied-or-not",
+              "WaitMsBeforeAsync": 5000,
+              "toolSummary": "Echo"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 5,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:35Z",
+        "content": "Created At: 2026-11-21T13:37:35+01:00\nCompleted At: 2026-11-21T13:37:36+01:00\nCreated At: 2026-11-21T13:37:35+01:00\nCompleted At: 2026-11-21T13:37:36+01:00\nCommand exited with code 0.\n\nCommand output:\ndenied-or-not\r\n"
+      },
+      {
+        "step_index": 6,
+        "source": "SYSTEM",
+        "type": "SYSTEM_MESSAGE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:36Z",
+        "content": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\nReminder: work efficiently. In this turn, issue in parallel every independent search, read and edit or write you need next. Never one call per turn; never repeat a search or re-read content you already know that hasn't changed. Working efficiently never means skipping checks to save turns; verify in one command after your last edit and don't re-run passing tests or diffs without new edits.\n</SYSTEM_MESSAGE>"
+      },
+      {
+        "step_index": 7,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:36Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "ask_question",
+            "args": {
+              "questions": [
+                {
+                  "options": ["Alpha", "Beta"],
+                  "question": "Pick one?"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 8,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:37Z",
+        "content": "Created At: 2026-11-21T13:37:37+01:00\nCompleted At: 2026-11-21T13:37:39+01:00\nCreated At: 2026-11-21T13:37:37+01:00\nCompleted At: 2026-11-21T13:37:38+01:00\nA1: Alpha"
+      },
+      {
+        "step_index": 9,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:37:39Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "run_command",
+            "args": {
+              "CommandLine": "sleep 20",
+              "WaitMsBeforeAsync": 30000,
+              "toolSummary": "Long sleep"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

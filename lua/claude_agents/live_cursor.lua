@@ -602,7 +602,9 @@ function M.dispatch(event, source_tab, agent_id)
     -- only runs once this hook returns, so by the time the deferred preview fires
     -- the file may already hold the new content and would diff to nothing.
     local content = (tool == "Write" and type(input.content) == "string") and input.content or nil
-    local before = content and disk_text(file) or nil
+    -- A reporter that learns of a write once it has landed says what the file
+    -- held before it (`write_before`); the disk would already show the result.
+    local before = content and (type(event.write_before) == "string" and event.write_before or disk_text(file)) or nil
     vim.defer_fn(function()
       -- Re-check the tab here too: the user may have switched during the delay.
       if wrong_tab(source_tab) then

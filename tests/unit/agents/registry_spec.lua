@@ -617,4 +617,73 @@ describe("agents.registry", function()
       expect(ended[1].id).to_be(THREAD)
     end)
   end)
+
+  describe("Antigravity conversations", function()
+    local AGY_ID = "11111111-1111-4111-8111-111111111111"
+    local PENDING = "agy_pending_1"
+    local started, ended, antigravity
+
+    before_each(function()
+      started, ended = {}, {}
+      package.loaded["claude_agents.antigravity"] = nil
+      antigravity = require("claude_agents.antigravity")
+      antigravity._exists = function()
+        return false
+      end
+      antigravity.remember_id(AGY_ID)
+      package.loaded["claude_agents.antigravity.launch"] = {
+        started = function(id, opts)
+          started[#started + 1] = { id = id, opts = opts }
+        end,
+        ended = function(id, opts)
+          ended[#ended + 1] = { id = id, opts = opts }
+        end,
+      }
+    end)
+
+    after_each(function()
+      package.loaded["claude_agents.antigravity.launch"] = nil
+      package.loaded["claude_agents.antigravity"] = nil
+    end)
+
+    it("launches a fresh Antigravity agent without --conversation or Claude flags", function()
+      local term = registry.launch(PENDING, { win = 1000, tab = 1, name = "plan-ag" })
+      local cmd = table.concat(spawned[1].cmd, " ")
+      expect(cmd:find("--conversation", 1, true)).to_be(nil)
+      expect(cmd:find("--session-id", 1, true)).to_be(nil)
+      expect(cmd:find("--name", 1, true)).to_be(nil)
+      expect(term.backend).to_be("antigravity")
+      expect(term.launch_id).to_be(PENDING)
+      expect(started[1].id).to_be(PENDING)
+      expect(started[1].opts.agent_key).to_be(term.agent_key)
+    end)
+
+    it("resumes an existing Antigravity conversation with --conversation", function()
+      local term = registry.launch(AGY_ID, { win = 1000, tab = 1, resume = true })
+      local cmd = table.concat(spawned[1].cmd, " ")
+      expect(cmd:find("--conversation " .. AGY_ID, 1, true) ~= nil).to_be_true()
+      expect(term.backend).to_be("antigravity")
+      expect(started[1].id).to_be(AGY_ID)
+    end)
+
+    it("notifies and resumes normally when resume_mode is fork", function()
+      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      local notes = {}
+      local real_notify = vim.notify
+      vim.notify = function(msg)
+        notes[#notes + 1] = msg
+      end
+      registry.launch(AGY_ID, { win = 1000, tab = 1, resume = true })
+      vim.notify = real_notify
+      local cmd = table.concat(spawned[1].cmd, " ")
+      expect(cmd:find("--conversation " .. AGY_ID, 1, true) ~= nil).to_be_true()
+      assert_contains(notes[1] or "", "/fork")
+    end)
+
+    it("winds the launch down using launch_id when stopped", function()
+      registry.launch(PENDING, { win = 1000, tab = 1 })
+      registry.stop(PENDING)
+      expect(ended[1].id).to_be(PENDING)
+    end)
+  end)
 end)

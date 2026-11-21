@@ -92,16 +92,16 @@ M._spawn = function(cmd, opts)
   return vim.fn.termopen(cmd, opts)
 end
 
----An OpenCode or Codex agent's process is gone, or going: its launch is wound
----down.
+---An OpenCode, Codex or Antigravity agent's process is gone, or going: its
+---launch is wound down.
 ---@param session_id string
 ---@param term ClaudeCodeAgentTerminal
 local function end_opencode(session_id, term)
-  if term.backend ~= "opencode" and term.backend ~= "codex" then
+  if term.backend ~= "opencode" and term.backend ~= "codex" and term.backend ~= "antigravity" then
     return
   end
   pcall(function()
-    require("claude_agents." .. term.backend .. ".launch").ended(term.target_id or session_id, {
+    require("claude_agents." .. term.backend .. ".launch").ended(term.launch_id or term.target_id or session_id, {
       instance = term.instance,
       agent_key = term.agent_key,
       keep = term.relaunching == true,
@@ -231,12 +231,26 @@ function M.launch(session_id, opts)
   local backend = require("claude_agents.backend").of(session_id)
   local is_opencode = backend == "opencode"
   local is_codex = backend == "codex"
+  local is_antigravity = backend == "antigravity"
   -- The conversation the process opens: this one, or for an OpenCode or Codex
   -- fork the copy the server makes of it (the agent is then rekeyed onto the
   -- copy when the launch reports it, as a Claude fork's SessionStart does).
   local target_id = session_id
   local flag
-  if is_codex then
+  if is_antigravity then
+    local antigravity = require("claude_agents.antigravity")
+    if opts.resume and not antigravity.is_pending_id(session_id) then
+      if agents_opts().resume_mode == "fork" then
+        vim.notify(
+          "ClaudeCode: Antigravity forks inside the CLI; resuming — run /fork to branch",
+          vim.log.levels.INFO
+        )
+      end
+      flag = "--conversation " .. session_id
+    else
+      flag = ""
+    end
+  elseif is_codex then
     -- The thread exists already: the agents view created it, or it is the one
     -- being resumed. Its name was set when it was created.
     if opts.resume and agents_opts().resume_mode == "fork" then
@@ -360,7 +374,7 @@ function M.launch(session_id, opts)
   pcall(function()
     vim.b[buf].claudecode_tab = tab
     vim.b[buf].claudecode_agent_session = session_id
-    if is_opencode or is_codex then
+    if is_opencode or is_codex or is_antigravity then
       vim.b[buf].claudecode_backend = backend
     end
   end)
@@ -395,9 +409,12 @@ function M.launch(session_id, opts)
   -- The OpenCode or Codex process is running: its conversation is followed
   -- from here on, and reports carry this launch's key like a Claude hook's
   -- CLAUDECODE_AGENT_ID.
-  if is_opencode or is_codex then
+  if is_opencode or is_codex or is_antigravity then
     term.backend = backend
     term.target_id = target_id ~= session_id and target_id or nil
+    if is_antigravity then
+      term.launch_id = target_id
+    end
     pcall(function()
       require("claude_agents." .. backend .. ".launch").started(target_id, { agent_key = agent_key })
     end)

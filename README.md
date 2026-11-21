@@ -18,6 +18,7 @@ Claude Code in Neovim, from one terminal to a whole team of agents.
 - **Conversations that come back.** Restore a Neovim session and each tab's Claude resumes where it left off.
 - **Subscription or API key, per session.** Start any Claude on either, or switch a running one without losing the conversation. The key stays in your OS keychain, out of your config and out of reach of the commands Claude runs.
 - **Codex too.** Run Codex with `backend = "codex"` or the built-in `Codex` profile: terminals, live status, plans, `open_files`, and conversations in the agents view, marked `⬡`. See the [Codex guide](docs/guide.md#codex) for setup and current limits.
+- **Antigravity too.** Run Google Antigravity CLI (`agy`) with `backend = "antigravity"` or the built-in `Antigravity` profile (shortcut `g`): live status with nothing to set up, live cursor, plan view, and conversations in the agents view marked `✦`, plus an optional Antigravity plugin (`:ClaudeCodeAntigravityInstall`) for `open_files`. See the [Antigravity guide](docs/guide.md#antigravity) for setup and current limits.
 - **OpenCode too.** Run [OpenCode](https://opencode.ai) instead of Claude Code (`backend = "opencode"`), or next to it under a launch profile: the same terminal, selection, status, edit diffs and agents view, with Claude's and OpenCode's conversations in one list.
 
 ## In the agents view
@@ -36,7 +37,7 @@ A tab of its own, for several Claudes at once. Diffs and files an agent opens ap
 
 ![The agents view: an agent renames a function with sed, and the two files it changed are listed under the command; then its check, piped through grep, is opened while it runs and streams the build's output, ending in cargo's report above grep's result; then the sed change opens as an inline diff](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/shells.gif)
 
-**Run Claude Code, OpenCode and Codex side by side**: `ga` starts an agent under any profile, OpenCode and Codex included. They work at once in the same list, OpenCode's marked `◇` and Codex's `⬡`.
+**Run Claude Code, OpenCode, Codex and Antigravity side by side**: `ga` starts an agent under any profile, OpenCode, Codex and Antigravity included. They work at once in the same list, OpenCode's marked `◇`, Codex's `⬡`, and Antigravity's `✦`.
 
 ![The agents view: a Claude agent, an OpenCode agent and a Codex agent at work at once, marked ◇ and ⬡ in the list; then each one's finished edit](https://raw.githubusercontent.com/papricasix/claude-agents.nvim/assets/mixed.gif)
 
@@ -79,7 +80,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 Coming from [coder/claudecode.nvim](https://github.com/coder/claudecode.nvim)? Change the repo line and keep everything else: the commands and the options are the same. The Lua module is now `claude_agents`; a `require("claudecode…")` in your config still works, with a one-time reminder to rename it.
 
-Codex users need a signed-in Codex CLI (tested with 0.169.0) and `backend = "codex"`. Otherwise, you need Neovim 0.11 or newer and the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), or [OpenCode](https://opencode.ai) 2.0 or newer with `backend = "opencode"` (the [guide](docs/guide.md#opencode) has the details). [unified.nvim](https://github.com/papricasix/unified.nvim) is optional, and gives you inline diffs. `:checkhealth claude_agents` tells you what is missing.
+Codex users need a signed-in Codex CLI (tested with 0.169.0) and `backend = "codex"`. Antigravity users need a signed-in Antigravity CLI (`agy`, tested with 1.5.13) and `backend = "antigravity"`. Otherwise, you need Neovim 0.11 or newer and the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code), or [OpenCode](https://opencode.ai) 2.0 or newer with `backend = "opencode"` (the [guide](docs/guide.md#opencode) has the details). [unified.nvim](https://github.com/papricasix/unified.nvim) is optional, and gives you inline diffs. `:checkhealth claude_agents` tells you what is missing.
 
 ## Good to know
 

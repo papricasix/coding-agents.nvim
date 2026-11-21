@@ -57,7 +57,7 @@ local function check_cli(config)
   local exe = executable_of(cmd)
 
   if vim.fn.executable(exe) ~= 1 then
-    if config.backend == "opencode" or config.backend == "codex" then
+    if config.backend == "opencode" or config.backend == "codex" or config.backend == "antigravity" then
       -- Only a launch under a Claude profile would need it.
       info(("Claude CLI not found ('%s'); only launches under a Claude profile need it"):format(exe))
       return
@@ -167,6 +167,25 @@ local function check_profiles()
     elseif profile.backend == "codex" then
       ok(
         label .. ": runs Codex" .. (profile.model and (" (model " .. profile.model .. ")") or ", on Codex's own model")
+      )
+    elseif profile.backend == "antigravity" then
+      local detail = {}
+      if profile.model then
+        detail[#detail + 1] = "model " .. profile.model
+      end
+      if profile.effort then
+        detail[#detail + 1] = "effort " .. profile.effort
+      end
+      if profile.mode then
+        detail[#detail + 1] = "mode " .. profile.mode
+      end
+      if profile.agent then
+        detail[#detail + 1] = "agent " .. profile.agent
+      end
+      ok(
+        label
+          .. ": runs Antigravity"
+          .. (#detail > 0 and (" (" .. table.concat(detail, ", ") .. ")") or ", on Antigravity's own defaults")
       )
     elseif profile.auth == "subscription" then
       ok(label .. ": your subscription (the claude.ai login)")
@@ -409,6 +428,70 @@ local function check_codex(config)
   )
 end
 
+local function check_antigravity(config)
+  local agy = require("claude_agents.antigravity")
+  local wanted = config.backend == "antigravity"
+  for _, profile in ipairs(require("claude_agents.profiles").list()) do
+    wanted = wanted or profile.backend == "antigravity"
+  end
+  if not agy.available() then
+    if wanted then
+      error_("Antigravity CLI not found; install Antigravity (`agy`) or set `antigravity.cmd`")
+    else
+      info('Antigravity is optional (`backend = "antigravity"` or an Antigravity profile)')
+    end
+    return
+  end
+  local exe = agy.cmd_argv()[1]
+  ok("Antigravity found: " .. vim.fn.exepath(exe))
+  local argv = vim.deepcopy(agy.cmd_argv())
+  argv[#argv + 1] = "--version"
+  local success, version = pcall(vim.fn.system, argv)
+  if success and vim.v.shell_error == 0 then
+    info("Antigravity version: " .. vim.trim(version))
+  end
+  info("History: " .. agy.home() .. "; tested with antigravity-cli 1.5.13")
+  if vim.fn.executable("sqlite3") == 1 then
+    ok("sqlite3 found: " .. vim.fn.exepath("sqlite3") .. " (agents view Antigravity history)")
+  else
+    warn("sqlite3 not found on PATH; the agents view cannot list or delete Antigravity history without it", {
+      "Install sqlite3 and ensure it is on PATH",
+    })
+  end
+  local plugin_status = require("claude_agents.antigravity.plugin").status()
+  if plugin_status.installed and plugin_status.enabled and plugin_status.stale then
+    -- `agy plugin install` copies the plugin; the copy does not follow this one.
+    warn(
+      ("Bundled plugin `%s` is installed as %s; this plugin ships %s"):format(
+        agy.PLUGIN_NAME,
+        tostring(plugin_status.version),
+        tostring(plugin_status.bundled)
+      ),
+      { "Run :ClaudeCodeAntigravityInstall to replace the installed copy" }
+    )
+  elseif plugin_status.installed and plugin_status.enabled then
+    ok(
+      "Bundled plugin `"
+        .. agy.PLUGIN_NAME
+        .. "` installed"
+        .. (plugin_status.version and (" (" .. plugin_status.version .. ")") or "")
+        .. " — open_files MCP and exact lifecycle hooks active"
+    )
+  elseif plugin_status.installed then
+    warn(
+      "Bundled plugin `" .. agy.PLUGIN_NAME .. "` is installed but disabled",
+      { "Re-enable it in Antigravity or reinstall with :ClaudeCodeAntigravityInstall" }
+    )
+  elseif plugin_status.err then
+    info("Optional bundled plugin status unavailable: " .. plugin_status.err)
+  else
+    info("Optional bundled plugin not installed (run :ClaudeCodeAntigravityInstall for open_files MCP and exact hooks)")
+  end
+  info(
+    "Approvals and edit review stay in the Antigravity TUI. Neovim diff review, editor context and automated CLI /fork are not supported yet."
+  )
+end
+
 function M.check()
   start("claude-agents.nvim")
 
@@ -436,6 +519,8 @@ function M.check()
   check_opencode(claudecode.state.config)
   start("Codex")
   check_codex(claudecode.state.config)
+  start("Antigravity")
+  check_antigravity(claudecode.state.config)
 end
 
 return M

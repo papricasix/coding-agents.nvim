@@ -239,6 +239,20 @@ local function transcript_exists(session_id)
     end
     return path ~= nil
   end
+  -- An Antigravity conversation is resumable once Antigravity has written its
+  -- conversation database or brain directory; pending pre-prompt placeholders
+  -- are never resumable.
+  local antigravity = require("claude_agents.antigravity")
+  if antigravity.is_conversation_id(session_id) then
+    if antigravity.is_pending_id(session_id) then
+      return false
+    end
+    local ok_ag, exists = pcall(antigravity.conversation_exists, session_id)
+    if not ok_ag then
+      return nil
+    end
+    return exists
+  end
   local ok, result = pcall(function()
     local projects = require("claude_agents.utils").claude_config_dir() .. "/projects"
     if vim.fn.isdirectory(projects) ~= 1 then
@@ -280,13 +294,16 @@ local function persistable_id(record)
   return nil
 end
 
----Whether an id is a conversation of OpenCode's or Codex's, which a Claude
----launch cannot resume.
+---Whether an id is a conversation of another CLI (OpenCode, Codex or
+---Antigravity), which a Claude launch cannot resume.
 ---@param id any
 ---@return boolean
 local function is_other_cli_id(id)
   local backend = require("claude_agents.backend").of(id)
-  return backend == "opencode" or backend == "codex"
+  if backend == "claude" and require("claude_agents.antigravity").is_conversation_id(id) then
+    return true
+  end
+  return backend == "opencode" or backend == "codex" or backend == "antigravity"
 end
 
 ---Whether a command line already picks a conversation itself.
@@ -432,6 +449,38 @@ function M.codex_session(tab_id, resolved_cwd, create)
   records[tab_id] = { session_id = id, cwd = cwd, fallback = persistable_id(previous) }
   M.sync_global()
   return nil, id
+end
+
+---The Antigravity conversation this tab's launch should resume, if its record
+---or a restored session holds an existing Antigravity conversation; nil when
+---the launch should start fresh (Antigravity mints its own UUIDv4 on the first
+---prompt, reported back via `note_session_id`).
+---@param tab_id integer
+---@param resolved_cwd string|nil
+---@return string|nil id
+function M.antigravity_session(tab_id, resolved_cwd)
+  if not M.is_enabled() or disowned[tab_id] then
+    return nil
+  end
+  local cwd = resolved_cwd
+  if not cwd or cwd == "" then
+    local ok_cwd, current = pcall(vim.fn.getcwd)
+    cwd = ok_cwd and current or nil
+  end
+  local previous = records[tab_id]
+  local record = previous or M._claim_pending(tab_id, cwd)
+  local antigravity = require("claude_agents.antigravity")
+  if
+    record
+    and antigravity.is_conversation_id(record.session_id)
+    and not antigravity.is_pending_id(record.session_id)
+    and transcript_exists(record.session_id) ~= false
+  then
+    records[tab_id] = record
+    M.sync_global()
+    return record.session_id
+  end
+  return nil
 end
 
 ---Turn a restored id for this tab into a live record, if it still applies.

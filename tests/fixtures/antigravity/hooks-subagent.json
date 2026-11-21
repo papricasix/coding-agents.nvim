@@ -1,0 +1,653 @@
+{
+  "hooks": [
+    {
+      "at_ms": 615,
+      "kind": "hook",
+      "emitted": 1795264549613159,
+      "payload": {
+        "cwd": "/work/project",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "SessionStart",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "PARENT_MARKER go",
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd"
+      }
+    },
+    {
+      "at_ms": 634,
+      "kind": "hook",
+      "emitted": 1795264549634154,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "invocationNum": 0,
+        "initialNumSteps": 1,
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 723,
+      "kind": "hook",
+      "emitted": 1795264549724130,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "Role": "Probe Child",
+            "TypeName": "research",
+            "Prompt": "CHILD_MARKER read hello.lua"
+          },
+          "name": "invoke_subagent",
+          "id": "4de5dbfe-1fa4-4375-ae9a-14238cc6acb9"
+        },
+        "stepIdx": 2,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 744,
+      "kind": "hook",
+      "emitted": 1795264549746243,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "Role": "Probe Child",
+            "TypeName": "research",
+            "Prompt": "CHILD_MARKER read hello.lua"
+          },
+          "name": "invoke_subagent",
+          "id": "4de5dbfe-1fa4-4375-ae9a-14238cc6acb9"
+        },
+        "stepIdx": 2,
+        "modelName": "gemini-3.1-pro-low",
+        "error": "",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 752,
+      "kind": "hook",
+      "emitted": 1795264549754629,
+      "payload": {
+        "cwd": "/work/project",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "SessionStart",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "",
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207"
+      }
+    },
+    {
+      "at_ms": 760,
+      "kind": "hook",
+      "emitted": 1795264549763059,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "invocationNum": 1,
+        "initialNumSteps": 3,
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 767,
+      "kind": "hook",
+      "emitted": 1795264549770495,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "invocationNum": 0,
+        "initialNumSteps": 0,
+        "lastUserInput": ""
+      }
+    },
+    {
+      "at_ms": 830,
+      "kind": "hook",
+      "emitted": 1795264549833070,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "WaitMsBeforeAsync": 30000,
+            "toolSummary": "Nested agy",
+            "CommandLine": "agy --dangerously-skip-permissions -p 'NESTED_MARKER hi'"
+          },
+          "name": "run_command",
+          "id": "6beabd1f-b1e6-4625-9ebd-78f4c7999610"
+        },
+        "stepIdx": 4,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 839,
+      "kind": "hook",
+      "emitted": 1795264549841724,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207",
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "Path": "/work/project/hello.lua"
+          },
+          "name": "read_file",
+          "id": "224093f1-7499-4178-a106-3c057f2184a8"
+        },
+        "stepIdx": 2,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": ""
+      }
+    },
+    {
+      "at_ms": 856,
+      "kind": "hook",
+      "emitted": 1795264549858420,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "Path": "/work/project/hello.lua"
+          },
+          "name": "read_file",
+          "id": "224093f1-7499-4178-a106-3c057f2184a8"
+        },
+        "stepIdx": 2,
+        "modelName": "gemini-3.1-pro-low",
+        "error": "file does not exist",
+        "lastUserInput": ""
+      }
+    },
+    {
+      "at_ms": 872,
+      "kind": "hook",
+      "emitted": 1795264549874826,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "invocationNum": 1,
+        "initialNumSteps": 3,
+        "lastUserInput": ""
+      }
+    },
+    {
+      "at_ms": 941,
+      "kind": "hook",
+      "emitted": 1795264549944029,
+      "payload": {
+        "cwd": "/work/project",
+        "terminationReason": "NO_TOOL_CALL",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript_full.jsonl",
+        "continuationActive": false,
+        "executionNum": 0,
+        "fullyIdle": true,
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "Stop",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207",
+        "lastUserInput": "",
+        "error": "",
+        "conversationId": "41432364-a272-41a8-9cea-20f446815207"
+      }
+    },
+    {
+      "at_ms": 1005,
+      "kind": "hook",
+      "emitted": 1795264550008716,
+      "payload": {
+        "cwd": "/work/project",
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "SessionStart",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7/.system_generated/logs/transcript_full.jsonl",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "NESTED_MARKER hi",
+        "conversationId": "b1b82d79-b14e-4390-be06-ccb97af988d7"
+      }
+    },
+    {
+      "at_ms": 1020,
+      "kind": "hook",
+      "emitted": 1795264550023713,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "b1b82d79-b14e-4390-be06-ccb97af988d7",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7",
+        "invocationNum": 0,
+        "initialNumSteps": 1,
+        "lastUserInput": "NESTED_MARKER hi"
+      }
+    },
+    {
+      "at_ms": 1092,
+      "kind": "hook",
+      "emitted": 1795264550095328,
+      "payload": {
+        "cwd": "/work/project",
+        "terminationReason": "NO_TOOL_CALL",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7/.system_generated/logs/transcript_full.jsonl",
+        "continuationActive": false,
+        "executionNum": 0,
+        "fullyIdle": true,
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "Stop",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/b1b82d79-b14e-4390-be06-ccb97af988d7",
+        "lastUserInput": "NESTED_MARKER hi",
+        "error": "",
+        "conversationId": "b1b82d79-b14e-4390-be06-ccb97af988d7"
+      }
+    },
+    {
+      "at_ms": 1376,
+      "kind": "hook",
+      "emitted": 1795264550376466,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "WaitMsBeforeAsync": 30000,
+            "toolSummary": "Nested agy",
+            "CommandLine": "agy --dangerously-skip-permissions -p 'NESTED_MARKER hi'"
+          },
+          "name": "run_command",
+          "id": "6beabd1f-b1e6-4625-9ebd-78f4c7999610"
+        },
+        "stepIdx": 4,
+        "modelName": "gemini-3.1-pro-low",
+        "error": "",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 1393,
+      "kind": "hook",
+      "emitted": 1795264550395546,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "invocationNum": 2,
+        "initialNumSteps": 5,
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 1466,
+      "kind": "hook",
+      "emitted": 1795264550469366,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+          "args": {
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Wait",
+            "CommandLine": "sleep 3"
+          },
+          "name": "run_command",
+          "id": "d385eec7-4cac-4fe7-a662-6f74aff0e58a"
+        },
+        "stepIdx": 8,
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "modelName": "gemini-3.1-pro-low",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 4532,
+      "kind": "hook",
+      "emitted": 1795264553529355,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PostToolUse",
+        "toolCall": {
+          "args": {
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Wait",
+            "CommandLine": "sleep 3"
+          },
+          "name": "run_command",
+          "id": "d385eec7-4cac-4fe7-a662-6f74aff0e58a"
+        },
+        "stepIdx": 8,
+        "modelName": "gemini-3.1-pro-low",
+        "error": "",
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 4550,
+      "kind": "hook",
+      "emitted": 1795264553551892,
+      "payload": {
+        "cwd": "/work/project",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "workspacePaths": ["/work/project"],
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "hookEventName": "PreInvocation",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "invocationNum": 3,
+        "initialNumSteps": 9,
+        "lastUserInput": "PARENT_MARKER go"
+      }
+    },
+    {
+      "at_ms": 4624,
+      "kind": "hook",
+      "emitted": 1795264553626771,
+      "payload": {
+        "cwd": "/work/project",
+        "terminationReason": "NO_TOOL_CALL",
+        "transcriptPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd/.system_generated/logs/transcript_full.jsonl",
+        "continuationActive": false,
+        "executionNum": 0,
+        "fullyIdle": true,
+        "workspacePaths": ["/work/project"],
+        "hookEventName": "Stop",
+        "modelName": "gemini-3.1-pro-low",
+        "artifactDirectoryPath": "/home/dev/.gemini/antigravity-cli/brain/ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+        "lastUserInput": "PARENT_MARKER go",
+        "error": "",
+        "conversationId": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd"
+      }
+    }
+  ],
+  "index": [
+    {
+      "conversation_id": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+      "agent_name": "",
+      "parent_conversation_id": "",
+      "nesting_depth": 0,
+      "step_count": 10,
+      "status": "CASCADE_RUN_STATUS_IDLE"
+    },
+    {
+      "conversation_id": "41432364-a272-41a8-9cea-20f446815207",
+      "agent_name": "research",
+      "parent_conversation_id": "ceb343a0-7ff1-4899-8807-bf7691bcb6cd",
+      "nesting_depth": 1,
+      "step_count": 4,
+      "status": "CASCADE_RUN_STATUS_IDLE"
+    },
+    {
+      "conversation_id": "b1b82d79-b14e-4390-be06-ccb97af988d7",
+      "agent_name": "",
+      "parent_conversation_id": "",
+      "nesting_depth": 0,
+      "step_count": 2,
+      "status": "CASCADE_RUN_STATUS_IDLE"
+    }
+  ],
+  "transcripts": {
+    "41432364-a272-41a8-9cea-20f446815207": [
+      {
+        "step_index": 0,
+        "source": "SYSTEM",
+        "type": "SYSTEM_MESSAGE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-21T12:35:49Z sender=ceb343a0-7ff1-4899-8807-bf7691bcb6cd priority=MESSAGE_PRIORITY_HIGH content=CHILD_MARKER read hello.lua\n</SYSTEM_MESSAGE>"
+      },
+      {
+        "step_index": 1,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "read_file",
+            "args": {
+              "Path": "/work/project/hello.lua"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 2,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "ERROR",
+        "error": "file does not exist",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "Created At: 2026-11-21T13:35:49+01:00\nCompleted At: 2026-11-21T13:35:49+01:00\nEncountered error in step execution: file does not exist"
+      },
+      {
+        "step_index": 3,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "content": "Child done."
+      }
+    ],
+    "b1b82d79-b14e-4390-be06-ccb97af988d7": [
+      {
+        "step_index": 0,
+        "source": "USER_EXPLICIT",
+        "type": "USER_INPUT",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "<USER_REQUEST>\nNESTED_MARKER hi\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-21T13:35:49+01:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Gemini 3.1 Pro (Low). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+      },
+      {
+        "step_index": 1,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:50Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "content": "Nested done."
+      }
+    ],
+    "ceb343a0-7ff1-4899-8807-bf7691bcb6cd": [
+      {
+        "step_index": 0,
+        "source": "USER_EXPLICIT",
+        "type": "USER_INPUT",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "<USER_REQUEST>\nPARENT_MARKER go\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-21T13:35:49+01:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Gemini 3.1 Pro (Low). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+      },
+      {
+        "step_index": 1,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "invoke_subagent",
+            "args": {
+              "Prompt": "CHILD_MARKER read hello.lua",
+              "Role": "Probe Child",
+              "TypeName": "research"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 2,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "Created At: 2026-11-21T13:35:49+01:00\nCompleted At: 2026-11-21T13:35:49+01:00\nCreated At: 2026-11-21T13:35:49+01:00\nCompleted At: 2026-11-21T13:35:49+01:00\nCreated the following subagent:\n{\n  \"conversationId\":  \"41432364-a272-41a8-9cea-20f446815207\",\n  \"logAbsoluteUri\":  \"file:///home/dev/.gemini/antigravity-cli/brain/41432364-a272-41a8-9cea-20f446815207/.system_generated/logs/transcript.jsonl\",\n  \"workspaceUris\":  [\n    \"file:///work/project\"\n  ]\n}\nThe subagent will send you a message when it has completed its task or requires guidance. There is no need to poll for its response."
+      },
+      {
+        "step_index": 3,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "run_command",
+            "args": {
+              "CommandLine": "agy --dangerously-skip-permissions -p 'NESTED_MARKER hi'",
+              "WaitMsBeforeAsync": 30000,
+              "toolSummary": "Nested agy"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 4,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:49Z",
+        "content": "Created At: 2026-11-21T13:35:49+01:00\nCompleted At: 2026-11-21T13:35:50+01:00\nCreated At: 2026-11-21T13:35:49+01:00\nCompleted At: 2026-11-21T13:35:50+01:00\nCommand exited with code 0.\n\nCommand output:\nNested done.\r\n"
+      },
+      {
+        "step_index": 5,
+        "source": "SYSTEM",
+        "type": "SYSTEM_MESSAGE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:50Z",
+        "content": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-21T12:35:49Z sender=system priority=MESSAGE_PRIORITY_HIGH content=Subagent 41432364-a272-41a8-9cea-20f446815207 has gone idle. This was the subagent's most recent response: Child done.\n</SYSTEM_MESSAGE>"
+      },
+      {
+        "step_index": 6,
+        "source": "SYSTEM",
+        "type": "SYSTEM_MESSAGE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:50Z",
+        "content": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\nReminder: work efficiently. In this turn, issue in parallel every independent search, read and edit or write you need next. Never one call per turn; never repeat a search or re-read content you already know that hasn't changed. Working efficiently never means skipping checks to save turns; verify in one command after your last edit and don't re-run passing tests or diffs without new edits.\n</SYSTEM_MESSAGE>"
+      },
+      {
+        "step_index": 7,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:50Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "tool_calls": [
+          {
+            "name": "run_command",
+            "args": {
+              "CommandLine": "sleep 3",
+              "WaitMsBeforeAsync": 10000,
+              "toolSummary": "Wait"
+            }
+          }
+        ]
+      },
+      {
+        "step_index": 8,
+        "source": "MODEL",
+        "type": "GENERIC",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:50Z",
+        "content": "Created At: 2026-11-21T13:35:50+01:00\nCompleted At: 2026-11-21T13:35:53+01:00\nCreated At: 2026-11-21T13:35:50+01:00\nCompleted At: 2026-11-21T13:35:53+01:00\nCommand exited with code 0.\n\nNo output from the command."
+      },
+      {
+        "step_index": 9,
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": "2026-11-21T12:35:53Z",
+        "model": "gemini-3.1-pro-low",
+        "input_tokens": 12,
+        "cache_read_tokens": 0,
+        "output_tokens": 8,
+        "content": "Parent done."
+      }
+    ]
+  }
+}

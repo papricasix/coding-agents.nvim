@@ -186,6 +186,10 @@ M.OPENCODE_SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "
 --- updates); `status.codex_icons` sets Codex's apart.
 M.CODEX_SPINNER = M.OPENCODE_SPINNER
 
+--- Antigravity's own: the braille spinner its CLI draws while working;
+--- `status.antigravity_icons` overrides it.
+M.ANTIGRAVITY_SPINNER = M.OPENCODE_SPINNER
+
 --- Current animation frame, and the timer advancing it. The timer only runs
 --- while some tab actually shows an animated icon, so an all-idle Neovim ticks
 --- nothing: a repeating redraw of every tabline and statusline is not something
@@ -421,11 +425,17 @@ end
 ---@return string|string[]
 local function icon_spec(state, session_id)
   local backend = session_id and require("claude_agents.backend").of(session_id) or nil
-  if backend == "opencode" or backend == "codex" then
+  if backend == "opencode" or backend == "codex" or backend == "antigravity" then
     local own = (config and config[backend .. "_icons"]) or {}
     local spec = own[state]
     if spec == nil and state == "busy" then
-      spec = backend == "codex" and M.CODEX_SPINNER or M.OPENCODE_SPINNER
+      if backend == "codex" then
+        spec = M.CODEX_SPINNER
+      elseif backend == "antigravity" then
+        spec = M.ANTIGRAVITY_SPINNER
+      else
+        spec = M.OPENCODE_SPINNER
+      end
     end
     if spec ~= nil then
       return spec
