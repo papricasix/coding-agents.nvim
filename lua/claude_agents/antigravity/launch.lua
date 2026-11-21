@@ -17,6 +17,7 @@
 ---@brief ]]
 ---@module 'claude_agents.antigravity.launch'
 
+local base = require("claude_agents.backend.launch")
 local launch_settings = require("claude_agents.launch_settings")
 local utils = require("claude_agents.utils")
 
@@ -26,15 +27,12 @@ local function antigravity()
   return require("claude_agents.antigravity")
 end
 
---- Conversation id (UUIDv4) of a tab's running Antigravity once known: [tab] = id.
-local tab_ids = {}
-
---- Most recently built `launch_id` waiting for a tab's terminal buffer to appear.
-local pending_tab = {}
-
---- Built launches awaiting `started`, keyed by `launch_id`.
----@type table<string, table>
-local pending = {}
+-- `forget_tab`, `tab_session`, `tab_started`, `started`. A launch is keyed by
+-- its own launch id (the conversation id is minted on the first prompt);
+-- `tab_ids[tab]` is a tab's conversation once known, `pending_tab[tab]` the
+-- launch last built for its terminal.
+local state = base.install(M, { name = "antigravity" })
+local tab_ids, pending_tab, pending = state.tab_ids, state.pending_tab, state.pending
 
 --- Temp `--settings` files written by this module, removed on `ended`/`cleanup`.
 ---@type table<string, string>
@@ -46,42 +44,12 @@ local contributors = {}
 
 local seq = 0
 
---- Flags naming a conversation: Claude's words plus Antigravity's own.
-local CONVERSATION_FLAGS = {
-  ["--conversation"] = true,
-  ["--resume"] = true,
-  ["-r"] = true,
-  ["--session-id"] = true,
-}
-
----@class ClaudeCodeAntigravityLaunchArgs
----@field target string|nil The conversation id named in the command.
----@field fork boolean Whether `--fork-session` was passed.
----@field rest string[] Remaining arguments forwarded to `agy`.
-
 ---Read which conversation a command line names, in Claude's words or
----Antigravity's own.
+---Antigravity's own `--conversation <id>`.
 ---@param words string[]
----@return ClaudeCodeAntigravityLaunchArgs
+---@return ClaudeCodeLaunchArgs
 function M.parse_args(words)
-  local out = { target = nil, fork = false, rest = {} }
-  local i = 1
-  while i <= #words do
-    local word = words[i]
-    local flag, inline = word:match("^(%-%-?[%w-]+)=(.*)$")
-    flag = flag or word
-    if CONVERSATION_FLAGS[flag] then
-      out.target = inline or words[i + 1]
-      i = i + (inline and 1 or 2)
-    elseif word == "--fork-session" then
-      out.fork = true
-      i = i + 1
-    else
-      out.rest[#out.rest + 1] = word
-      i = i + 1
-    end
-  end
-  return out
+  return base.parse_args(words, { flags = { "--conversation" } })
 end
 
 ---Mint a placeholder id for a new Antigravity agent in the agents view before
@@ -102,19 +70,6 @@ function M.contribute(fn)
   end
 end
 
----Forget a tab's tracked conversation (its terminal closed).
----@param tab integer
-function M.forget_tab(tab)
-  tab_ids[tab] = nil
-  pending_tab[tab] = nil
-end
-
----@param tab integer
----@return string|nil
-function M.tab_session(tab)
-  return tab_ids[tab]
-end
-
 ---Update a tab's tracked conversation id once `agy` reports or switches it.
 ---@param tab integer
 ---@param conversation_id string|nil
@@ -125,23 +80,7 @@ function M.note_tab_conversation(tab, conversation_id)
   end
 end
 
----@param word string
----@return string
-local function shell_word(word)
-  return word:match("^[%w%-%._/:=@,+%%]+$") and word or utils.shell_quote(word)
-end
-
----@param words string[]
----@param flag string
----@return boolean
-local function has_flag(words, flag)
-  for _, word in ipairs(words) do
-    if word == flag or word:sub(1, #flag + 1) == flag .. "=" then
-      return true
-    end
-  end
-  return false
-end
+local shell_word, has_flag = utils.shell_word, utils.has_flag
 
 ---Resolve the plugin's `scripts/antigravity_title.lua` path.
 ---@return string
@@ -234,7 +173,6 @@ end
 ---@return table env_table
 ---@return string|nil profile_name
 function M.build(cmd_args, ctx)
-  local profiles = require("claude_agents.profiles")
   local words = (type(cmd_args) == "string" and cmd_args ~= "") and utils.shell_split(cmd_args) or {}
   local args = M.parse_args(words)
   local tab = vim.api.nvim_get_current_tabpage()
@@ -276,11 +214,8 @@ function M.build(cmd_args, ctx)
     end
   end
 
-  local profile = profiles.resolve(ctx.profile, resume_id and { "agy", "--conversation", resume_id } or {})
-  if profile and profiles.backend(profile) ~= "antigravity" then
-    profile = nil
-  end
-  local parts = profiles.launch_parts(profile, words)
+  local profile, parts =
+    base.profile("antigravity", ctx.profile, resume_id and { "agy", "--conversation", resume_id } or {})
 
   local rest, user_settings_sources = launch_settings.extract(args.rest)
   local profile_words = (parts and parts.args ~= "") and utils.shell_split(parts.args) or {}
@@ -328,16 +263,9 @@ function M.build(cmd_args, ctx)
     cmd[#cmd + 1] = shell_word(word)
   end
 
-  local env = {}
-  for key, value in pairs(ctx.user_env or {}) do
-    env[key] = value
-  end
-  for key, value in pairs(parts and parts.env or {}) do
-    env[key] = value
-  end
+  local env = base.env(ctx.user_env, parts and parts.env)
 
   local server_addr = M._server_addr()
-  local settings_path = nil
   if server_addr then
     local user_settings = nil
     if #user_settings_sources > 0 then
@@ -356,7 +284,7 @@ function M.build(cmd_args, ctx)
       type = "command",
       command = quote(nvim_bin) .. " --headless -u NONE -l " .. quote(M.title_script_path()),
     }
-    settings_path = M._write_settings(merged)
+    local settings_path = M._write_settings(merged)
     if settings_path then
       cmd[#cmd + 1] = "--settings"
       cmd[#cmd + 1] = shell_word(settings_path)
@@ -384,66 +312,22 @@ function M.build(cmd_args, ctx)
   end
 
   local profile_name = profile and profile.name or nil
-  pending[launch_id] = {
+  if ctx.for_tab and resume_id then
+    tab_ids[tab] = resume_id
+  end
+  state.record(launch_id, {
     tab = tab,
     for_tab = ctx.for_tab,
     instance = ctx.instance,
     cwd = ctx.cwd,
     profile = profile_name,
     conversation_id = resume_id,
-    settings_path = settings_path,
-  }
-  if ctx.for_tab then
-    pending_tab[tab] = launch_id
-    if resume_id then
-      tab_ids[tab] = resume_id
-    end
-    profiles.set_pending_tab_launch(tab, profile_name, resume_id)
-  end
+    -- The bridge binds a launch to its conversation once it is reported; a
+    -- resumed one is known now.
+    track = { conversation_id = resume_id, profile = profile_name },
+  })
 
   return table.concat(cmd, " "), env, profile_name
-end
-
----A built launch's process started: begin tracking it in the bridge.
----@param launch_id string|nil
----@param opts { agent_key: string|nil }|nil
-function M.started(launch_id, opts)
-  local launch = launch_id and pending[launch_id]
-  if not launch then
-    return
-  end
-  pending[launch_id] = nil
-  opts = opts or {}
-  require("claude_agents.antigravity.bridge").track(launch_id, {
-    tab = launch.tab,
-    agent_key = opts.agent_key,
-    cwd = launch.cwd,
-    kind = launch.for_tab and "tab" or "agent",
-    instance = launch.instance,
-    conversation_id = launch.conversation_id,
-    profile = launch.profile,
-  })
-  if launch.profile and launch.conversation_id then
-    pcall(function()
-      require("claude_agents.profiles").remember(launch.conversation_id, launch.profile)
-    end)
-  end
-end
-
----A tab's terminal opened a new buffer: stamp it and start tracking.
----@param tab integer
----@param bufnr integer|nil
-function M.tab_started(tab, bufnr)
-  local launch_id = pending_tab[tab]
-  if launch_id and pending[launch_id] then
-    if bufnr then
-      pcall(function()
-        vim.b[bufnr].claudecode_backend = "antigravity"
-        vim.b[bufnr].claudecode_launch_id = launch_id
-      end)
-    end
-    M.started(launch_id)
-  end
 end
 
 ---A launch's process ended.
@@ -476,7 +360,8 @@ end
 ---Test/reload helper.
 function M._reset()
   M.cleanup()
-  tab_ids, pending_tab, pending, settings_files, contributors, seq = {}, {}, {}, {}, {}, 0
+  state.reset()
+  settings_files, contributors, seq = {}, {}, 0
 end
 
 return M

@@ -530,17 +530,7 @@ function M.session_of_argv(argv)
   return nil
 end
 
----@param argv string[]
----@param flag string
----@return boolean
-local function has_flag(argv, flag)
-  for _, word in ipairs(argv) do
-    if word == flag or word:sub(1, #flag + 1) == flag .. "=" then
-      return true
-    end
-  end
-  return false
-end
+local has_flag = utils.has_flag
 
 ---Which profile a launch runs under: the one asked for, else the one the
 ---conversation it resumes last ran under, else the default (nil: plain).

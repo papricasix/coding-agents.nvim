@@ -1,5 +1,5 @@
 ---Codex TurnItems in the vocabulary shared by status, cursors and transcripts.
-local common = require("claude_agents.opencode.tools")
+local hunks_of = require("claude_agents.hunks")
 local utils = require("claude_agents.utils")
 local M = {}
 
@@ -40,17 +40,7 @@ function M.normalize(item)
       local change = out.changes[path]
       local diff = change.unified_diff or ""
       if change.type == "add" or change.type == "delete" then
-        local lines = {}
-        local content = change.content or ""
-        if content ~= "" and content:sub(-1) ~= "\n" then
-          content = content .. "\n"
-        end
-        for line in content:gmatch("(.-)\n") do
-          lines[#lines + 1] = (change.type == "add" and "+" or "-") .. line
-        end
-        local header = change.type == "add" and ("@@ -0,0 +1," .. #lines .. " @@\n")
-          or ("@@ -1," .. #lines .. " +0,0 @@\n")
-        diff = header .. table.concat(lines, "\n")
+        diff = hunks_of.whole_file_diff(change.type, change.content)
       end
       changes[#changes + 1] = { path = path, kind = { type = change.type, move_path = change.move_path }, diff = diff }
     end
@@ -82,29 +72,6 @@ function M.normalize(item)
   return out
 end
 
----The text a hunk replaces and the text it puts there, context included: what
----an `Edit` call names as `old_string`/`new_string`, which the live cursor
----needs to draw the change inline.
----@param hunk table|nil A structured-patch hunk (`lines` prefixed ` `, `-`, `+`).
----@return string|nil old_string
----@return string|nil new_string
-local function edit_texts(hunk)
-  if type(hunk) ~= "table" or type(hunk.lines) ~= "table" then
-    return nil, nil
-  end
-  local old, new = {}, {}
-  for _, line in ipairs(hunk.lines) do
-    local mark, text = line:sub(1, 1), line:sub(2)
-    if mark == " " or mark == "-" then
-      old[#old + 1] = text
-    end
-    if mark == " " or mark == "+" then
-      new[#new + 1] = text
-    end
-  end
-  return table.concat(old, "\n"), table.concat(new, "\n")
-end
-
 ---One tool per changed file. Stable ids pair starts with results.
 ---
 ---A call's result is what Claude Code would record for it. A command that exits
@@ -121,24 +88,18 @@ function M.calls(raw, cwd)
   if item.type == "fileChange" then
     for index, change in ipairs(item.changes or {}) do
       local destination = type(change.kind) == "table" and change.kind.move_path or nil
-      local path = common.absolute(type(destination) == "string" and destination or change.path, cwd)
+      local path = hunks_of.absolute(type(destination) == "string" and destination or change.path, cwd)
       local kind = type(change.kind) == "table" and change.kind.type or change.kind
-      local hunks = common.first_hunks("+++ " .. (path or "file") .. "\n" .. (change.diff or "")) or {}
+      local hunks = hunks_of.first_hunks("+++ " .. (path or "file") .. "\n" .. (change.diff or "")) or {}
       local input = { file_path = path }
       if kind ~= "add" and kind ~= "delete" then
-        input.old_string, input.new_string = edit_texts(hunks[1])
+        -- The text the edit replaces and what with, context included, for the
+        -- live cursor's inline preview.
+        input.old_string, input.new_string = hunks_of.edit_texts(hunks[1])
       end
       local result = { filePath = path, structuredPatch = hunks }
       if kind == "add" then
-        local lines = {}
-        for _, hunk in ipairs(hunks) do
-          for _, line in ipairs(hunk.lines) do
-            if line:sub(1, 1) == "+" then
-              lines[#lines + 1] = line:sub(2)
-            end
-          end
-        end
-        input.content = table.concat(lines, "\n") .. (#lines > 0 and "\n" or "")
+        input.content = hunks_of.added_text(hunks)
         result.content, result.type = input.content, "create"
       end
       add(kind == "add" and "Write" or "Edit", input, result, ":" .. index)
@@ -154,7 +115,7 @@ function M.calls(raw, cwd)
   elseif item.type == "webSearch" then
     add("WebSearch", { query = item.query }, item.action)
   elseif item.type == "imageView" then
-    add("Read", { file_path = common.absolute(item.path, cwd) }, "")
+    add("Read", { file_path = hunks_of.absolute(item.path, cwd) }, "")
   elseif item.type == "subAgentActivity" and item.kind == "started" then
     add("Task", { description = item.agentPath, subagent_type = "Codex" }, {
       isAsync = true,

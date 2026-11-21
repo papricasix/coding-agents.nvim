@@ -11,7 +11,7 @@
 ---@brief ]]
 ---@module 'claude_agents.antigravity.tools'
 
-local common = require("claude_agents.opencode.tools")
+local hunks = require("claude_agents.hunks")
 
 local M = {}
 
@@ -37,23 +37,6 @@ local REFUSED = "permission check failed"
 
 --- An `Edit`'s `originalFile` is kept up to this size, as Claude Code keeps it.
 local ORIGINAL_FILE_MAX = 10 * 1024
-
----@param text string|nil
----@return string[]
-local function split_lines(text)
-  if type(text) ~= "string" or text == "" then
-    return {}
-  end
-  local normalized = text:gsub("\r\n", "\n")
-  if normalized:sub(-1) == "\n" then
-    normalized = normalized:sub(1, -2)
-  end
-  local out = {}
-  for line in (normalized .. "\n"):gmatch("(.-)\n") do
-    out[#out + 1] = line
-  end
-  return out
-end
 
 ---Unwrap compact `transcript.jsonl` argument values when they are double-encoded
 ---JSON strings (e.g. `"\"/path\""`, `"10"`, `"true"`). Leaves normal
@@ -101,182 +84,11 @@ function M.decode_args(args, compact)
   return out
 end
 
----Build a Claude-shaped `structuredPatch` hunk list from before/after strings.
----@param old_text string|nil
----@param new_text string|nil
----@param start_line integer|nil 1-based line number where the edit starts.
----@return table[]
-function M.structured_patch(old_text, new_text, start_line)
-  local old_lines = split_lines(old_text)
-  local new_lines = split_lines(new_text)
-  if #old_lines == 0 and #new_lines == 0 then
-    return {}
-  end
-  local lines = {}
-  for _, line in ipairs(old_lines) do
-    lines[#lines + 1] = "-" .. line
-  end
-  for _, line in ipairs(new_lines) do
-    lines[#lines + 1] = "+" .. line
-  end
-  local line_no = tonumber(start_line) or 1
-  return {
-    {
-      oldStart = #old_lines > 0 and line_no or 0,
-      oldLines = #old_lines,
-      newStart = #new_lines > 0 and line_no or 0,
-      newLines = #new_lines,
-      lines = lines,
-    },
-  }
-end
-
----Compute a real line-by-line `structuredPatch` between two full-file strings
----(used when `write_file` overwrites a file whose prior content is known).
----Uses `vim.diff` when running inside Neovim and a clean prefix/suffix fallback
----in pure-Lua test runners.
----@param old_text string
----@param new_text string
----@return table[]
-function M.diff_patch(old_text, new_text)
-  local old_lines = split_lines(old_text)
-  local new_lines = split_lines(new_text)
-  if type(vim.diff) == "function" then
-    local norm_old = table.concat(old_lines, "\n") .. (#old_lines > 0 and "\n" or "")
-    local norm_new = table.concat(new_lines, "\n") .. (#new_lines > 0 and "\n" or "")
-    local ok, indices = pcall(vim.diff, norm_old, norm_new, { result_type = "indices" })
-    if ok and type(indices) == "table" then
-      local hunks = {}
-      for _, h in ipairs(indices) do
-        local old_start, old_count, new_start, new_count = h[1], h[2], h[3], h[4]
-        local lines = {}
-        for i = old_start, old_start + old_count - 1 do
-          lines[#lines + 1] = "-" .. (old_lines[i] or "")
-        end
-        for i = new_start, new_start + new_count - 1 do
-          lines[#lines + 1] = "+" .. (new_lines[i] or "")
-        end
-        hunks[#hunks + 1] = {
-          oldStart = old_start,
-          oldLines = old_count,
-          newStart = new_start,
-          newLines = new_count,
-          lines = lines,
-        }
-      end
-      return hunks
-    end
-  end
-
-  -- Pure-Lua fallback: trim common prefix and suffix so unchanged lines are
-  -- never counted as added/removed.
-  local prefix = 0
-  while prefix < #old_lines and prefix < #new_lines and old_lines[prefix + 1] == new_lines[prefix + 1] do
-    prefix = prefix + 1
-  end
-  local suffix = 0
-  while
-    suffix < (#old_lines - prefix)
-    and suffix < (#new_lines - prefix)
-    and old_lines[#old_lines - suffix] == new_lines[#new_lines - suffix]
-  do
-    suffix = suffix + 1
-  end
-  local old_count = #old_lines - prefix - suffix
-  local new_count = #new_lines - prefix - suffix
-  if old_count == 0 and new_count == 0 then
-    return {}
-  end
-
-  -- Bounded LCS diff in pure Lua so test runners without `vim.diff` produce
-  -- accurate line-level hunks rather than counting unchanged interior lines.
-  if old_count * new_count <= 100000 then
-    local dp = {}
-    for i = 0, old_count do
-      dp[i] = {}
-      dp[i][0] = 0
-    end
-    for j = 1, new_count do
-      dp[0][j] = 0
-    end
-    for i = 1, old_count do
-      local oi = old_lines[prefix + i]
-      for j = 1, new_count do
-        if oi == new_lines[prefix + j] then
-          dp[i][j] = dp[i - 1][j - 1] + 1
-        elseif dp[i - 1][j] >= dp[i][j - 1] then
-          dp[i][j] = dp[i - 1][j]
-        else
-          dp[i][j] = dp[i][j - 1]
-        end
-      end
-    end
-    local ops = {}
-    local i, j = old_count, new_count
-    while i > 0 or j > 0 do
-      if i > 0 and j > 0 and old_lines[prefix + i] == new_lines[prefix + j] then
-        ops[#ops + 1] = { kind = "eq", old_i = prefix + i, new_j = prefix + j }
-        i = i - 1
-        j = j - 1
-      elseif j > 0 and (i == 0 or dp[i][j - 1] >= dp[i - 1][j]) then
-        ops[#ops + 1] = { kind = "add", text = new_lines[prefix + j], old_i = prefix + i, new_j = prefix + j }
-        j = j - 1
-      else
-        ops[#ops + 1] = { kind = "del", text = old_lines[prefix + i], old_i = prefix + i, new_j = prefix + j }
-        i = i - 1
-      end
-    end
-    local hunks = {}
-    local cur = nil
-    for k = #ops, 1, -1 do
-      local op = ops[k]
-      if op.kind == "eq" then
-        if cur then
-          hunks[#hunks + 1] = cur
-          cur = nil
-        end
-      else
-        if not cur then
-          cur = {
-            oldStart = op.old_i,
-            oldLines = 0,
-            newStart = op.new_j,
-            newLines = 0,
-            lines = {},
-          }
-        end
-        if op.kind == "del" then
-          cur.oldLines = cur.oldLines + 1
-          cur.lines[#cur.lines + 1] = "-" .. op.text
-        else
-          cur.newLines = cur.newLines + 1
-          cur.lines[#cur.lines + 1] = "+" .. op.text
-        end
-      end
-    end
-    if cur then
-      hunks[#hunks + 1] = cur
-    end
-    return hunks
-  end
-
-  local lines = {}
-  for i = prefix + 1, #old_lines - suffix do
-    lines[#lines + 1] = "-" .. old_lines[i]
-  end
-  for i = prefix + 1, #new_lines - suffix do
-    lines[#lines + 1] = "+" .. new_lines[i]
-  end
-  return {
-    {
-      oldStart = old_count > 0 and (prefix + 1) or prefix,
-      oldLines = old_count,
-      newStart = new_count > 0 and (prefix + 1) or prefix,
-      newLines = new_count,
-      lines = lines,
-    },
-  }
-end
+-- Hunks from before/after text, in the module's own names (see `claude_agents.hunks`):
+-- an edit known only as target and replacement at a line, a write whose prior
+-- content is known diffed line by line.
+M.structured_patch = hunks.structured_patch
+M.diff_patch = hunks.diff_patch
 
 ---Extract the raw file text from a whole-file `read_file` result (returns nil
 ---for partial or truncated reads).
@@ -481,7 +293,7 @@ function M.call(raw_name, raw_args, cwd, opts)
   local input = {}
 
   if mapped == "Read" then
-    input.file_path = common.absolute(args.Path, cwd)
+    input.file_path = hunks.absolute(args.Path, cwd)
     local start_line = tonumber(args.StartLine)
     local end_line = tonumber(args.EndLine)
     if start_line then
@@ -491,11 +303,11 @@ function M.call(raw_name, raw_args, cwd, opts)
       end
     end
   elseif mapped == "Edit" then
-    input.file_path = common.absolute(args.Path, cwd)
+    input.file_path = hunks.absolute(args.Path, cwd)
     input.old_string = args.Target
     input.new_string = args.Replacement
   elseif mapped == "Write" then
-    input.file_path = common.absolute(args.Path, cwd)
+    input.file_path = hunks.absolute(args.Path, cwd)
     input.content = args.Content
   elseif mapped == "Bash" then
     input.command = args.CommandLine

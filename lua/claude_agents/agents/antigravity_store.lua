@@ -425,7 +425,8 @@ local function close_pending(store)
     return
   end
   store.pending_by_step = {}
-  emit_message(store, "user", { { type = "text", text = "[Request interrupted by user]" } }, at)
+  local marker = require("claude_agents.agents.transcript").INTERRUPT_MARKER .. "]"
+  emit_message(store, "user", { { type = "text", text = marker } }, at)
 end
 
 local function fold(store, step)

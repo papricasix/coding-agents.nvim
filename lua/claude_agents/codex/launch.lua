@@ -18,6 +18,7 @@
 ---@brief ]]
 ---@module 'claude_agents.codex.launch'
 
+local base = require("claude_agents.backend.launch")
 local utils = require("claude_agents.utils")
 
 local M = {}
@@ -28,60 +29,22 @@ local function codex()
   return require("claude_agents.codex")
 end
 
---- The id of the thread a tab's Codex runs, while its process lives: [tabpage]
---- = id. A toggle rebuilds the command and must not create another.
-local tab_ids = {}
+-- `forget_tab`, `tab_session`, `tab_started`, `started`. A launch is keyed by
+-- its thread id; `tab_ids[tab]` keeps a tab's thread while its process lives,
+-- so a toggle (which rebuilds the command) does not create another.
+local state = base.install(M, { name = "codex" })
+local tab_ids, pending = state.tab_ids, state.pending
 
---- Launches built but not started yet, by thread id.
----@type table<string, table>
-local pending = {}
-
---- Flags naming the conversation the Claude way: they take an id.
-local RESUME_FLAGS = { ["--resume"] = true, ["-r"] = true, ["--session-id"] = true }
-
----@class ClaudeCodeCodexLaunchArgs
----@field target string|nil The thread the command names.
----@field fork boolean A fork of it was asked for.
----@field rest string[] Every other word, passed on to the TUI.
-
----Read which thread a command line names, in Claude's words or Codex's.
+---Read which thread a command line names, in Claude's words or Codex's own
+---`resume <id>` / `fork <id>`.
 ---@param words string[] The arguments (no executable).
----@return ClaudeCodeCodexLaunchArgs
+---@return ClaudeCodeLaunchArgs
 function M.parse_args(words)
-  local out = { target = nil, fork = false, rest = {} }
-  local i = 1
-  while i <= #words do
-    local word = words[i]
-    local flag, inline = word:match("^(%-%-?[%w-]+)=(.*)$")
-    flag = flag or word
-    if RESUME_FLAGS[flag] then
-      out.target = inline or words[i + 1]
-      i = i + (inline and 1 or 2)
-    elseif word == "--fork-session" then
-      out.fork = true
-      i = i + 1
-    elseif (word == "resume" or word == "fork") and i == 1 and codex().is_thread_id(words[i + 1]) then
-      out.target = words[i + 1]
-      out.fork = word == "fork"
-      i = i + 2
-    else
-      out.rest[#out.rest + 1] = word
-      i = i + 1
-    end
-  end
-  return out
-end
-
----Forget a tab's thread (its terminal closed).
----@param tab integer
-function M.forget_tab(tab)
-  tab_ids[tab] = nil
-end
-
----@param tab integer
----@return string|nil
-function M.tab_session(tab)
-  return tab_ids[tab]
+  return base.parse_args(words, {
+    subcommand_id = function(id)
+      return codex().is_thread_id(id)
+    end,
+  })
 end
 
 ---@class ClaudeCodeCodexLaunchContext
@@ -93,16 +56,11 @@ end
 ---@field name string|nil A name for a new conversation (agents' names).
 ---@field model string|table|nil A model asked for at launch (`:ClaudeCodeSelectModel`); wins over the profile's.
 
----Quote a word only when the shell would need it, so a command reads as typed.
----@param word string
----@return string
-local function shell_word(word)
-  return word:match("^[%w%-%._/:=@,+%%]+$") and word or utils.shell_quote(word)
-end
+local shell_word = utils.shell_word
 
 ---The thread a launch runs: the one it names (forked when asked), the tab's
 ---own, or a new one.
----@param args ClaudeCodeCodexLaunchArgs
+---@param args ClaudeCodeLaunchArgs
 ---@param ctx ClaudeCodeCodexLaunchContext
 ---@param tab integer
 ---@param model string|nil
@@ -146,19 +104,12 @@ end
 ---@return table env_table
 ---@return string|nil profile_name
 function M.build(cmd_args, ctx)
-  local profiles = require("claude_agents.profiles")
   local words = (type(cmd_args) == "string" and cmd_args ~= "") and utils.shell_split(cmd_args) or {}
   local args = M.parse_args(words)
   local tab = vim.api.nvim_get_current_tabpage()
 
   -- The conversation it resumes decides its profile, as for Claude.
-  local profile = profiles.resolve(ctx.profile, args.target and { "codex", "resume", args.target } or {})
-  if profile and profiles.backend(profile) ~= "codex" then
-    -- A profile remembered for, or set as the default of, another CLI's launch
-    -- says nothing about this one.
-    profile = nil
-  end
-  local parts = profiles.launch_parts(profile, words)
+  local profile, parts = base.profile("codex", ctx.profile, args.target and { "codex", "resume", args.target } or {})
   local model = type(ctx.model) == "string" and ctx.model or (parts and parts.model) or nil
 
   local err, thread_id = thread_for(args, ctx, tab, model)
@@ -195,25 +146,17 @@ function M.build(cmd_args, ctx)
     cmd[#cmd + 1] = parts.args
   end
 
-  local env = {}
-  for key, value in pairs(ctx.user_env or {}) do
-    env[key] = value
-  end
-  for key, value in pairs(parts and parts.env or {}) do
-    env[key] = value
-  end
+  local env = base.env(ctx.user_env, parts and parts.env)
 
   local profile_name = profile and profile.name or nil
-  pending[thread_id] = {
+  state.record(thread_id, {
     tab = tab,
     for_tab = ctx.for_tab,
     instance = ctx.instance,
     cwd = ctx.cwd,
     profile = profile_name,
-  }
-  if ctx.for_tab then
-    profiles.set_pending_tab_launch(tab, profile_name, thread_id)
-  end
+    conversation_id = thread_id,
+  })
   return table.concat(cmd, " "), env, profile_name
 end
 
@@ -227,46 +170,6 @@ function M.new_agent_thread(opts)
   local profile = profiles.resolve(opts.profile, {})
   local parts = profile and profiles.backend(profile) == "codex" and profiles.launch_parts(profile, {}) or nil
   return M._threads.create_sync({ cwd = opts.cwd, name = opts.name, model = parts and parts.model or nil })
-end
-
----A built launch's process started: follow its thread.
----@param thread_id string|nil
----@param opts { agent_key: string|nil }|nil
-function M.started(thread_id, opts)
-  local launch = thread_id and pending[thread_id]
-  if not launch then
-    return
-  end
-  pending[thread_id] = nil
-  opts = opts or {}
-  require("claude_agents.codex.bridge").track(thread_id, {
-    tab = launch.tab,
-    agent_key = opts.agent_key,
-    cwd = launch.cwd,
-    kind = launch.for_tab and "tab" or "agent",
-    instance = launch.instance,
-  })
-  if launch.profile then
-    pcall(function()
-      require("claude_agents.profiles").remember(thread_id, launch.profile)
-    end)
-  end
-end
-
----A tab's terminal opened a new buffer: the launch built for that tab started.
----@param tab integer
----@param bufnr integer|nil
-function M.tab_started(tab, bufnr)
-  local thread_id = tab_ids[tab]
-  if thread_id and pending[thread_id] then
-    if bufnr then
-      pcall(function()
-        vim.b[bufnr].claudecode_backend = "codex"
-        vim.b[bufnr].claudecode_launch_id = thread_id
-      end)
-    end
-    M.started(thread_id)
-  end
 end
 
 ---A launch's process ended.
@@ -293,7 +196,7 @@ end
 
 ---Test/reload helper.
 function M._reset()
-  tab_ids, pending = {}, {}
+  state.reset()
 end
 
 return M

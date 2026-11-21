@@ -144,6 +144,26 @@ function M.shell_quote(arg)
   return "'" .. arg:gsub("'", "'\\''") .. "'"
 end
 
+---`shell_quote`, but only for a word that needs it, so a command reads as typed.
+---@param word string
+---@return string
+function M.shell_word(word)
+  return word:match("^[%w%-%._/:=@,+%%]+$") and word or M.shell_quote(word)
+end
+
+---Whether a command's words carry `flag`, alone or as `flag=value`.
+---@param words string[]
+---@param flag string
+---@return boolean
+function M.has_flag(words, flag)
+  for _, word in ipairs(words) do
+    if word == flag or word:sub(1, #flag + 1) == flag .. "=" then
+      return true
+    end
+  end
+  return false
+end
+
 ---Quote one word of a command the Claude CLI will run itself — a hook, an
 ---`apiKeyHelper`.
 ---

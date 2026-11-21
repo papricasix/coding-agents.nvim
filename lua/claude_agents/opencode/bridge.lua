@@ -27,15 +27,12 @@
 ---@brief ]]
 ---@module 'claude_agents.opencode.bridge'
 
-local logger = require("claude_agents.logger")
 local tools = require("claude_agents.opencode.tools")
 
 local M = {}
 
 M._events = require("claude_agents.opencode.events")
-M._dispatch = function(event, tab, agent_key)
-  require("claude_agents.live_cursor").dispatch(event, tab, agent_key)
-end
+M._dispatch = require("claude_agents.backend.bridge").dispatch
 
 ---@class ClaudeCodeOpencodeTracked
 ---@field tab integer|nil Tab the launch lives in.
@@ -103,27 +100,12 @@ end
 ---@param fields table
 ---@return table
 local function hook_event(entry, session_id, fields)
-  local event = {
-    session_id = entry.root,
-    cwd = entry.cwd,
-    transcript_path = require("claude_agents.agents.opencode_store").path(entry.root),
-    -- Says the launch reports every state change (see `agents_view.note`).
-    opencode = true,
-  }
-  if session_id ~= entry.root then
-    event.agent_id = session_id
-  end
-  for key, value in pairs(fields) do
-    event[key] = value
-  end
-  return event
+  local agent_id = session_id ~= entry.root and session_id or nil
+  return require("claude_agents.backend.bridge").event("opencode", entry.root, entry.cwd, agent_id, fields)
 end
 
 local function dispatch(entry, event)
-  local ok, err = pcall(M._dispatch, event, entry.tab, entry.agent_key)
-  if not ok then
-    logger.debug("opencode", "dispatch failed:", tostring(err))
-  end
+  require("claude_agents.backend.bridge").send(M, "opencode", event, entry.tab, entry.agent_key)
 end
 
 ---The `tool_name`/`tool_input` pair of a call, in Claude's words.
@@ -152,12 +134,7 @@ local function maybe_show_plan(entry, path)
   if not ok_read or type(lines) ~= "table" then
     return
   end
-  pcall(function()
-    local plan_view = require("claude_agents.plan_view")
-    if plan_view.is_enabled == nil or plan_view.is_enabled() then
-      plan_view.show(table.concat(lines, "\n"), entry.tab)
-    end
-  end)
+  require("claude_agents.backend.bridge").show_plan(table.concat(lines, "\n"), entry.tab)
 end
 
 ---@param event table
@@ -341,16 +318,7 @@ end
 ---agents view hears the turn end.
 ---@param entry ClaudeCodeOpencodeTracked
 function M.interrupted(entry)
-  if entry.kind == "tab" then
-    pcall(function()
-      require("claude_agents.status").note_interrupt(entry.tab)
-    end)
-  end
-  if package.loaded["claude_agents.agents.model"] then
-    pcall(function()
-      require("claude_agents.agents.model").note_interrupt(entry.root)
-    end)
-  end
+  require("claude_agents.backend.bridge").note_interrupt(entry.kind == "tab" and entry.tab or nil, entry.root)
 end
 
 ---After the stream reopens: a turn that ended in the gap is ended here too,

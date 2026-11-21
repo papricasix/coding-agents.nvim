@@ -36,7 +36,6 @@
 ---@brief ]]
 ---@module 'claude_agents.antigravity.bridge'
 
-local logger = require("claude_agents.logger")
 local tools = require("claude_agents.antigravity.tools")
 
 local M = {}
@@ -52,9 +51,9 @@ M.HOOK_HOLD_MS = 40
 M.SETTLE_MS = 400
 
 --- Dispatch seam for specs.
-M._dispatch = function(event, tab, agent_key)
-  require("claude_agents.live_cursor").dispatch(event, tab, agent_key)
-end
+local shared = require("claude_agents.backend.bridge")
+
+M._dispatch = shared.dispatch
 
 --- Timer seam for specs.
 M._defer = function(fn, ms)
@@ -62,31 +61,11 @@ M._defer = function(fn, ms)
 end
 
 --- Plan-view seam for specs.
-M._show_plan = function(markdown, tab)
-  local ok, view = pcall(require, "claude_agents.plan_view")
-  if ok and (view.is_enabled == nil or view.is_enabled()) then
-    view.show(markdown, tab)
-  end
-end
+M._show_plan = shared.show_plan
 
---- Interrupt notification seam for specs.
----@param tab integer|nil
----@param root string|nil
----@return boolean noted Whether anything took it as the end of the turn.
-M._note_interrupt = function(tab, root)
-  local noted = false
-  pcall(function()
-    if tab and require("claude_agents.status").note_interrupt(tab) then
-      noted = true
-    end
-  end)
-  pcall(function()
-    if root and require("claude_agents.agents.model").note_interrupt(root) then
-      noted = true
-    end
-  end)
-  return noted
-end
+--- Interrupt notification seam for specs: `(tab, root) → noted`, whether
+--- anything took it as the end of the turn.
+M._note_interrupt = shared.note_interrupt
 
 --- Transcript file read seam for specs.
 M._io = {
@@ -137,19 +116,7 @@ end
 ---@param fields table
 local function dispatch(entry, fields)
   local root = entry.conversation_id or entry.launch_id
-  local event = {
-    session_id = root,
-    cwd = entry.cwd,
-    antigravity = true,
-    transcript_path = "antigravity://" .. root .. ".jsonl",
-  }
-  for key, value in pairs(fields) do
-    event[key] = value
-  end
-  local ok, err = pcall(M._dispatch, event, entry.tab, entry.agent_key)
-  if not ok then
-    logger.debug("antigravity", "dispatch failed:", tostring(err))
-  end
+  shared.send(M, "antigravity", shared.event("antigravity", root, entry.cwd, nil, fields), entry.tab, entry.agent_key)
 end
 
 ---@param entry table

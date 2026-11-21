@@ -5,9 +5,9 @@ local M = {}
 M._server = function()
   return require("claude_agents.codex.server")
 end
-M._dispatch = function(event, tab, agent_key)
-  require("claude_agents.live_cursor").dispatch(event, tab, agent_key)
-end
+local shared = require("claude_agents.backend.bridge")
+
+M._dispatch = shared.dispatch
 local tracked, unsubscribe, sequence = {}, nil, 0
 
 local function each_owner(id, fn)
@@ -22,20 +22,8 @@ local function dispatch(id, fields, only)
     if only and owner ~= only then
       return
     end
-    local event = {
-      session_id = owner.root,
-      cwd = owner.cwd,
-      codex = true,
-      transcript_path = "codex://" .. owner.root .. ".jsonl",
-      agent_id = id ~= owner.root and id or nil,
-    }
-    for key, value in pairs(fields) do
-      event[key] = value
-    end
-    local ok, err = pcall(M._dispatch, event, owner.tab, owner.agent_key)
-    if not ok then
-      logger.debug("codex", "dispatch failed:", tostring(err))
-    end
+    local event = shared.event("codex", owner.root, owner.cwd, id ~= owner.root and id or nil, fields)
+    shared.send(M, "codex", event, owner.tab, owner.agent_key)
   end)
 end
 
@@ -83,12 +71,8 @@ local function child(parent, id)
 end
 
 local function show_plan(entry, markdown)
-  if entry.kind ~= "tab" or type(markdown) ~= "string" or markdown == "" then
-    return
-  end
-  local view = require("claude_agents.plan_view")
-  if view.is_enabled == nil or view.is_enabled() then
-    view.show(markdown, entry.tab)
+  if entry.kind == "tab" then
+    shared.show_plan(markdown, entry.tab)
   end
 end
 
@@ -202,12 +186,7 @@ function M.handle(method, params)
       if id ~= owner.root then
         dispatch(id, { hook_event_name = "SubagentStop" }, owner)
       elseif status == "interrupted" then
-        if owner.kind == "tab" then
-          require("claude_agents.status").note_interrupt(owner.tab)
-        end
-        if package.loaded["claude_agents.agents.model"] then
-          require("claude_agents.agents.model").note_interrupt(owner.root)
-        end
+        shared.note_interrupt(owner.kind == "tab" and owner.tab or nil, owner.root)
       else
         dispatch(id, { hook_event_name = status == "failed" and "StopFailure" or "Stop" }, owner)
       end

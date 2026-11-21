@@ -40,21 +40,14 @@ function M.name(name)
   return M.NAMES[name] or name
 end
 
----@param path string|nil
----@param cwd string|nil
----@return string|nil
-function M.absolute(path, cwd)
-  if type(path) ~= "string" or path == "" then
-    return nil
-  end
-  if path:sub(1, 1) == "/" or path:match("^%a:[/\\]") or path:sub(1, 1) == "~" then
-    return path
-  end
-  if type(cwd) ~= "string" or cwd == "" then
-    return path
-  end
-  return (cwd:gsub("/+$", "")) .. "/" .. path:gsub("^%./", "")
-end
+local hunks = require("claude_agents.hunks")
+
+-- Neutral helpers every CLI's tools use (see `claude_agents.hunks`), under the
+-- names OpenCode's modules and specs know them by.
+M.absolute = hunks.absolute
+M.parse_patch = hunks.parse_patch
+M.apply_hunks = hunks.apply_hunks
+M.first_hunks = hunks.first_hunks
 
 ---An OpenCode call's input with Claude Code's field names, file paths made
 ---absolute against the session's directory. Fields with no counterpart are
@@ -99,118 +92,6 @@ function M.metadata_patch(metadata)
   local filediff = type(metadata.filediff) == "table" and metadata.filediff or nil
   local patch = (filediff and filediff.patch) or metadata.diff
   return type(patch) == "string" and patch or nil
-end
-
----Parse a unified diff into Claude Code's `structuredPatch` hunks, one list per
----file named in it: `{ [path] = { { oldStart, oldLines, newStart, newLines, lines } } }`.
----Lines keep their ` `, `+` or `-` prefix, as Claude's do.
----@param patch string|nil
----@return table<string, table[]> files
----@return string[] order Paths in the order they appear.
-function M.parse_patch(patch)
-  local files, order = {}, {}
-  if type(patch) ~= "string" or patch == "" then
-    return files, order
-  end
-  local current, hunk = nil, nil
-  for line in (patch .. "\n"):gmatch("(.-)\r?\n") do
-    local plus = line:match("^%+%+%+ (.+)$")
-    local index = line:match("^Index: (.+)$")
-    if index then
-      current = vim.trim(index)
-      hunk = nil
-    elseif plus then
-      local path = vim.trim((plus:gsub("^b/", ""):gsub("\t.*$", "")))
-      if path ~= "/dev/null" then
-        current = path
-      end
-      hunk = nil
-    elseif line:match("^%-%-%- ") or line:match("^=+$") then
-      hunk = nil
-    else
-      local os_, ol, ns, nl = line:match("^@@ %-(%d+),?(%d*) %+(%d+),?(%d*) @@")
-      if os_ and current then
-        hunk = {
-          oldStart = tonumber(os_),
-          oldLines = ol ~= "" and tonumber(ol) or 1,
-          newStart = tonumber(ns),
-          newLines = nl ~= "" and tonumber(nl) or 1,
-          lines = {},
-        }
-        if not files[current] then
-          files[current] = {}
-          order[#order + 1] = current
-        end
-        table.insert(files[current], hunk)
-      elseif hunk and (line:sub(1, 1) == " " or line:sub(1, 1) == "+" or line:sub(1, 1) == "-") then
-        table.insert(hunk.lines, line)
-      end
-    end
-  end
-  return files, order
-end
-
----Apply a file's hunks to its text, for the proposal a review diff shows.
----Hunks are applied by position (`oldStart`), checked against the context; a
----hunk whose context does not match is reported rather than guessed at.
----@param text string The file as it is now ("" for a new file).
----@param hunks table[]
----@return string|nil result
----@return string|nil error
-function M.apply_hunks(text, hunks)
-  local lines = {}
-  local had_trailing_newline = text:sub(-1) == "\n"
-  for line in (text .. (had_trailing_newline and "" or "\n")):gmatch("(.-)\n") do
-    lines[#lines + 1] = line
-  end
-  if text == "" then
-    lines = {}
-  end
-  local out = {}
-  local cursor = 1
-  for _, hunk in ipairs(hunks or {}) do
-    local start = hunk.oldStart
-    if hunk.oldLines == 0 then
-      -- A pure insertion names the line after which it goes.
-      start = start + 1
-    end
-    while cursor < start and cursor <= #lines do
-      out[#out + 1] = lines[cursor]
-      cursor = cursor + 1
-    end
-    for _, hline in ipairs(hunk.lines) do
-      local mark, body = hline:sub(1, 1), hline:sub(2)
-      if mark == " " or mark == "-" then
-        if lines[cursor] ~= body then
-          return nil, string.format("the file changed: line %d no longer reads as the proposal expects", cursor)
-        end
-        if mark == " " then
-          out[#out + 1] = body
-        end
-        cursor = cursor + 1
-      elseif mark == "+" then
-        out[#out + 1] = body
-      end
-    end
-  end
-  while cursor <= #lines do
-    out[#out + 1] = lines[cursor]
-    cursor = cursor + 1
-  end
-  local result = table.concat(out, "\n")
-  if #out > 0 and (had_trailing_newline or text == "") then
-    result = result .. "\n"
-  end
-  return result, nil
-end
-
----The hunks of a patch's first file — the file, for a patch of one; nil when it
----names none.
----@param patch string|nil
----@return table[]|nil
-function M.first_hunks(patch)
-  local files, order = M.parse_patch(patch)
-  return order[1] and files[order[1]] or nil
 end
 
 return M

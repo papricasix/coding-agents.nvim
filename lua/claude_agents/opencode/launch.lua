@@ -19,6 +19,7 @@
 ---@brief ]]
 ---@module 'claude_agents.opencode.launch'
 
+local base = require("claude_agents.backend.launch")
 local logger = require("claude_agents.logger")
 local utils = require("claude_agents.utils")
 
@@ -33,13 +34,24 @@ end
 --- Flags with which the command already picks the conversation itself.
 local SESSION_FLAGS = { ["--session"] = true, ["-s"] = true, ["--continue"] = true, ["-c"] = true }
 
---- The id of the conversation a tab's OpenCode runs, while its process lives:
---- [tabpage] = id. A toggle rebuilds the command and must not mint another.
-local tab_ids = {}
-
---- Launches built but not started yet, by session id.
----@type table<string, table>
-local pending = {}
+-- `forget_tab`, `tab_session`, `tab_started`, `started`. A launch is keyed by
+-- its session id; `tab_ids[tab]` keeps a tab's session while its process
+-- lives, so a toggle (which rebuilds the command) does not mint another.
+local state = base.install(M, {
+  name = "opencode",
+  on_started = function(launch)
+    -- Where OpenCode ran is what the agents view reads while the service is
+    -- down; the instance's server lets the TUI's tokenless editor connection in.
+    pcall(function()
+      require("claude_agents.opencode.dirs").mark(launch.cwd)
+    end)
+    local server = launch.instance and launch.instance.server
+    if server and type(server.arm_tokenless) == "function" then
+      server.arm_tokenless(true)
+    end
+  end,
+})
+local tab_ids = state.tab_ids
 
 ---@param argv string[]
 ---@return boolean decides
@@ -79,23 +91,11 @@ function M.translate_args(cmd_args)
       i = i + 2
     else
       -- Quoted only when the word needs it, so a command reads as it was typed.
-      out[#out + 1] = word:match("^[%w%-%._/:=@,+%%]+$") and word or utils.shell_quote(word)
+      out[#out + 1] = utils.shell_word(word)
       i = i + 1
     end
   end
   return table.concat(out, " ")
-end
-
----Forget a tab's conversation id (its terminal closed).
----@param tab integer
-function M.forget_tab(tab)
-  tab_ids[tab] = nil
-end
-
----@param tab integer
----@return string|nil
-function M.tab_session(tab)
-  return tab_ids[tab]
 end
 
 ---@class ClaudeCodeOpencodeLaunchContext
@@ -115,10 +115,9 @@ end
 ---@return table env_table
 ---@return string|nil profile_name
 function M.build(cmd_args, ctx)
-  local profiles = require("claude_agents.profiles")
-  local base = opencode().config().cmd
+  local exe = opencode().config().cmd
   local args = M.translate_args(cmd_args)
-  local cmd_string = (args ~= "") and (base .. " " .. args) or base
+  local cmd_string = (args ~= "") and (exe .. " " .. args) or exe
 
   local tab = vim.api.nvim_get_current_tabpage()
   local decides, session_id = M.session_in_argv(utils.shell_split(cmd_string))
@@ -138,36 +137,21 @@ function M.build(cmd_args, ctx)
     tab_ids[tab] = session_id
   end
 
-  local argv = utils.shell_split(cmd_string)
-  local profile = profiles.resolve(ctx.profile, argv)
-  if profile and profiles.backend(profile) ~= "opencode" then
-    -- A Claude profile remembered for, or set as the default of, a launch that
-    -- runs OpenCode says nothing about it.
-    profile = nil
-  end
-  local parts = profiles.launch_parts(profile, argv)
+  local profile, parts = base.profile("opencode", ctx.profile, utils.shell_split(cmd_string))
 
   local port = ctx.instance and ctx.instance.port
-  local env = {}
-  for key, value in pairs(ctx.user_env or {}) do
-    env[key] = value
-  end
+  local port_env = nil
   if port then
-    env.OPENCODE_EDITOR_SSE_PORT = tostring(port)
-    env.CLAUDE_CODE_SSE_PORT = tostring(port)
+    port_env = { OPENCODE_EDITOR_SSE_PORT = tostring(port), CLAUDE_CODE_SSE_PORT = tostring(port) }
   else
     logger.error(
       "terminal",
       "No editor server for this OpenCode launch: selections and @ mentions will not reach it. Run :ClaudeCodeStart."
     )
   end
-  if parts then
-    if parts.args ~= "" then
-      cmd_string = cmd_string .. " " .. parts.args
-    end
-    for key, value in pairs(parts.env) do
-      env[key] = value
-    end
+  local env = base.env(ctx.user_env, port_env, parts and parts.env)
+  if parts and parts.args ~= "" then
+    cmd_string = cmd_string .. " " .. parts.args
   end
   local combined = ctx.no_proxy(os.getenv("no_proxy"), os.getenv("NO_PROXY"), env.no_proxy, env.NO_PROXY)
   env.no_proxy = combined
@@ -204,69 +188,22 @@ function M.build(cmd_args, ctx)
         "could not prepare the OpenCode session (" .. tostring(err) .. "); it starts without edit review"
       )
     end
-    pending[session_id] = {
+  end
+
+  local profile_name = profile and profile.name or nil
+  if session_id then
+    state.record(session_id, {
       tab = tab,
       for_tab = ctx.for_tab,
       instance = ctx.instance,
       cwd = ctx.cwd,
-      profile = profile and profile.name or nil,
-    }
-  end
-
-  local profile_name = profile and profile.name or nil
-  if ctx.for_tab then
-    profiles.set_pending_tab_launch(tab, profile_name, session_id)
+      profile = profile_name,
+      conversation_id = session_id,
+    })
+  elseif ctx.for_tab then
+    require("claude_agents.profiles").set_pending_tab_launch(tab, profile_name, nil)
   end
   return cmd_string, env, profile_name
-end
-
----A built launch's process started: follow its session and let its editor
----connection in.
----@param session_id string|nil
----@param opts { agent_key: string|nil }|nil
-function M.started(session_id, opts)
-  local launch = session_id and pending[session_id]
-  if not launch then
-    return
-  end
-  pending[session_id] = nil
-  opts = opts or {}
-  -- Where OpenCode ran is what the agents view reads while the service is down.
-  pcall(function()
-    require("claude_agents.opencode.dirs").mark(launch.cwd)
-  end)
-  local server = launch.instance and launch.instance.server
-  if server and type(server.arm_tokenless) == "function" then
-    server.arm_tokenless(true)
-  end
-  require("claude_agents.opencode.bridge").track(session_id, {
-    tab = launch.tab,
-    agent_key = opts.agent_key,
-    cwd = launch.cwd,
-    kind = launch.for_tab and "tab" or "agent",
-    instance = launch.instance,
-  })
-  if launch.profile then
-    pcall(function()
-      require("claude_agents.profiles").remember(session_id, launch.profile)
-    end)
-  end
-end
-
----A tab's terminal opened a new buffer: the launch built for that tab started.
----@param tab integer
----@param bufnr integer|nil
-function M.tab_started(tab, bufnr)
-  local session_id = tab_ids[tab]
-  if session_id and pending[session_id] then
-    if bufnr then
-      pcall(function()
-        vim.b[bufnr].claudecode_backend = "opencode"
-        vim.b[bufnr].claudecode_launch_id = session_id
-      end)
-    end
-    M.started(session_id)
-  end
 end
 
 ---A launch's process ended.
@@ -302,7 +239,7 @@ end
 
 ---Test/reload helper.
 function M._reset()
-  tab_ids, pending = {}, {}
+  state.reset()
 end
 
 return M

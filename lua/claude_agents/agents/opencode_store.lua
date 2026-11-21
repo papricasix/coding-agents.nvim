@@ -50,10 +50,15 @@ M._now = function()
   return os.time()
 end
 
---- What the fold recognises a declined call by (`transcript.REJECTION_MARKER`).
-local REJECTION = "The user doesn't want to proceed with this tool use."
---- And an interrupted turn (`transcript.INTERRUPT_MARKER`).
-local INTERRUPT = "[Request interrupted by user]"
+--- What the fold recognises a declined call by, and an interrupted turn:
+--- Claude's own words (`transcript.REJECTION_MARKER`, `INTERRUPT_MARKER`),
+--- read when written since the fold's module requires this one.
+local function rejection()
+  return require("claude_agents.agents.transcript").REJECTION_MARKER .. "."
+end
+local function interrupt()
+  return require("claude_agents.agents.transcript").INTERRUPT_MARKER .. "]"
+end
 
 --- How long a project's session list is believed before it is asked again (s).
 local LIST_TTL = 3
@@ -460,7 +465,7 @@ local function write_tool(store, message, part)
       or output_text(state)
     if err_type == "permission.rejected" or err_type == "aborted" then
       -- What the fold reads as "declined": the user said no, it did not fail.
-      content = REJECTION .. " " .. tostring(content or "")
+      content = rejection() .. " " .. tostring(content or "")
     end
     write(store, {
       type = "user",
@@ -629,7 +634,7 @@ function M._write_message(store, message)
         write(store, {
           type = "user",
           timestamp = M.iso(time.created),
-          message = { role = "user", content = INTERRUPT },
+          message = { role = "user", content = interrupt() },
         })
       end)
     end
