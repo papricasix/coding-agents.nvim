@@ -9,6 +9,12 @@
 - `scripts/`: Development helpers.
 - `docs/`: User guides (`guide.md`, `agents.md`), `protocol.md`, `architecture.md`.
 
+## Architecture and invariants
+
+`CLAUDE.md` holds the architecture notes and the rules each subsystem depends on. It is not loaded for you. Before changing a subsystem, read its section there (`grep -n '^### ' CLAUDE.md` lists them).
+
+Native Windows is a supported platform: paths, shells and URIs must work there, or the docs must say they do not.
+
 ## Build, Test, and Development Commands
 
 - Setup (one time): install [mise](https://mise.jdx.dev), then `mise install && mise run setup` to provision the toolchain and build the Lua test rocks. Activate mise in your shell (`eval "$(mise activate bash)"` in your rc) so bare tools like `busted`/`nvim` are on PATH; otherwise prefix with `mise exec --`. Run `mise tasks` to list all tasks.
