@@ -21,6 +21,7 @@
 - The live cursor shows a Codex edit as an inline diff of the lines it changes, instead of highlighting the file's first line.
 - A Codex tab or agent stops showing "waiting" as soon as the edit or command you approved finishes, however quickly you answered the prompt.
 - Codex's task checklist no longer takes over an editor window each time it changes; the plan view shows only a plan-mode plan.
+- Hiding and showing a Codex tab's terminal no longer re-sends its profile's model to the conversation it is running, a blocking request on every toggle; the model a running TUI uses is left to it.
 
 ### Added
 

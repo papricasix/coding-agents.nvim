@@ -175,6 +175,15 @@ describe("launching Codex", function()
       assert.equals(0, #created)
     end)
 
+    it("leaves the model of a thread a TUI already runs alone (a toggle rebuilds the command)", function()
+      bridge.track(THREAD, { tab = 1, kind = "tab", cwd = "/proj" })
+      launch.build("--resume " .. THREAD, ctx({ profile = "Codex · luna" }))
+      for _, request in ipairs(model_requests) do
+        assert.are_not.equals("thread/resume", request.method)
+      end
+      bridge._reset()
+    end)
+
     it("ignores another CLI's profile", function()
       local cmd, _, profile = launch.build("", ctx({ profile = "subscription" }))
       expect(profile).to_be_nil()

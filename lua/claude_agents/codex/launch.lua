@@ -173,8 +173,10 @@ function M.build(cmd_args, ctx)
     error("Codex: " .. server_err, 0)
   end
   -- The resolved profile/picker model also applies to resumed and restored
-  -- threads, which thread_for does not create with the selected model.
-  if type(model) == "string" then
+  -- threads, which thread_for does not create with the selected model. Not to a
+  -- thread a TUI already runs: a tab's toggle rebuilds this command without
+  -- starting anything, and the running TUI's own model choice stands.
+  if type(model) == "string" and not require("claude_agents.codex.bridge").get(thread_id) then
     local model_err = server.request_sync("thread/resume", { threadId = thread_id, model = model, excludeTurns = true })
     if model_err then
       error("Codex: " .. model_err, 0)
