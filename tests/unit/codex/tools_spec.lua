@@ -60,6 +60,47 @@ describe("Codex tool normalization", function()
       },
     }, "/proj")
     assert.is_true(calls[1].failed)
+    assert.is_true(calls[1].denied)
     assert.equals("The user doesn't want to proceed with this tool use.", calls[1].result)
+  end)
+  it("keeps a failed command's output: Codex calls every non-zero exit failed", function()
+    local call = tools.calls({
+      type = "commandExecution",
+      id = "c",
+      status = "failed",
+      command = "/bin/zsh -lc 'cargo test'",
+      aggregatedOutput = "test a ... FAILED\n",
+      exitCode = 101,
+    }, "/p")[1]
+    assert.is_true(call.failed)
+    assert.is_falsy(call.denied)
+    assert.equals("test a ... FAILED\n", call.result.stdout)
+  end)
+  it("records nothing applied for a patch that failed", function()
+    local call = tools.calls({
+      type = "fileChange",
+      id = "p",
+      status = "failed",
+      changes = { { path = "/proj/a", kind = { type = "update" }, diff = "@@ -1 +1 @@\n-a\n+b\n" } },
+    }, "/proj")[1]
+    assert.is_true(call.failed)
+    assert.equals("string", type(call.result))
+  end)
+  it("names an edit's old and new text, context included, for the live preview", function()
+    local call = tools.calls({
+      type = "fileChange",
+      id = "p",
+      status = "inProgress",
+      changes = {
+        {
+          path = "/proj/a.lua",
+          kind = { type = "update" },
+          diff = "@@ -1,3 +1,3 @@\n local x = 1\n-local y = 2\n+local y = 3\n return x\n",
+        },
+      },
+    }, "/proj")[1]
+    assert.equals("Edit", call.name)
+    assert.equals("local x = 1\nlocal y = 2\nreturn x", call.input.old_string)
+    assert.equals("local x = 1\nlocal y = 3\nreturn x", call.input.new_string)
   end)
 end)

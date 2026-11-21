@@ -72,6 +72,46 @@ describe("Codex rollout store", function()
     assert_contains(store.content(store.path(root)), "Done with probe one.")
     assert.equals("/proj", store.cwd_of(store.path(root)))
   end)
+  it("records the user's prompts as theirs, so a flag waiting for a reply settles", function()
+    assert_contains(store.content(store.path(root)), '"origin":{"kind":"human"}')
+    assert.is_true(summary(root).last_reply_ts > 0)
+  end)
+  it("keeps a failed command's output and records a declined call as refused", function()
+    local path = "rollout-2026-11-14T14-55-01-" .. root .. ".jsonl"
+    local function record(item)
+      return vim.json.encode({
+        type = "event_msg",
+        timestamp = "2026-11-14T14:59:00Z",
+        payload = { type = "item_completed", turn_id = "late", item = item },
+      }) .. "\n"
+    end
+    files[path] = files[path]
+      .. record({
+        type = "CommandExecution",
+        id = "cmd_fail",
+        status = "failed",
+        command = { "/bin/zsh", "-lc", "false" },
+        aggregated_output = "boom\n",
+        exit_code = 1,
+      })
+      .. record({
+        type = "CommandExecution",
+        id = "cmd_no",
+        status = "declined",
+        command = { "/bin/zsh", "-lc", "rm x" },
+      })
+    local content = store.content(store.path(root))
+    assert_contains(content, "boom")
+    assert_contains(content, '"toolDenialKind":"user-rejected"')
+    local status = {}
+    for _, event in ipairs(summary(root).events) do
+      if event.tool_id then
+        status[event.tool_id] = event.status
+      end
+    end
+    assert.equals("error", status["late:cmd_fail"])
+    assert.equals("rejected", status["late:cmd_no"])
+  end)
   it("shows persisted Codex names instead of the first prompt", function()
     local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
     files[index] = vim.json.encode({ id = root, thread_name = "Renamed conversation" }) .. "\n"

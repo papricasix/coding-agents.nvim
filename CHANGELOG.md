@@ -16,6 +16,9 @@
 - A Codex shell command is shown in Activity and its float as the command Codex ran (`sed -n '1,200p' src/pricing.rs`), not wrapped in the login shell Codex runs it through (`'/bin/zsh' '-lc' '…'`).
 - The float of a running command no longer says its output is "no longer on disk" in the moment between the command returning and its result: it says `○ returned`, with the time it took.
 - The agents view's screen for a project with no conversations names `ga` (start an agent under a profile you pick), as the screen for a stopped session does.
+- A Codex command that exits non-zero keeps its output in Activity and its float, instead of "Error: Codex tool failed"; a call you declined shows as refused (`⊘`), not as an error.
+- A bare flag (`m`) on a Codex conversation ends at your next reply, as it does for Claude, OpenCode and Antigravity.
+- The live cursor shows a Codex edit as an inline diff of the lines it changes, instead of highlighting the file's first line.
 
 ### Added
 

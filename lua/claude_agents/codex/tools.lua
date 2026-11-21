@@ -82,8 +82,36 @@ function M.normalize(item)
   return out
 end
 
+---The text a hunk replaces and the text it puts there, context included: what
+---an `Edit` call names as `old_string`/`new_string`, which the live cursor
+---needs to draw the change inline.
+---@param hunk table|nil A structured-patch hunk (`lines` prefixed ` `, `-`, `+`).
+---@return string|nil old_string
+---@return string|nil new_string
+local function edit_texts(hunk)
+  if type(hunk) ~= "table" or type(hunk.lines) ~= "table" then
+    return nil, nil
+  end
+  local old, new = {}, {}
+  for _, line in ipairs(hunk.lines) do
+    local mark, text = line:sub(1, 1), line:sub(2)
+    if mark == " " or mark == "-" then
+      old[#old + 1] = text
+    end
+    if mark == " " or mark == "+" then
+      new[#new + 1] = text
+    end
+  end
+  return table.concat(old, "\n"), table.concat(new, "\n")
+end
+
 ---One tool per changed file. Stable ids pair starts with results.
----@return table[] calls Each has id, name, input and result.
+---
+---A call's result is what Claude Code would record for it. A command that exits
+---non-zero is `failed` in Codex's words and keeps its output, as Claude's shell
+---results do; only a call the user turned down is replaced by the CLI's refusal
+---text (`denied`), and a patch that did not apply records no change.
+---@return table[] calls Each has id, name, input, result, `failed` and `denied`.
 function M.calls(raw, cwd)
   local item = M.normalize(raw)
   local calls = {}
@@ -97,6 +125,9 @@ function M.calls(raw, cwd)
       local kind = type(change.kind) == "table" and change.kind.type or change.kind
       local hunks = common.first_hunks("+++ " .. (path or "file") .. "\n" .. (change.diff or "")) or {}
       local input = { file_path = path }
+      if kind ~= "add" and kind ~= "delete" then
+        input.old_string, input.new_string = edit_texts(hunks[1])
+      end
       local result = { filePath = path, structuredPatch = hunks }
       if kind == "add" then
         local lines = {}
@@ -140,9 +171,11 @@ function M.calls(raw, cwd)
   end
   for _, call in ipairs(calls) do
     call.failed = item.status == "failed" or item.status == "declined"
-    if call.failed then
-      call.result = item.status == "declined" and "The user doesn't want to proceed with this tool use."
-        or "Error: Codex tool failed"
+    call.denied = item.status == "declined"
+    if call.denied then
+      call.result = require("claude_agents.agents.transcript").REJECTION_MARKER .. "."
+    elseif call.failed and item.type == "fileChange" then
+      call.result = "Error: Codex could not apply the patch"
     end
   end
   return calls

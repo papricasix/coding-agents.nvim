@@ -192,7 +192,7 @@ local function fold(store, record)
     return
   end
   if record.type == "event_msg" and payload.type == "turn_aborted" then
-    message(store, "user", "[Request interrupted by user]", record.timestamp)
+    message(store, "user", require("claude_agents.agents.transcript").INTERRUPT_MARKER .. "]", record.timestamp)
     if store.is_child then
       task_ended(store, payload, record.timestamp, "cancelled")
     end
@@ -239,7 +239,9 @@ local function fold(store, record)
         content[#content + 1] = { type = "text", text = part.text }
       end
     end
-    message(store, "user", content, ts, { uuid = key, parentUuid = store.parent })
+    -- The user said this: a flag waiting for a reply settles on it, as on any
+    -- prompt Claude Code records.
+    message(store, "user", content, ts, { uuid = key, parentUuid = store.parent, origin = { kind = "human" } })
     store.parent = key
   elseif item.type == "agentMessage" then
     message(store, "assistant", { { type = "text", text = item.text or "" } }, ts)
@@ -270,7 +272,7 @@ local function fold(store, record)
           content = type(call.result) == "string" and call.result or "",
           is_error = call.failed,
         },
-      }, ts, { toolUseResult = call.result })
+      }, ts, { toolUseResult = call.result, toolDenialKind = call.denied and "user-rejected" or nil })
     end
   end
 end
