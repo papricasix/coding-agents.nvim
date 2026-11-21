@@ -1520,9 +1520,10 @@ local function profile_mark(session_id, live)
   local mark = name and profiles.mark(name) or ""
   if mark == "" then
     -- Which CLI holds it, when no profile says more: the list mixes them.
-    local backend = require("claude_agents.backend").of(session_id)
-    if backend == "opencode" or backend == "codex" or backend == "antigravity" then
-      mark = require("claude_agents." .. backend).MARK
+    local backends = require("claude_agents.backend")
+    local backend = backends.of(session_id)
+    if backends.is_other(backend) then
+      mark = backends.module(backend).MARK
     end
   end
   return mark ~= "" and mark or nil

@@ -26,20 +26,8 @@ M.DEFAULTS = {
   request_timeout_ms = 15000,
 }
 
----@type table
-local config = vim.deepcopy(M.DEFAULTS)
-
----@param full_config table|nil The full plugin config.
-function M.setup(full_config)
-  local opts = type(full_config) == "table" and full_config.codex or nil
-  config = vim.tbl_deep_extend("force", vim.deepcopy(M.DEFAULTS), type(opts) == "table" and opts or {})
-end
-
----The `codex` config block.
----@return table
-function M.config()
-  return config
-end
+-- `setup`, `config` (the `codex` block), `cmd_argv`, `available`, `_reset`.
+require("claude_agents.backend.cli").install(M, { key = "codex", defaults = M.DEFAULTS })
 
 ---Whether a conversation id is Codex's: a UUID of version 7, which is how Codex
 ---mints thread ids (the version digit is the first of the third group). Claude
@@ -86,36 +74,8 @@ function M.rollout_path(id)
   return nil
 end
 
----The Codex command as an argv prefix.
----@return string[]
-function M.cmd_argv()
-  local cmd = type(config.cmd) == "string" and config.cmd ~= "" and config.cmd or "codex"
-  local ok, argv = pcall(function()
-    return require("claude_agents.utils").parse_command(cmd)
-  end)
-  if ok and type(argv) == "table" and #argv > 0 then
-    return argv
-  end
-  return { cmd }
-end
-
----Whether the Codex executable is on PATH.
----@return boolean
-function M.available()
-  local exe = M.cmd_argv()[1]
-  local ok, result = pcall(function()
-    return vim.fn.executable(exe)
-  end)
-  return ok and result == 1
-end
-
 --- The mark a Codex conversation's row carries in the agents view, unless a
 --- launch profile gives it its own.
 M.MARK = "⬡"
-
----Test/reload helper.
-function M._reset()
-  config = vim.deepcopy(M.DEFAULTS)
-end
 
 return M

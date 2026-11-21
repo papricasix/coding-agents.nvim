@@ -174,21 +174,19 @@ end
 
 M.SPINNER = spinner_frames()
 
---- OpenCode's own "working" spinner: the braille snake its TUI draws while a
---- session runs (the ten-frame `dots` set, 80ms a frame in OpenCode). What a
---- busy OpenCode tab or agent shows unless `status.opencode_icons` says
---- otherwise, so the two CLIs can be told apart at a glance. Single-width, like
---- `SPINNER`.
-M.OPENCODE_SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
+--- The other CLIs' own "working" spinner: the braille snake (the ten-frame
+--- `dots` set) OpenCode's TUI draws while a session runs (80ms a frame there),
+--- Codex's TUI puts in the terminal title while a turn runs (read from 0.169.0's
+--- title updates), and Antigravity's CLI draws while working. What a busy tab
+--- or agent of theirs shows unless its own option (`status.opencode_icons`, …)
+--- says otherwise, so they can be told from Claude at a glance. Single-width,
+--- like `SPINNER`.
+M.CLI_SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
---- Codex's own: the spinner its TUI puts in the terminal title while a turn
---- runs. The same ten frames as OpenCode's (read from Codex 0.169.0's title
---- updates); `status.codex_icons` sets Codex's apart.
-M.CODEX_SPINNER = M.OPENCODE_SPINNER
-
---- Antigravity's own: the braille spinner its CLI draws while working;
---- `status.antigravity_icons` overrides it.
-M.ANTIGRAVITY_SPINNER = M.OPENCODE_SPINNER
+--- The same spinner under each CLI's name, for configs that name it so.
+M.OPENCODE_SPINNER = M.CLI_SPINNER
+M.CODEX_SPINNER = M.CLI_SPINNER
+M.ANTIGRAVITY_SPINNER = M.CLI_SPINNER
 
 --- Current animation frame, and the timer advancing it. The timer only runs
 --- while some tab actually shows an animated icon, so an all-idle Neovim ticks
@@ -417,25 +415,21 @@ end
 
 ---The configured icon for a state: either a glyph or a list of frames.
 ---
----An OpenCode conversation reads `opencode_icons` first, a Codex one
----`codex_icons`, whose `busy` defaults to that CLI's own spinner; any state
----they leave out is drawn like Claude's.
+---Another CLI's conversation reads that CLI's own option first
+---(`opencode_icons`, `codex_icons`, `antigravity_icons`), whose `busy`
+---defaults to the braille spinner those CLIs draw; any state it leaves out is
+---drawn like Claude's.
 ---@param state ClaudeCodeStatusState
 ---@param session_id string|nil The conversation drawn, when one is known.
 ---@return string|string[]
 local function icon_spec(state, session_id)
-  local backend = session_id and require("claude_agents.backend").of(session_id) or nil
-  if backend == "opencode" or backend == "codex" or backend == "antigravity" then
-    local own = (config and config[backend .. "_icons"]) or {}
+  local backends = require("claude_agents.backend")
+  local desc = session_id and backends.get(backends.of(session_id)) or nil
+  if desc and desc.other then
+    local own = (config and config[desc.icons_key]) or {}
     local spec = own[state]
     if spec == nil and state == "busy" then
-      if backend == "codex" then
-        spec = M.CODEX_SPINNER
-      elseif backend == "antigravity" then
-        spec = M.ANTIGRAVITY_SPINNER
-      else
-        spec = M.OPENCODE_SPINNER
-      end
+      spec = M.CLI_SPINNER
     end
     if spec ~= nil then
       return spec

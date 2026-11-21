@@ -432,6 +432,54 @@ function M.validate_float(float, label)
   end, "must be a non-negative number")
 end
 
+---`"a", "b" or "c"`.
+---@param words string[]
+---@param conjunction string
+---@return string
+local function quoted_list(words, conjunction)
+  local quoted = {}
+  for _, word in ipairs(words) do
+    quoted[#quoted + 1] = '"' .. word .. '"'
+  end
+  if #quoted <= 1 then
+    return quoted[1] or ""
+  end
+  return table.concat(quoted, ", ", 1, #quoted - 1) .. " " .. conjunction .. " " .. quoted[#quoted]
+end
+
+---A profile's CLI-specific fields (model, effort, …), held to its backend's
+---field table: a field another CLI takes is refused, one this CLI takes is
+---checked.
+---@param profile table
+---@param desc ClaudeCodeBackendDescriptor
+---@param label string
+local function validate_profile_fields(profile, desc, label)
+  local backends = require("claude_agents.backend")
+  local own, takers = {}, {}
+  for _, other in ipairs(backends.DESCRIPTORS) do
+    for _, field in ipairs(other.profile.fields) do
+      takers[field.name] = takers[field.name] or {}
+      table.insert(takers[field.name], other.label)
+      if other == desc then
+        own[field.name] = field
+      end
+    end
+  end
+  for name, labels in pairs(takers) do
+    local value = profile[name]
+    if value ~= nil then
+      local field = own[name]
+      if field then
+        assert(field.check(value), label .. "." .. name .. " " .. field.message)
+      else
+        local said = #labels > 1 and (table.concat(labels, ", ", 1, #labels - 1) .. " or " .. labels[#labels])
+          or labels[1]
+        assert(false, label .. "." .. name .. " is for " .. said .. " profiles")
+      end
+    end
+  end
+end
+
 ---Validate the `profiles` block.
 ---
 ---Strict about what reaches a command line: a keychain entry is put on the
@@ -443,6 +491,7 @@ function M.validate_profiles(profiles)
   if profiles == nil then
     return
   end
+  local backends = require("claude_agents.backend")
   assert(type(profiles) == "table", "profiles must be a table")
   local list = profiles.list
   if list ~= nil then
@@ -456,77 +505,18 @@ function M.validate_profiles(profiles)
     assert(not names[profile.name], label .. ": the name " .. profile.name .. " is used twice")
     names[profile.name] = true
     if profile.backend ~= nil then
-      assert(
-        profile.backend == "claude"
-          or profile.backend == "opencode"
-          or profile.backend == "codex"
-          or profile.backend == "antigravity",
-        label .. '.backend must be "claude", "opencode", "codex" or "antigravity"'
-      )
+      assert(backends.get(profile.backend), label .. ".backend must be " .. quoted_list(backends.names(), "or"))
     end
-    if profile.backend == "antigravity" then
-      local agy = require("claude_agents.antigravity")
+    local desc = backends.get(profile.backend or "claude") --[[@as ClaudeCodeBackendDescriptor]]
+    if desc.other then
       assert(
         profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
-        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not Antigravity ones"
+        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not " .. desc.label .. " ones"
       )
-      if profile.model ~= nil then
-        assert(type(profile.model) == "string" and profile.model ~= "", label .. ".model must be a non-empty string")
-      end
-      if profile.effort ~= nil then
-        assert(
-          type(profile.effort) == "string" and agy.EFFORTS[profile.effort],
-          label .. '.effort must be "low", "medium", "high", "xhigh" or "max"'
-        )
-      end
-      if profile.mode ~= nil then
-        assert(
-          type(profile.mode) == "string" and agy.MODES[profile.mode],
-          label .. '.mode must be "accept-edits", "auto" or "plan"'
-        )
-      end
-      if profile.agent ~= nil then
-        assert(type(profile.agent) == "string" and profile.agent ~= "", label .. ".agent must be a non-empty string")
-      end
-    elseif profile.backend == "codex" then
-      assert(
-        profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
-        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not Codex ones"
-      )
-      assert(profile.agent == nil, label .. ".agent is for OpenCode or Antigravity profiles")
-      assert(
-        profile.effort == nil and profile.mode == nil,
-        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
-      )
-      if profile.model ~= nil then
-        assert(type(profile.model) == "string" and profile.model ~= "", label .. ".model must be a non-empty string")
-      end
-    elseif profile.backend == "opencode" then
-      assert(
-        profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
-        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not OpenCode ones"
-      )
-      assert(
-        profile.effort == nil and profile.mode == nil,
-        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
-      )
-      if profile.model ~= nil then
-        assert(
-          type(profile.model) == "string" and profile.model:match("^[^/%s]+/%S+$") ~= nil,
-          label .. '.model must be "provider/model" for an OpenCode profile'
-        )
-      end
-      if profile.agent ~= nil then
-        assert(type(profile.agent) == "string" and profile.agent ~= "", label .. ".agent must be a non-empty string")
-      end
     else
       assert(profile.auth == "subscription" or profile.auth == "api", label .. '.auth must be "subscription" or "api"')
-      assert(profile.agent == nil, label .. ".agent is for OpenCode or Antigravity profiles")
-      assert(
-        profile.effort == nil and profile.mode == nil,
-        label .. ': effort and mode are for Antigravity profiles (backend = "antigravity")'
-      )
     end
+    validate_profile_fields(profile, desc, label)
     if profile.key ~= nil then
       assert(type(profile.key) == "string" and profile.key ~= "", label .. ".key must be a non-empty string")
       assert(
@@ -591,13 +581,8 @@ function M.validate(config)
   assert(type(config.auto_start) == "boolean", "auto_start must be a boolean")
 
   if config.backend ~= nil then
-    assert(
-      config.backend == "claude"
-        or config.backend == "opencode"
-        or config.backend == "codex"
-        or config.backend == "antigravity",
-      'backend must be "claude", "opencode", "codex" or "antigravity"'
-    )
+    local backends = require("claude_agents.backend")
+    assert(backends.get(config.backend), "backend must be " .. quoted_list(backends.names(), "or"))
   end
   if config.antigravity ~= nil then
     local agy = config.antigravity
@@ -1227,7 +1212,12 @@ function M.validate(config)
     if st.spinner_ms ~= nil then
       assert(type(st.spinner_ms) == "number" and st.spinner_ms >= 0, "status.spinner_ms must be a non-negative number")
     end
-    for _, field in ipairs({ "icons", "opencode_icons", "codex_icons", "antigravity_icons", "highlights" }) do
+    local fields = { "icons" }
+    for _, desc in ipairs(require("claude_agents.backend").others()) do
+      fields[#fields + 1] = desc.icons_key
+    end
+    fields[#fields + 1] = "highlights"
+    for _, field in ipairs(fields) do
       if st[field] ~= nil then
         assert(type(st[field]) == "table", "status." .. field .. " must be a table")
         local is_icons = field ~= "highlights"

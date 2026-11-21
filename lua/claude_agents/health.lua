@@ -57,7 +57,7 @@ local function check_cli(config)
   local exe = executable_of(cmd)
 
   if vim.fn.executable(exe) ~= 1 then
-    if config.backend == "opencode" or config.backend == "codex" or config.backend == "antigravity" then
+    if require("claude_agents.backend").is_other(config.backend) then
       -- Only a launch under a Claude profile would need it.
       info(("Claude CLI not found ('%s'); only launches under a Claude profile need it"):format(exe))
       return
@@ -151,41 +151,19 @@ local function check_profiles()
 
   for _, profile in ipairs(profiles.list()) do
     local label = ("profile %q"):format(profile.name)
-    if profile.backend == "opencode" then
+    local desc = require("claude_agents.backend").get(profile.backend)
+    if desc and desc.other then
       local detail = {}
-      if profile.model then
-        detail[#detail + 1] = "model " .. profile.model
-      end
-      if profile.agent then
-        detail[#detail + 1] = "agent " .. profile.agent
+      for _, field in ipairs(desc.profile.fields) do
+        if profile[field.name] then
+          detail[#detail + 1] = field.name .. " " .. tostring(profile[field.name])
+        end
       end
       ok(
         label
-          .. ": runs OpenCode"
-          .. (#detail > 0 and (" (" .. table.concat(detail, ", ") .. ")") or ", on OpenCode's own model and agent")
-      )
-    elseif profile.backend == "codex" then
-      ok(
-        label .. ": runs Codex" .. (profile.model and (" (model " .. profile.model .. ")") or ", on Codex's own model")
-      )
-    elseif profile.backend == "antigravity" then
-      local detail = {}
-      if profile.model then
-        detail[#detail + 1] = "model " .. profile.model
-      end
-      if profile.effort then
-        detail[#detail + 1] = "effort " .. profile.effort
-      end
-      if profile.mode then
-        detail[#detail + 1] = "mode " .. profile.mode
-      end
-      if profile.agent then
-        detail[#detail + 1] = "agent " .. profile.agent
-      end
-      ok(
-        label
-          .. ": runs Antigravity"
-          .. (#detail > 0 and (" (" .. table.concat(detail, ", ") .. ")") or ", on Antigravity's own defaults")
+          .. ": runs "
+          .. desc.label
+          .. (#detail > 0 and (" (" .. table.concat(detail, ", ") .. ")") or (", on " .. desc.profile.unset))
       )
     elseif profile.auth == "subscription" then
       ok(label .. ": your subscription (the claude.ai login)")
@@ -319,35 +297,54 @@ local function check_instances(claudecode)
   end
 end
 
----OpenCode, when it is the backend or a profile runs it: the binary, its
----background service (asked, never started), and what the integration does.
+---Another CLI's executable, which matters when it is the backend or a profile
+---runs it: found (and its version) or not.
+---@param desc ClaudeCodeBackendDescriptor
 ---@param config table The merged plugin config
-local function check_opencode(config)
-  local opencode = require("claude_agents.opencode")
-  local profiles = require("claude_agents.profiles")
-  local wanted = config.backend == "opencode"
-  for _, profile in ipairs(profiles.list()) do
-    if profile.backend == "opencode" then
-      wanted = true
-    end
+---@return boolean found
+local function check_cli_found(desc, config)
+  local cli = require(desc.module)
+  local wanted = config.backend == desc.name
+  for _, profile in ipairs(require("claude_agents.profiles").list()) do
+    wanted = wanted or profile.backend == desc.name
   end
-  local exe = opencode.cmd_argv()[1]
-  if vim.fn.executable(exe) ~= 1 then
+  local argv = cli.cmd_argv()
+  local exe = argv[1]
+  if not cli.available() then
     if wanted then
-      error_(("OpenCode not found: '%s' is not executable"):format(exe), {
-        "Install OpenCode: https://opencode.ai",
-        "Or set `opencode.cmd` in setup() to the full path of the executable",
+      error_(("%s CLI not found: '%s' is not executable"):format(desc.label, exe), {
+        desc.install,
+        ("Or set `%s.cmd` in setup() to the full path of the executable"):format(desc.name),
       })
     else
-      info('OpenCode is not installed (optional: `backend = "opencode"` or an OpenCode profile runs it)')
+      info(
+        ('%s is optional (`backend = "%s"` or %s %s profile runs it)'):format(
+          desc.label,
+          desc.name,
+          desc.article,
+          desc.label
+        )
+      )
     end
-    return
+    return false
   end
-  ok(("OpenCode found: %s (%s)"):format(exe, vim.fn.exepath(exe)))
-  local version_ok, output = pcall(vim.fn.system, { exe, "--version" })
+  ok(("%s found: %s (%s)"):format(desc.label, exe, vim.fn.exepath(exe)))
+  local version_argv = vim.deepcopy(argv)
+  version_argv[#version_argv + 1] = "--version"
+  local version_ok, output = pcall(vim.fn.system, version_argv)
   if version_ok and vim.v.shell_error == 0 then
-    info("OpenCode version: " .. vim.trim(output))
+    info(desc.label .. " version: " .. vim.trim(output))
   end
+  return true
+end
+
+--- What each CLI's section adds once its executable is found.
+---@type table<string, fun(config: table, cli: table)>
+local cli_checks = {}
+
+---OpenCode: its background service (asked, never started), and what the
+---integration does.
+cli_checks.opencode = function(config)
   info(
     "Plain launches run "
       .. require("claude_agents.backend").label(config.backend or "claude")
@@ -396,27 +393,8 @@ local function check_opencode(config)
   )
 end
 
-local function check_codex(config)
-  local codex = require("claude_agents.codex")
-  local wanted = config.backend == "codex"
-  for _, profile in ipairs(require("claude_agents.profiles").list()) do
-    wanted = wanted or profile.backend == "codex"
-  end
-  if not codex.available() then
-    if wanted then
-      error_("Codex CLI not found; install Codex or set `codex.cmd`")
-    else
-      info('Codex is optional (`backend = "codex"` or a Codex profile)')
-    end
-    return
-  end
-  ok("Codex found: " .. vim.fn.exepath(codex.cmd_argv()[1]))
-  local argv = vim.deepcopy(codex.cmd_argv())
-  argv[#argv + 1] = "--version"
-  local success, version = pcall(vim.fn.system, argv)
-  if success and vim.v.shell_error == 0 then
-    info("Codex version: " .. vim.trim(version))
-  end
+---Codex: the owned app-server, where history is read from.
+cli_checks.codex = function(_, codex)
   local server = require("claude_agents.codex.server")
   info(
     server.is_ready() and ("Owned app-server running at " .. server.socket_path())
@@ -428,28 +406,8 @@ local function check_codex(config)
   )
 end
 
-local function check_antigravity(config)
-  local agy = require("claude_agents.antigravity")
-  local wanted = config.backend == "antigravity"
-  for _, profile in ipairs(require("claude_agents.profiles").list()) do
-    wanted = wanted or profile.backend == "antigravity"
-  end
-  if not agy.available() then
-    if wanted then
-      error_("Antigravity CLI not found; install Antigravity (`agy`) or set `antigravity.cmd`")
-    else
-      info('Antigravity is optional (`backend = "antigravity"` or an Antigravity profile)')
-    end
-    return
-  end
-  local exe = agy.cmd_argv()[1]
-  ok("Antigravity found: " .. vim.fn.exepath(exe))
-  local argv = vim.deepcopy(agy.cmd_argv())
-  argv[#argv + 1] = "--version"
-  local success, version = pcall(vim.fn.system, argv)
-  if success and vim.v.shell_error == 0 then
-    info("Antigravity version: " .. vim.trim(version))
-  end
+---Antigravity: `sqlite3` for its history, the bundled CLI plugin.
+cli_checks.antigravity = function(_, agy)
   info("History: " .. agy.home() .. "; tested with antigravity-cli 1.5.13")
   if vim.fn.executable("sqlite3") == 1 then
     ok("sqlite3 found: " .. vim.fn.exepath("sqlite3") .. " (agents view Antigravity history)")
@@ -515,12 +473,12 @@ function M.check()
   start("Launch profiles")
   check_profiles()
 
-  start("OpenCode")
-  check_opencode(claudecode.state.config)
-  start("Codex")
-  check_codex(claudecode.state.config)
-  start("Antigravity")
-  check_antigravity(claudecode.state.config)
+  for _, desc in ipairs(require("claude_agents.backend").others()) do
+    start(desc.label)
+    if check_cli_found(desc, claudecode.state.config) and cli_checks[desc.name] then
+      cli_checks[desc.name](claudecode.state.config, require(desc.module))
+    end
+  end
 end
 
 return M

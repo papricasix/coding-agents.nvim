@@ -120,10 +120,10 @@ function M.arm(session_id)
   if type(session_id) ~= "string" or session_id == "" then
     return
   end
-  -- OpenCode, Codex and Antigravity report interrupts through their own
-  -- bridges, and have no Claude transcript to read one from.
-  local backend = require("claude_agents.backend").of(session_id)
-  if backend == "opencode" or backend == "codex" or backend == "antigravity" then
+  -- Every other CLI reports interrupts through its own bridge, and has no
+  -- Claude transcript to read one from.
+  local backends = require("claude_agents.backend")
+  if backends.is_other(backends.of(session_id)) then
     return
   end
   local path = M._resolve(session_id)

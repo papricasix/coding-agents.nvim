@@ -373,8 +373,8 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
     end
   end
 
-  -- OpenCode or Codex instead of Claude: its own command, environment and
-  -- session handling, from the same server instance.
+  -- Another CLI instead of Claude: its own command, environment and
+  -- conversation handling, from the same server instance.
   local ok_backend, backend = pcall(function()
     return require("claude_agents.backend").resolve({
       profile = launch and launch.profile,
@@ -383,8 +383,9 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       tab = for_tab and vim.api.nvim_get_current_tabpage() or nil,
     })
   end)
-  if ok_backend and (backend == "opencode" or backend == "codex" or backend == "antigravity") then
-    return require("claude_agents." .. backend .. ".launch").build(cmd_args, {
+  local other_launch = ok_backend and require("claude_agents.backend").launch(backend) or nil
+  if other_launch then
+    return other_launch.build(cmd_args, {
       instance = instance,
       for_tab = for_tab,
       cwd = (effective_config and effective_config.cwd) or vim.fn.getcwd(),
@@ -531,14 +532,11 @@ end
 ---that must not drift between them: change it in one place and an agent's
 ---terminal would quietly behave differently from every other Claude.
 function M.send_newline()
-  -- OpenCode's, Codex's and Antigravity's prompts take Ctrl+J as a newline
-  -- (and read a backslash as text).
-  if
-    vim.b.claudecode_backend == "opencode"
-    or vim.b.claudecode_backend == "codex"
-    or vim.b.claudecode_backend == "antigravity"
-  then
-    vim.api.nvim_feedkeys("\n", "t", true)
+  -- Another CLI's prompt takes its own newline key (OpenCode's, Codex's and
+  -- Antigravity's Ctrl+J; they read a backslash as text).
+  local desc = require("claude_agents.backend").get(vim.b.claudecode_backend)
+  if desc and desc.newline then
+    vim.api.nvim_feedkeys(desc.newline, "t", true)
     return
   end
   vim.api.nvim_feedkeys("\\", "t", true)
@@ -590,17 +588,12 @@ local function tag_terminal_tab(before)
   pcall(function()
     require("claude_agents.profiles").note_tab_terminal(tab, bufnr)
   end)
-  -- An OpenCode, Codex or Antigravity launch built for this tab is now running:
-  -- follow its conversation.
-  for _, name in ipairs({
-    "claude_agents.opencode.launch",
-    "claude_agents.codex.launch",
-    "claude_agents.antigravity.launch",
-  }) do
-    if package.loaded[name] then
-      pcall(function()
-        require(name).tab_started(tab, bufnr)
-      end)
+  -- Another CLI's launch built for this tab is now running: follow its
+  -- conversation (only a loaded launch module can have built one).
+  for _, desc in ipairs(require("claude_agents.backend").others()) do
+    local launch = package.loaded[desc.launch]
+    if launch then
+      pcall(launch.tab_started, tab, bufnr)
     end
   end
 end
@@ -930,12 +923,8 @@ local function tab_session_id(tab)
   if record and record.session_id then
     return record.session_id
   end
-  for _, name in ipairs({
-    "claude_agents.opencode.launch",
-    "claude_agents.codex.launch",
-    "claude_agents.antigravity.launch",
-  }) do
-    local launch = package.loaded[name]
+  for _, desc in ipairs(require("claude_agents.backend").others()) do
+    local launch = package.loaded[desc.launch]
     local id = launch and launch.tab_session(tab)
     if id then
       return id

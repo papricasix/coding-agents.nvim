@@ -256,18 +256,11 @@ local function find_existing_claude_terminal()
     local buf = vim.api.nvim_win_get_buf(win)
     if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_option(buf, "buftype") == "terminal" then
       local buf_name = vim.api.nvim_buf_get_name(buf)
-      -- The agent's own command names it: `claude …`, `opencode …` or
-      -- `codex …`. Another CLI's command may be a wrapper or alias that names
+      -- The agent's own command names it: `claude …`, `opencode …`, `codex …`,
+      -- `agy …`. Another CLI's command may be a wrapper or alias that names
       -- none of them, so the plugin's stamp on the buffer counts too (set right
       -- after the launch, before anything can look for the terminal again).
-      if
-        buf_name:match("claude")
-        or buf_name:match("opencode")
-        or buf_name:match("codex")
-        or buf_name:match("antigravity")
-        or buf_name:match("[:/%s]agy%f[%W]") ~= nil
-        or vim.b[buf].claudecode_backend ~= nil
-      then
+      if require("claude_agents.backend").names_cli(buf_name) or vim.b[buf].claudecode_backend ~= nil then
         logger.debug("terminal", "Found existing Claude terminal in buffer", buf, "window", win)
         return buf, win
       end

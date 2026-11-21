@@ -447,11 +447,7 @@ function M.setup(opts)
 
   -- Before profiles: which built-in profiles exist depends on the backend.
   require("claude_agents.backend").setup(M.state.config)
-  require("claude_agents.opencode").setup(M.state.config)
-  require("claude_agents.codex").setup(M.state.config)
-  require("claude_agents.codex.mcp").setup()
-  require("claude_agents.antigravity").setup(M.state.config)
-  require("claude_agents.antigravity.mcp").setup()
+  require("claude_agents.backend").setup_clis(M.state.config)
 
   local diff = require("claude_agents.diff")
   diff.setup(M.state.config)
@@ -489,12 +485,9 @@ function M.setup(opts)
       -- Marks every TermClose from here on as "Neovim is exiting", not "the user
       -- closed this chat" (see the ClaudeCodeSessionClose autocmd).
       M.state.shutting_down = true
-      -- Stop Codex before other cleanup can fail or drain callbacks that might
-      -- start it again. Only this Neovim's owned app-server is stopped.
-      local codex_server = package.loaded["claude_agents.codex.server"]
-      if codex_server then
-        pcall(codex_server.shutdown)
-      end
+      -- What another CLI stops before any other cleanup can fail or start it
+      -- again (Codex's owned app-server).
+      require("claude_agents.backend").exit("first")
       -- Snapshot first: stopping an instance removes it from the registry, and
       -- mutating a table while iterating it may skip entries.
       local all = {}
@@ -520,25 +513,13 @@ function M.setup(opts)
       pcall(function()
         require("claude_agents.terminal_links").cleanup()
       end)
-      -- The `open_files` servers this Neovim added to OpenCode point at a port
-      -- about to close; only if any were added.
-      local oc_mcp = package.loaded["claude_agents.opencode.mcp"]
-      if oc_mcp then
-        pcall(oc_mcp.shutdown)
-      end
       pcall(function()
         require("claude_agents.agents_view").cleanup()
       end)
-      if package.loaded["claude_agents.opencode.events"] then
-        pcall(function()
-          require("claude_agents.opencode.events").stop()
-        end)
-      end
-      if package.loaded["claude_agents.antigravity.launch"] then
-        pcall(function()
-          require("claude_agents.antigravity.launch").cleanup()
-        end)
-      end
+      -- The rest of each CLI's own: the `open_files` servers this Neovim added
+      -- to OpenCode (they point at a port about to close), OpenCode's event
+      -- stream, Antigravity's temporary `--settings` files.
+      require("claude_agents.backend").exit("last")
     end,
     desc = "Automatically stop Claude Code integration when exiting Neovim",
   })
@@ -596,52 +577,23 @@ function M.setup(opts)
         pcall(function()
           require("claude_agents.status").clear(tab)
         end)
-        -- An OpenCode tab terminal: its session stops being followed, its
-        -- server stops letting a tokenless client in, and a session it never
-        -- used is deleted (unless Neovim is going, which is no verdict on it).
-        local oc_session = vim.b[args.buf].claudecode_opencode_session
-        if oc_session then
+        -- Another CLI's tab terminal: its launch is wound down — its
+        -- conversation stops being followed, and what the launch made and
+        -- never used goes (an OpenCode session or Codex thread nobody spoke
+        -- in, Antigravity's `--settings` file; OpenCode's server also stops
+        -- letting a tokenless client in). Not while Neovim goes, which is no
+        -- verdict on the conversation: then the tab is only forgotten.
+        local launch_id = vim.b[args.buf].claudecode_launch_id
+        local launch = launch_id and require("claude_agents.backend").launch(vim.b[args.buf].claudecode_backend)
+        if launch then
           pcall(function()
-            local oc_launch = require("claude_agents.opencode.launch")
-            if M.state.shutting_down then
-              oc_launch.forget_tab(tab)
-            else
-              oc_launch.ended(oc_session, {
-                tab = tab,
-                instance = get_instance(tab),
-                -- Restarted under another profile: the session carries on.
-                keep = require("claude_agents.terminal").is_restarting(tab),
-              })
-            end
-          end)
-        end
-        -- A Codex tab terminal: its thread stops being followed, and a thread it
-        -- created and never used is deleted (again, not while Neovim goes).
-        local codex_thread = vim.b[args.buf].claudecode_codex_thread
-        if codex_thread then
-          pcall(function()
-            local cx_launch = require("claude_agents.codex.launch")
-            if M.state.shutting_down then
-              cx_launch.forget_tab(tab)
-            else
-              cx_launch.ended(codex_thread, {
-                tab = tab,
-                keep = require("claude_agents.terminal").is_restarting(tab),
-              })
-            end
-          end)
-        end
-        -- An Antigravity tab terminal: stop tracking its launch and remove its
-        -- temporary `--settings` file.
-        local agy_launch = vim.b[args.buf].claudecode_antigravity_launch
-        if agy_launch then
-          pcall(function()
-            local launch = require("claude_agents.antigravity.launch")
             if M.state.shutting_down then
               launch.forget_tab(tab)
             else
-              launch.ended(agy_launch, {
+              launch.ended(launch_id, {
                 tab = tab,
+                instance = get_instance(tab),
+                -- Restarted under another profile: the conversation carries on.
                 keep = require("claude_agents.terminal").is_restarting(tab),
               })
             end
@@ -1983,24 +1935,20 @@ function M._open_antigravity_with_model(additional_args)
 end
 
 M.open_with_model = function(additional_args)
-  -- OpenCode names its models `provider/model` and lists them itself; Claude's
-  -- aliases in `models` mean nothing to it.
+  -- Another CLI lists its own models (OpenCode's are `provider/model`); Claude's
+  -- aliases in `models` mean nothing to it. Each has its picker here,
+  -- `_open_<name>_with_model`.
   local ok_backend, backend = pcall(function()
     return require("claude_agents.backend").resolve({
       cmd_args = additional_args,
       tab = vim.api.nvim_get_current_tabpage(),
     })
   end)
-  if ok_backend and backend == "opencode" then
-    M._open_opencode_with_model(additional_args)
-    return
-  end
-  if ok_backend and backend == "codex" then
-    M._open_codex_with_model(additional_args)
-    return
-  end
-  if ok_backend and backend == "antigravity" then
-    M._open_antigravity_with_model(additional_args)
+  local picker = ok_backend
+    and require("claude_agents.backend").is_other(backend)
+    and M["_open_" .. backend .. "_with_model"]
+  if picker then
+    picker(additional_args)
     return
   end
 

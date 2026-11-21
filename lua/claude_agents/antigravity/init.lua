@@ -41,13 +41,19 @@ M.MARK = "✦"
 --- Name of the optional bundled Antigravity plugin (`agy plugin install`).
 M.PLUGIN_NAME = "claude-agents"
 
----@type table
-local config = vim.deepcopy(M.DEFAULTS)
-
 --- Conversation ids known to belong to Antigravity in this Neovim (live
 --- launches, title/hook updates, and store listings).
 ---@type table<string, boolean>
 local known_ids = {}
+
+-- `setup`, `config` (the `antigravity` block), `cmd_argv`, `available`, `_reset`.
+require("claude_agents.backend.cli").install(M, {
+  key = "antigravity",
+  defaults = M.DEFAULTS,
+  on_reset = function()
+    known_ids = {}
+  end,
+})
 
 --- Filesystem presence check seam for specs.
 ---@param path string
@@ -62,18 +68,6 @@ M._exists = function(path)
     return ok and st ~= nil
   end
   return false
-end
-
----@param full_config table|nil The full plugin config.
-function M.setup(full_config)
-  local opts = type(full_config) == "table" and full_config.antigravity or nil
-  config = vim.tbl_deep_extend("force", vim.deepcopy(M.DEFAULTS), type(opts) == "table" and opts or {})
-end
-
----The `antigravity` config block.
----@return table
-function M.config()
-  return config
 end
 
 ---Where Antigravity CLI keeps its state: `~/.gemini/antigravity-cli` (1.5.13
@@ -215,35 +209,6 @@ function M.is_conversation_id(id)
     return false
   end
   return M.is_pending_id(id) or known_ids[id] == true or M.conversation_exists(id)
-end
-
----The Antigravity command as an argv prefix.
----@return string[]
-function M.cmd_argv()
-  local cmd = type(config.cmd) == "string" and config.cmd ~= "" and config.cmd or "agy"
-  local ok, argv = pcall(function()
-    return require("claude_agents.utils").parse_command(cmd)
-  end)
-  if ok and type(argv) == "table" and #argv > 0 then
-    return argv
-  end
-  return { cmd }
-end
-
----Whether the Antigravity executable is on PATH.
----@return boolean
-function M.available()
-  local exe = M.cmd_argv()[1]
-  local ok, result = pcall(function()
-    return vim.fn.executable(exe)
-  end)
-  return ok and result == 1
-end
-
----Test/reload helper.
-function M._reset()
-  config = vim.deepcopy(M.DEFAULTS)
-  known_ids = {}
 end
 
 return M

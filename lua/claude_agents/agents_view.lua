@@ -1370,13 +1370,12 @@ local function show_start_prompt(session_id)
       marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
     end
   else
-    local backend = require("claude_agents.backend")
-    local own = backend.of(session_id)
-    if own == "opencode" or own == "codex" or own == "antigravity" then
+    local backends = require("claude_agents.backend")
+    local own = backends.get(backends.of(session_id))
+    if own and own.other then
       local at = #lines
-      local mark = require("claude_agents." .. own).MARK
-      local article = (own == "opencode" or own == "antigravity") and "an " or "a "
-      table.insert(lines, at, "  " .. mark .. " " .. article .. backend.label(own) .. " conversation")
+      local mark = backends.module(own.name).MARK
+      table.insert(lines, at, "  " .. mark .. " " .. own.article .. " " .. own.label .. " conversation")
       marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "ClaudeCodeProfileMark" }
     end
   end
@@ -3020,22 +3019,19 @@ local function start_agent(launch)
     or require("claude_agents.backend").resolve({ profile = launch.profile })
   local cwd = launch.cwd or model.cwd()
   local session_id
-  if backend == "codex" then
-    -- Codex picks its own ids: the thread is made first, named if it has one.
-    local thread_err, thread_id = require("claude_agents.codex.launch").new_agent_thread({
-      cwd = cwd,
-      name = launch.name,
-      profile = launch.profile,
-    })
-    if not thread_id then
-      vim.notify("ClaudeCode: could not start a new Codex agent: " .. tostring(thread_err), vim.log.levels.ERROR)
+  local desc = require("claude_agents.backend").get(backend)
+  if desc and desc.other then
+    -- Each CLI's own kind of id; Codex makes its thread first, named if it has
+    -- one.
+    local id_err, id = desc.new_agent_id({ cwd = cwd, name = launch.name, profile = launch.profile })
+    if not id then
+      vim.notify(
+        "ClaudeCode: could not start a new " .. desc.label .. " agent: " .. tostring(id_err),
+        vim.log.levels.ERROR
+      )
       return nil
     end
-    session_id = thread_id
-  elseif backend == "antigravity" then
-    session_id = require("claude_agents.antigravity.launch").new_agent_id()
-  elseif backend == "opencode" then
-    session_id = require("claude_agents.opencode.ids").new_session_id()
+    session_id = id
   else
     session_id = session_state.new_session_id()
   end
@@ -4356,10 +4352,9 @@ function M.note(event, source_tab, agent_id)
   -- live cursor's file-tool `PreToolUse` still arrives and marked the row busy,
   -- and nothing that reached Neovim ever ended it: the agent read busy through
   -- permission prompts and long after its turn was over. The panes still follow
-  -- the event. An OpenCode launch always reports how a state ends: its events
-  -- come from the service's stream, which carries every one of them.
-  local reports = hooks_report_state()
-    or (type(event) == "table" and (event.opencode == true or event.codex == true or event.antigravity == true))
+  -- the event. Another CLI's launch always reports how a state ends: its
+  -- bridge translates a stream that carries every one of them.
+  local reports = hooks_report_state() or require("claude_agents.backend").of_event(event) ~= nil
   model.note(event, source_tab, { classify = reports })
 end
 

@@ -149,24 +149,22 @@ end
 ---@return table result
 local function call_tool(params)
   local meta = type(params._meta) == "table" and params._meta or {}
-  local agy_id = meta["antigravity.google/root_conversation_id"]
-    or meta["antigravity.google/conversation_id"]
-    or meta["claude_agents/launch_id"]
-  local backend, session_id
-  if type(agy_id) == "string" and agy_id ~= "" then
-    backend = "antigravity"
-    session_id = agy_id
-  elseif type(meta.threadId) == "string" then
-    backend = "codex"
-    session_id = meta.threadId
-  else
-    backend = "opencode"
-    session_id = meta[M.SESSION_META]
+  -- Whose call it is: each CLI names its session in `_meta` under keys of its
+  -- own (descriptor `mcp_session`). Nothing named is reported as OpenCode's,
+  -- the endpoint's first client.
+  local backends = require("claude_agents.backend")
+  local backend, session_id, alt_id = "opencode", nil, nil
+  for _, desc in ipairs(backends.others()) do
+    local id, alt = desc.mcp_session(meta)
+    if id then
+      backend, session_id, alt_id = desc.name, id, alt
+      break
+    end
   end
-  local entry = type(session_id) == "string" and require("claude_agents." .. backend .. ".bridge").get(session_id)
-    or nil
-  if not entry and backend == "antigravity" and type(meta["claude_agents/launch_id"]) == "string" then
-    entry = require("claude_agents.antigravity.bridge").get(meta["claude_agents/launch_id"])
+  local bridge = require(backends.get(backend).bridge)
+  local entry = session_id and bridge.get(session_id) or nil
+  if not entry and alt_id then
+    entry = bridge.get(alt_id)
   end
   if not entry then
     return refusal(

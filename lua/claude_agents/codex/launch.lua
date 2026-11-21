@@ -262,7 +262,7 @@ function M.tab_started(tab, bufnr)
     if bufnr then
       pcall(function()
         vim.b[bufnr].claudecode_backend = "codex"
-        vim.b[bufnr].claudecode_codex_thread = thread_id
+        vim.b[bufnr].claudecode_launch_id = thread_id
       end)
     end
     M.started(thread_id)

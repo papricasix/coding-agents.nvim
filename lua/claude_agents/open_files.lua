@@ -728,9 +728,7 @@ end
 local function note_author(asker)
   local backends = require("claude_agents.backend")
   local backend = asker.backend or backends.of(asker.session_id) or "claude"
-  local glyph = (backend == "opencode" or backend == "codex" or backend == "antigravity")
-      and require("claude_agents." .. backend).MARK
-    or "✻"
+  local glyph = backends.is_other(backend) and backends.module(backend).MARK or "✻"
   if asker.kind == "agent" and asker.session_id then
     return "agent:" .. asker.session_id, glyph .. " " .. utils.truncate(agent_name(asker.session_id), 24)
   end

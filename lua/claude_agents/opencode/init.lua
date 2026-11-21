@@ -30,15 +30,17 @@ M.DEFAULTS = {
 ---@type table|nil The full plugin config, for the few answers that need more than the `opencode` block.
 local full = nil
 
----@type table
-local config = vim.deepcopy(M.DEFAULTS)
-
----@param full_config table|nil
-function M.setup(full_config)
-  full = type(full_config) == "table" and full_config or nil
-  local opts = full and full.opencode or nil
-  config = vim.tbl_deep_extend("force", vim.deepcopy(M.DEFAULTS), type(opts) == "table" and opts or {})
-end
+-- `setup`, `config` (the `opencode` block), `cmd_argv`, `available`, `_reset`.
+require("claude_agents.backend.cli").install(M, {
+  key = "opencode",
+  defaults = M.DEFAULTS,
+  on_setup = function(full_config)
+    full = type(full_config) == "table" and full_config or nil
+  end,
+  on_reset = function()
+    full = nil
+  end,
+})
 
 ---A Neovim key (`<C-p>`) in OpenCode's notation (`ctrl+p`); nil for anything
 ---that is not a single Ctrl or Alt chord.
@@ -68,7 +70,7 @@ end
 ---those keys. Tab terminals keep ctrl+p: nothing takes it there.
 ---@return table<string, any>|nil
 function M.agent_keybinds()
-  local setting = config.agent_keybinds
+  local setting = M.config().agent_keybinds
   if setting == false then
     return nil
   end
@@ -100,7 +102,7 @@ function M.agent_cli_config()
   if keybinds then
     overrides.keybinds = keybinds
   end
-  if config.agent_tabs ~= true then
+  if M.config().agent_tabs ~= true then
     overrides.tabs = { mode = "off" }
   end
   return next(overrides) ~= nil and overrides or nil
@@ -131,31 +133,12 @@ function M.cli_config_content(existing, overrides)
   return vim.json.encode(base)
 end
 
----The `opencode` config block.
----@return table
-function M.config()
-  return config
-end
-
 ---Whether a conversation id is OpenCode's (`ses_…`) rather than Claude's or
 ---Codex's (UUIDs; `backend.of` tells those apart).
 ---@param id any
 ---@return boolean
 function M.is_session_id(id)
   return type(id) == "string" and id:match("^ses_[%w]+$") ~= nil
-end
-
----The OpenCode command as an argv prefix.
----@return string[]
-function M.cmd_argv()
-  local cmd = type(config.cmd) == "string" and config.cmd ~= "" and config.cmd or "opencode"
-  local ok, argv = pcall(function()
-    return require("claude_agents.utils").parse_command(cmd)
-  end)
-  if ok and type(argv) == "table" and #argv > 0 then
-    return argv
-  end
-  return { cmd }
 end
 
 ---A directory as OpenCode's processes see it: symlinks resolved. The TUI's own
@@ -168,16 +151,6 @@ function M.canonical(dir)
   return require("claude_agents.utils").realpath(dir)
 end
 
----Whether the OpenCode executable is on PATH.
----@return boolean
-function M.available()
-  local exe = M.cmd_argv()[1]
-  local ok, result = pcall(function()
-    return vim.fn.executable(exe)
-  end)
-  return ok and result == 1
-end
-
 --- What a session's metadata is stamped with, so a session the plugin created
 --- can be told from one it did not.
 M.METADATA_KEY = "claude_agents"
@@ -185,11 +158,5 @@ M.METADATA_KEY = "claude_agents"
 --- The mark an OpenCode conversation's row carries in the agents view, unless a
 --- launch profile gives it its own.
 M.MARK = "◇"
-
----Test/reload helper.
-function M._reset()
-  config = vim.deepcopy(M.DEFAULTS)
-  full = nil
-end
 
 return M

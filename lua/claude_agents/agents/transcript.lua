@@ -317,6 +317,15 @@ local function antigravity_store()
   return require("claude_agents.agents.antigravity_store")
 end
 
+---The store of the CLI a conversation belongs to, when that is not Claude
+---(asking the CLI's state where ids of one shape could be two CLIs').
+---@param session_id string
+---@return table|nil
+local function other_store(session_id)
+  local desc = require("claude_agents.backend").get(require("claude_agents.backend").of_disk(session_id))
+  return desc and desc.store and require(desc.store) or nil
+end
+
 --- Injectable I/O so specs can drive the parser without a real event loop or
 --- filesystem. Production implementations use libuv directly.
 M._io = {
@@ -672,14 +681,9 @@ end
 ---@param session_id string
 ---@return string path
 function M.session_path(cwd, session_id)
-  if require("claude_agents.codex").is_thread_id(session_id) then
-    return codex_store().path(session_id)
-  end
-  if require("claude_agents.opencode").is_session_id(session_id) then
-    return opencode_store().path(session_id)
-  end
-  if require("claude_agents.antigravity").is_conversation_id(session_id) then
-    return antigravity_store().path(session_id)
+  local other = other_store(session_id)
+  if other then
+    return other.path(session_id)
   end
   local dir = M.project_dir(cwd)
   if not dir then
@@ -804,14 +808,9 @@ function M.locate(session_id, hint)
   if type(session_id) ~= "string" or session_id == "" then
     return nil
   end
-  if require("claude_agents.codex").is_thread_id(session_id) then
-    return codex_store().path(session_id)
-  end
-  if require("claude_agents.opencode").is_session_id(session_id) then
-    return opencode_store().path(session_id)
-  end
-  if require("claude_agents.antigravity").is_conversation_id(session_id) then
-    return antigravity_store().path(session_id)
+  local other = other_store(session_id)
+  if other then
+    return other.path(session_id)
   end
   if type(hint) == "string" and M._io.stat(hint) then
     return hint

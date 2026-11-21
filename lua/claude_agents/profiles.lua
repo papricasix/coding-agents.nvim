@@ -225,7 +225,7 @@ function M.backend(profile)
   if type(profile) ~= "table" then
     return nil
   end
-  if profile.backend == "opencode" or profile.backend == "codex" or profile.backend == "antigravity" then
+  if require("claude_agents.backend").is_other(profile.backend) then
     return profile.backend
   end
   return "claude"
@@ -483,11 +483,27 @@ function M.helper_command(profile)
   return quote(nvim_bin) .. " --headless -u NONE -l " .. quote(M.helper_script()) .. " get " .. profile.keychain
 end
 
----Which conversation a command names, and how.
+---@param list string[]|nil
+---@param word string
+---@return boolean
+local function listed(list, word)
+  for _, entry in ipairs(list or {}) do
+    if entry == word then
+      return true
+    end
+  end
+  return false
+end
+
+---Which conversation a command names, and how: Claude's `--resume`/`-r`/
+---`--session-id <uuid>`, or another CLI's own words (each descriptor's `argv`:
+---OpenCode's `--session <ses_…>`, Codex's `resume|fork <id>` subcommands,
+---Antigravity's `--conversation <uuid>`).
 ---@param argv string[]
 ---@return string|nil session_id
----@return "antigravity"|nil explicit_backend Set when the flag itself identifies the CLI (`--conversation`).
+---@return ClaudeCodeBackend|nil explicit_backend The CLI whose words named it; nil for Claude's flags, which name any UUID.
 function M.session_of_argv(argv)
+  local others = require("claude_agents.backend").others()
   for i, word in ipairs(argv) do
     local flag, inline = word:match("^(%-%-[%w-]+)=(.*)$")
     flag = flag or word
@@ -496,23 +512,18 @@ function M.session_of_argv(argv)
       if type(value) == "string" and value:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
         return value
       end
-    elseif flag == "--conversation" then
-      -- Antigravity names its conversation with `--conversation <uuid>`.
-      local value = inline or argv[i + 1]
-      if type(value) == "string" and value:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
-        return value, "antigravity"
-      end
-    elseif flag == "--session" or flag == "-s" then
-      -- OpenCode names its conversation with `--session <ses_…>`.
-      local value = inline or argv[i + 1]
-      if require("claude_agents.opencode").is_session_id(value) then
-        return value
-      end
-    elseif word == "resume" or word == "fork" then
-      -- Codex names its conversation with a subcommand: `resume <id>`, `fork <id>`.
-      local value = argv[i + 1]
-      if require("claude_agents.codex").is_thread_id(value) then
-        return value
+    else
+      for _, desc in ipairs(others) do
+        local spec = desc.argv or {}
+        local value
+        if listed(spec.flags, flag) then
+          value = inline or argv[i + 1]
+        elseif listed(spec.subcommands, word) then
+          value = argv[i + 1]
+        end
+        if value ~= nil and (spec.id or desc.owns)(value) then
+          return value, desc.name
+        end
       end
     end
   end
@@ -567,65 +578,40 @@ end
 ---What a profile adds to a launch.
 ---@param profile ClaudeCodeProfile|nil
 ---@param argv string[] The command as built so far (an explicit `--model` wins).
----@return { args: string, env: table<string,string>, settings: table, workspace: string|nil }|nil
+---@return { args: string, env: table<string,string>, settings: table|nil, workspace: string|nil, model: any, effort: string|nil, mode: string|nil, agent: string|nil }|nil
+---        Another CLI's profile fields (`model`, `effort`, …) come as fields of their own, in the form its descriptor's field gives them.
 function M.launch_parts(profile, argv)
   if type(profile) ~= "table" then
     return nil
   end
-  if profile.backend == "antigravity" then
-    -- Antigravity keeps its own credentials too. Model, effort, mode and agent
-    -- travel separately so the launch builder can let `:ClaudeCodeSelectModel`
-    -- and explicit CLI flags win over the profile's values.
+  local desc = require("claude_agents.backend").get(profile.backend)
+  if desc and desc.other then
+    -- Another CLI keeps its own credentials, so nothing is blanked or injected.
+    -- Its profile fields (model, effort, …) travel separately from the
+    -- arguments: each launch builder decides where they go (OpenCode's and
+    -- Codex's onto the conversation through their APIs, Antigravity's onto the
+    -- command line unless `:ClaudeCodeSelectModel` or an explicit flag wins).
     local env = {}
     for key, value in pairs(type(profile.env) == "table" and profile.env or {}) do
       env[key] = value
     end
-    return {
+    local parts = {
       args = (type(profile.args) == "string" and profile.args) or "",
       env = env,
       settings = nil,
       workspace = nil,
-      model = (type(profile.model) == "string" and profile.model ~= "") and profile.model or nil,
-      effort = (type(profile.effort) == "string" and profile.effort ~= "") and profile.effort or nil,
-      mode = (type(profile.mode) == "string" and profile.mode ~= "") and profile.mode or nil,
-      agent = (type(profile.agent) == "string" and profile.agent ~= "") and profile.agent or nil,
     }
-  end
-  if profile.backend == "codex" then
-    -- Codex keeps its own credentials too. The model goes on the thread the
-    -- launch creates for the TUI (`thread/start`), not on the command line.
-    local env = {}
-    for key, value in pairs(type(profile.env) == "table" and profile.env or {}) do
-      env[key] = value
+    for _, field in ipairs(desc.profile.fields) do
+      local text = profile[field.name]
+      if type(text) == "string" and text ~= "" then
+        if field.value then
+          parts[field.name] = field.value(text)
+        else
+          parts[field.name] = text
+        end
+      end
     end
-    return {
-      args = (type(profile.args) == "string" and profile.args) or "",
-      env = env,
-      settings = nil,
-      workspace = nil,
-      model = (type(profile.model) == "string" and profile.model ~= "") and profile.model or nil,
-    }
-  end
-  if profile.backend == "opencode" then
-    -- OpenCode keeps its own credentials, so nothing is blanked or injected; the
-    -- model and agent are set on the session through the API (the TUI has no
-    -- flag for either), so they travel separately from the arguments.
-    local env = {}
-    for key, value in pairs(type(profile.env) == "table" and profile.env or {}) do
-      env[key] = value
-    end
-    local provider, model = nil, nil
-    if type(profile.model) == "string" then
-      provider, model = profile.model:match("^([^/]+)/(.+)$")
-    end
-    return {
-      args = (type(profile.args) == "string" and profile.args) or "",
-      env = env,
-      settings = nil,
-      workspace = nil,
-      model = provider and { providerID = provider, id = model } or nil,
-      agent = (type(profile.agent) == "string" and profile.agent ~= "") and profile.agent or nil,
-    }
+    return parts
   end
   local blank = { ANTHROPIC_API_KEY = "", ANTHROPIC_AUTH_TOKEN = "" }
   if profile.auth == "api" then

@@ -219,39 +219,16 @@ end
 ---@param session_id string
 ---@return boolean|nil exists nil when it cannot be determined (assume yes).
 local function transcript_exists(session_id)
-  -- An OpenCode conversation lives in OpenCode's service, not in a transcript
-  -- file: resumable once it holds a prompt.
-  if require("claude_agents.opencode").is_session_id(session_id) then
-    local ok_oc, resumable = pcall(function()
-      return require("claude_agents.opencode.sessions").resumable(session_id)
-    end)
-    if ok_oc then
+  -- Another CLI's conversation is resumable when that CLI says so (OpenCode's
+  -- once it holds a prompt, Codex's once its rollout is written, Antigravity's
+  -- once its state is on disk).
+  local desc = require("claude_agents.backend").get(require("claude_agents.backend").of_disk(session_id))
+  if desc and desc.other then
+    local ok_other, resumable = pcall(desc.resumable, session_id)
+    if ok_other then
       return resumable
     end
     return nil
-  end
-  -- A Codex conversation is resumable once Codex has written its rollout file.
-  local codex = require("claude_agents.codex")
-  if codex.is_thread_id(session_id) then
-    local ok_cx, path = pcall(codex.rollout_path, session_id)
-    if not ok_cx then
-      return nil
-    end
-    return path ~= nil
-  end
-  -- An Antigravity conversation is resumable once Antigravity has written its
-  -- conversation database or brain directory; pending pre-prompt placeholders
-  -- are never resumable.
-  local antigravity = require("claude_agents.antigravity")
-  if antigravity.is_conversation_id(session_id) then
-    if antigravity.is_pending_id(session_id) then
-      return false
-    end
-    local ok_ag, exists = pcall(antigravity.conversation_exists, session_id)
-    if not ok_ag then
-      return nil
-    end
-    return exists
   end
   local ok, result = pcall(function()
     local projects = require("claude_agents.utils").claude_config_dir() .. "/projects"
@@ -299,11 +276,8 @@ end
 ---@param id any
 ---@return boolean
 local function is_other_cli_id(id)
-  local backend = require("claude_agents.backend").of(id)
-  if backend == "claude" and require("claude_agents.antigravity").is_conversation_id(id) then
-    return true
-  end
-  return backend == "opencode" or backend == "codex" or backend == "antigravity"
+  local backends = require("claude_agents.backend")
+  return backends.is_other(backends.of_disk(id))
 end
 
 ---Whether a command line already picks a conversation itself.
@@ -378,53 +352,22 @@ function M.launch_args(cmd_string, resolved_cwd)
   return "--session-id " .. record.session_id
 end
 
----The OpenCode conversation this tab's launch should open: its record's, a
----restored one, or a new id (`opencode --session` both resumes and starts).
----The counterpart of `launch_args` for a launch that runs OpenCode, which names
----its conversation itself.
+---The conversation of another CLI this tab's launch should open: its record's
+---or a restored one while that CLI still has it, else a new one from `create`
+---— the counterpart of `launch_args` for a launch whose CLI names its
+---conversation itself.
+---
+---A record of another CLI is kept as the new one's `fallback`. Without
+---`create`, a tab with nothing to resume is left as it is (the CLI mints its id
+---on the first prompt and reports it through `note_session_id`).
+---@param name ClaudeCodeBackend The CLI the launch runs.
 ---@param tab_id integer
 ---@param resolved_cwd string|nil
----@return string|nil id nil when the tab is not tracked here.
-function M.opencode_session(tab_id, resolved_cwd)
-  if not M.is_enabled() or disowned[tab_id] then
-    return nil
-  end
-  local cwd = resolved_cwd
-  if not cwd or cwd == "" then
-    local ok_cwd, current = pcall(vim.fn.getcwd)
-    cwd = ok_cwd and current or nil
-  end
-  local previous = records[tab_id]
-  local record = previous or M._claim_pending(tab_id, cwd)
-  if record and not require("claude_agents.opencode").is_session_id(record.session_id) then
-    previous = record
-    record = nil
-  end
-  if not record then
-    local ok_id, id = pcall(function()
-      return require("claude_agents.opencode.ids").new_session_id()
-    end)
-    if not ok_id then
-      logger.error("session", "could not generate an OpenCode session id: " .. tostring(id))
-      return nil
-    end
-    record = { session_id = id, cwd = cwd, fallback = persistable_id(previous) }
-  end
-  records[tab_id] = record
-  M.sync_global()
-  return record.session_id
-end
-
----The Codex thread this tab's launch should open: its record's or a restored
----one while Codex still has it, else a new one from `create` (Codex picks
----thread ids itself, so the launch makes the thread and this records it). The
----counterpart of `launch_args` for a launch that runs Codex.
----@param tab_id integer
----@param resolved_cwd string|nil
----@param create fun(): (string|nil, string|nil) Makes a thread: `err, id`.
+---@param create (fun(): (string|nil, string|nil))|nil Makes a conversation: `err, id`.
+---@param opts { unwritten: boolean|nil }|nil `unwritten`: a conversation of this CLI is opened whether or not it was ever written (OpenCode's `--session` both resumes and starts).
 ---@return string|nil err
----@return string|nil id nil, with no error, when the tab is not tracked here.
-function M.codex_session(tab_id, resolved_cwd, create)
+---@return string|nil id nil, with no error, when the tab is not tracked here or there is nothing to open.
+function M.cli_session(name, tab_id, resolved_cwd, create, opts)
   if not M.is_enabled() or disowned[tab_id] then
     return nil, nil
   end
@@ -435,52 +378,64 @@ function M.codex_session(tab_id, resolved_cwd, create)
   end
   local previous = records[tab_id]
   local record = previous or M._claim_pending(tab_id, cwd)
-  local codex = require("claude_agents.codex")
-  if record and codex.is_thread_id(record.session_id) and transcript_exists(record.session_id) ~= false then
+  if
+    record
+    and require("claude_agents.backend").of_disk(record.session_id) == name
+    and ((opts and opts.unwritten) or transcript_exists(record.session_id) ~= false)
+  then
     records[tab_id] = record
     M.sync_global()
     return nil, record.session_id
   end
+  if not create then
+    return nil, nil
+  end
   previous = record or previous
-  local err, id = create()
-  if err or not id then
-    return err or "no thread", nil
+  local ok, err, id = pcall(create)
+  if not ok or err or not id then
+    return tostring((not ok and err) or err or "no conversation"), nil
   end
   records[tab_id] = { session_id = id, cwd = cwd, fallback = persistable_id(previous) }
   M.sync_global()
   return nil, id
 end
 
+---The OpenCode conversation this tab's launch should open: its record's, a
+---restored one, or a new id (`opencode --session` both resumes and starts).
+---@param tab_id integer
+---@param resolved_cwd string|nil
+---@return string|nil id nil when the tab is not tracked here.
+function M.opencode_session(tab_id, resolved_cwd)
+  local err, id = M.cli_session("opencode", tab_id, resolved_cwd, function()
+    return require("claude_agents.backend").get("opencode").new_agent_id({})
+  end, { unwritten = true })
+  if err then
+    logger.error("session", "could not generate an OpenCode session id: " .. err)
+  end
+  return id
+end
+
+---The Codex thread this tab's launch should open: its record's or a restored
+---one while Codex still has it, else a new one from `create` (Codex picks
+---thread ids itself, so the launch makes the thread and this records it).
+---@param tab_id integer
+---@param resolved_cwd string|nil
+---@param create fun(): (string|nil, string|nil) Makes a thread: `err, id`.
+---@return string|nil err
+---@return string|nil id nil, with no error, when the tab is not tracked here.
+function M.codex_session(tab_id, resolved_cwd, create)
+  return M.cli_session("codex", tab_id, resolved_cwd, create)
+end
+
 ---The Antigravity conversation this tab's launch should resume, if its record
----or a restored session holds an existing Antigravity conversation; nil when
----the launch should start fresh (Antigravity mints its own UUIDv4 on the first
----prompt, reported back via `note_session_id`).
+---or a restored session holds an existing one; nil when the launch starts
+---fresh (Antigravity mints its own id on the first prompt).
 ---@param tab_id integer
 ---@param resolved_cwd string|nil
 ---@return string|nil id
 function M.antigravity_session(tab_id, resolved_cwd)
-  if not M.is_enabled() or disowned[tab_id] then
-    return nil
-  end
-  local cwd = resolved_cwd
-  if not cwd or cwd == "" then
-    local ok_cwd, current = pcall(vim.fn.getcwd)
-    cwd = ok_cwd and current or nil
-  end
-  local previous = records[tab_id]
-  local record = previous or M._claim_pending(tab_id, cwd)
-  local antigravity = require("claude_agents.antigravity")
-  if
-    record
-    and antigravity.is_conversation_id(record.session_id)
-    and not antigravity.is_pending_id(record.session_id)
-    and transcript_exists(record.session_id) ~= false
-  then
-    records[tab_id] = record
-    M.sync_global()
-    return record.session_id
-  end
-  return nil
+  local _, id = M.cli_session("antigravity", tab_id, resolved_cwd)
+  return id
 end
 
 ---Turn a restored id for this tab into a live record, if it still applies.

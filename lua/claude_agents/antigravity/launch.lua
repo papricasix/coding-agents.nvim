@@ -439,7 +439,7 @@ function M.tab_started(tab, bufnr)
     if bufnr then
       pcall(function()
         vim.b[bufnr].claudecode_backend = "antigravity"
-        vim.b[bufnr].claudecode_antigravity_launch = launch_id
+        vim.b[bufnr].claudecode_launch_id = launch_id
       end)
     end
     M.started(launch_id)

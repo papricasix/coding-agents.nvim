@@ -205,17 +205,8 @@ function M.update_selection()
   -- or alias that names none of them.
   local lower_name = buf_name and buf_name:lower() or ""
   if
-    (
-      buf_name
-      and buf_name:match("^term://")
-      and (
-        lower_name:find("claude", 1, true)
-        or lower_name:find("opencode", 1, true)
-        or lower_name:find("codex", 1, true)
-        or lower_name:find("antigravity", 1, true)
-        or lower_name:match("[:/%s]agy%f[%W]") ~= nil
-      )
-    ) or vim.b[current_buf].claudecode_backend ~= nil
+    (buf_name and buf_name:match("^term://") and require("claude_agents.backend").names_cli(lower_name))
+    or vim.b[current_buf].claudecode_backend ~= nil
   then
     -- Optionally, cancel demotion timer like for the terminal
     M._cancel_demotion_timer()

@@ -191,7 +191,7 @@ describe("launching Antigravity", function()
       assert_not_contains(cmd1, "--conversation")
       launch.tab_started(tab, buf)
       expect(vim.b[buf].claudecode_backend).to_be("antigravity")
-      expect(vim.b[buf].claudecode_antigravity_launch).to_be(env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID)
+      expect(vim.b[buf].claudecode_launch_id).to_be(env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID)
 
       -- Once the title reporter reports a real conversation id, toggles reuse it.
       bridge.ingest_title(

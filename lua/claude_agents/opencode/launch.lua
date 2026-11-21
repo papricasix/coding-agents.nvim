@@ -262,7 +262,7 @@ function M.tab_started(tab, bufnr)
     if bufnr then
       pcall(function()
         vim.b[bufnr].claudecode_backend = "opencode"
-        vim.b[bufnr].claudecode_opencode_session = session_id
+        vim.b[bufnr].claudecode_launch_id = session_id
       end)
     end
     M.started(session_id)
