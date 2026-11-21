@@ -288,33 +288,19 @@ local config = nil
 -- I/O seam
 --------------------------------------------------------------------------------
 
---- OpenCode conversations are transcripts too, written out in memory at
---- `opencode://<session id>` (see `agents/opencode_store.lua`); every read of
---- such a path is answered from there, which is what lets everything below —
---- the fold, the search, a file's history, one tool call — read them unchanged.
+--- Every other CLI's conversations are transcripts too, written out in memory
+--- at `<name>://<id>.jsonl` (`opencode://`, `codex://`, `antigravity://`; see
+--- `agents/<name>_store.lua`); every read of such a path is answered from that
+--- store, which is what lets everything below — the fold, the search, a file's
+--- history, one tool call — read them unchanged. The scheme is the CLI's name,
+--- so a path names its store without loading any.
 local function virtual_store(path)
   if type(path) ~= "string" then
     return nil
   end
-  if path:sub(1, 11) == "opencode://" then
-    return require("claude_agents.agents.opencode_store")
-  elseif path:sub(1, 8) == "codex://" then
-    return require("claude_agents.agents.codex_store")
-  elseif path:sub(1, 14) == "antigravity://" then
-    return require("claude_agents.agents.antigravity_store")
-  end
-end
-
-local function opencode_store()
-  return require("claude_agents.agents.opencode_store")
-end
-
-local function codex_store()
-  return require("claude_agents.agents.codex_store")
-end
-
-local function antigravity_store()
-  return require("claude_agents.agents.antigravity_store")
+  local scheme = path:match("^(%l+)://")
+  local desc = scheme and require("claude_agents.backend").get(scheme)
+  return desc and desc.store and require(desc.store) or nil
 end
 
 ---The store of the CLI a conversation belongs to, when that is not Claude
@@ -2949,10 +2935,10 @@ function M.list(cwd)
       end
     end
   end
-  -- The project's OpenCode, Codex and Antigravity conversations, listed beside Claude's.
-  for _, provider in ipairs({ opencode_store, codex_store, antigravity_store }) do
+  -- The project's conversations of every other CLI, listed beside Claude's.
+  for _, desc in ipairs(require("claude_agents.backend").others()) do
     local ok_store, backend_rows = pcall(function()
-      return provider().list(cwd)
+      return require(desc.store).list(cwd)
     end)
     if ok_store and type(backend_rows) == "table" then
       for _, row in ipairs(backend_rows) do
@@ -3019,9 +3005,9 @@ function M.list_all()
       end
     end
   end
-  for _, provider in ipairs({ opencode_store, codex_store, antigravity_store }) do
+  for _, desc in ipairs(require("claude_agents.backend").others()) do
     local ok_store, backend_rows = pcall(function()
-      return provider().list_all()
+      return require(desc.store).list_all()
     end)
     if ok_store and type(backend_rows) == "table" then
       for _, row in ipairs(backend_rows) do

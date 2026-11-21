@@ -66,29 +66,12 @@ local LIST_TTL = 3
 local TAIL_PAGE = 20
 local FULL_PAGE = 200
 
----@param path any
----@return boolean
-function M.is_path(path)
-  return type(path) == "string" and path:sub(1, #M.PREFIX) == M.PREFIX
-end
-
----A session's transcript path. Named like a Claude transcript (`<id>.jsonl`), so
----everything that reads an id or a sidecar directory out of a path — the fold's
----session id, `subagents.dir` — reads an OpenCode one the same way.
----@param id string
----@return string
-function M.path(id)
-  return M.PREFIX .. id .. ".jsonl"
-end
-
----Where a subagent's transcript is: in its root session's `subagents/`
----directory, as Claude keeps them.
----@param root string
----@param child string
----@return string
-function M.child_path(root, child)
-  return M.PREFIX .. root .. "/subagents/agent-" .. child .. ".jsonl"
-end
+-- `is_path`; `path(id)`, named like a Claude transcript (`<id>.jsonl`), so
+-- everything that reads an id or a sidecar directory out of a path — the fold's
+-- session id, `subagents.dir` — reads an OpenCode one the same way; and
+-- `child_path(root, child)`, a subagent's in its root session's `subagents/`
+-- directory, as Claude keeps them. `id_of` is OpenCode's own (below).
+require("claude_agents.agents.store_base").paths(M)
 
 ---The session a transcript path is of: a session's own, or a subagent's.
 ---@param path string
@@ -956,19 +939,8 @@ function M.content(path)
   return store.content
 end
 
----The `_io.read` of an OpenCode transcript: answered in the same tick.
-function M.read(path, offset, len, cb)
-  cb(M.content(path):sub(offset + 1, offset + len), nil)
-end
-
-function M.read_sync(path, len)
-  return M.content(path):sub(1, len)
-end
-
-function M.read_tail_sync(path, len)
-  local content = M.content(path)
-  return content:sub(math.max(1, #content - len + 1))
-end
+-- `read` (answered in the same tick), `read_sync`, `read_tail_sync`, over `content`.
+require("claude_agents.agents.store_base").reads(M)
 
 ---Whether the service has moved on since the transcript was written.
 ---@param path string

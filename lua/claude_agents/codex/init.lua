@@ -49,29 +49,17 @@ function M.home()
   return vim.fn.expand("~/.codex")
 end
 
----The rollout file a thread's history is written to, if it has one:
----`<home>/sessions/YYYY/MM/DD/rollout-<local time>-<id>.jsonl` (a reverted
----thread's file adds `_<rollout id>` after the id; archived ones move to
----`<home>/archived_sessions/`). A glob, so callers keep it off hot paths.
+---The rollout file a thread's history is written to, if it has one (see
+---`codex/rollouts.lua`: `<home>/sessions/YYYY/MM/DD/rollout-<local
+---time>-<id>.jsonl[.zst]`, or in `<home>/archived_sessions/`).
 ---@param id string
 ---@return string|nil
 function M.rollout_path(id)
   if not M.is_thread_id(id) then
     return nil
   end
-  local home = M.home()
-  for _, pattern in ipairs({
-    home .. "/sessions/*/*/*/rollout-*-" .. id .. ".jsonl",
-    home .. "/sessions/*/*/*/rollout-*-" .. id .. "_*.jsonl",
-    home .. "/archived_sessions/rollout-*-" .. id .. ".jsonl",
-  }) do
-    local ok, hits = pcall(vim.fn.glob, pattern, true, true)
-    if ok and type(hits) == "table" and #hits > 0 then
-      table.sort(hits)
-      return hits[#hits]
-    end
-  end
-  return nil
+  local ok, path = pcall(require("claude_agents.codex.rollouts").find, M.home(), id)
+  return ok and path or nil
 end
 
 --- The mark a Codex conversation's row carries in the agents view, unless a

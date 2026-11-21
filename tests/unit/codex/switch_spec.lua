@@ -98,14 +98,21 @@ describe("choosing Codex", function()
     end)
 
     it("finds a thread's rollout under Codex's home", function()
-      local real_glob = vim.fn.glob
-      local asked = {}
-      vim.fn.glob = function(pattern)
-        asked[#asked + 1] = pattern
-        if pattern:find("/sessions/%*/%*/%*/rollout%-%*%-" .. CODEX_ID:gsub("%-", "%%-") .. "%.jsonl$") then
-          return { "/cx/sessions/2026/11/14/rollout-2026-11-14T14-58-56-" .. CODEX_ID .. ".jsonl" }
-        end
-        return {}
+      package.loaded["claude_agents.codex.rollouts"] = nil
+      local rollouts = require("claude_agents.codex.rollouts")
+      local tree = {
+        ["/cx/sessions"] = { { name = "2026", type = "directory" } },
+        ["/cx/sessions/2026"] = { { name = "11", type = "directory" } },
+        ["/cx/sessions/2026/11"] = { { name = "14", type = "directory" } },
+        ["/cx/sessions/2026/11/14"] = {
+          { name = "rollout-2026-11-14T14-58-56-" .. CODEX_ID .. ".jsonl", type = "file" },
+        },
+      }
+      rollouts._io.scandir = function(dir)
+        return tree[dir]
+      end
+      rollouts._io.stamp = function(path)
+        return (tree[path] or path:match("%.jsonl$")) and "1" or nil
       end
       local real_getenv = os.getenv
       os.getenv = function(name) -- luacheck: ignore 122
@@ -116,11 +123,10 @@ describe("choosing Codex", function()
       end
       local path = codex.rollout_path(CODEX_ID)
       local none = codex.rollout_path(CLAUDE_ID)
-      vim.fn.glob = real_glob
       os.getenv = real_getenv -- luacheck: ignore 122
+      package.loaded["claude_agents.codex.rollouts"] = nil
       expect(path).to_be("/cx/sessions/2026/11/14/rollout-2026-11-14T14-58-56-" .. CODEX_ID .. ".jsonl")
       expect(none).to_be_nil()
-      assert.is_true(asked[1]:sub(1, 13) == "/cx/sessions/")
     end)
   end)
 

@@ -401,6 +401,30 @@ cli_checks.codex = function(_, codex)
       or "App-server starts on the first Codex launch"
   )
   info("History: " .. codex.home() .. "/sessions; tested with codex-cli 0.169.0")
+  -- Rollouts Codex compressed (`features.local_thread_store_compression`) are
+  -- read through `zstd`; without it the agents view leaves them out.
+  local rollouts = require("claude_agents.codex.rollouts")
+  if rollouts.can_decompress() then
+    ok("zstd found: compressed Codex rollouts (.jsonl.zst) are read")
+  else
+    local compressed = 0
+    local ok_walk, paths = pcall(rollouts.paths, codex.home())
+    for _, path in ipairs(ok_walk and paths or {}) do
+      if rollouts.is_compressed(path) then
+        compressed = compressed + 1
+      end
+    end
+    if compressed > 0 then
+      warn(
+        ("zstd not found: %d compressed Codex rollout(s) (.jsonl.zst) are left out of the agents view"):format(
+          compressed
+        ),
+        { "Install zstd and ensure it is on PATH" }
+      )
+    else
+      info("zstd not found; only needed for compressed Codex rollouts (.jsonl.zst), and there are none")
+    end
+  end
   info(
     "Approvals stay in the Codex TUI. Neovim diff review, editor context and per-profile API keys are not supported yet."
   )

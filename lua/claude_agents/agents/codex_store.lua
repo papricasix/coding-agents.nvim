@@ -1,14 +1,19 @@
 ---Codex rollouts exposed as Claude-shaped transcripts at codex://<id>.jsonl.
 ---Only complete JSONL records are consumed; subsequent reads fold the new tail.
+local base = require("claude_agents.agents.store_base")
 local legacy = require("claude_agents.codex.legacy")
 local tools = require("claude_agents.codex.tools")
 local M = { PREFIX = "codex://" }
 local stores, locations, children, titles = {}, {}, {}, {}
 local scanned_at, index_stamp = nil, nil
 
+local function rollouts()
+  return require("claude_agents.codex.rollouts")
+end
+
 M._io = {
   files = function()
-    return vim.fn.glob(require("claude_agents.codex").home() .. "/sessions/*/*/*/rollout-*.jsonl", true, true)
+    return rollouts().paths(require("claude_agents.codex").home())
   end,
   stat = function(path)
     local st = (vim.uv or vim.loop).fs_stat(path)
@@ -36,41 +41,66 @@ M._io = {
   now = os.time,
 }
 
-local function decode(text)
-  if type(text) ~= "string" then
-    return nil
+-- A compressed rollout (`.jsonl.zst`) is read as its decompressed text, its
+-- size that text's, so the incremental fold below reads it like any other;
+-- without `zstd` compressed rollouts are left out of the listing.
+
+---@param path string
+---@return table|nil
+local function rollout_stat(path)
+  local st = M._io.stat(path)
+  if st and rollouts().is_compressed(path) then
+    local text = rollouts().text(path)
+    if not text then
+      return nil
+    end
+    st = { size = #text, mtime = st.mtime, nsec = st.nsec, ino = st.ino }
   end
-  local ok, value = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
-  return ok and type(value) == "table" and value or nil
+  return st
 end
 
-function M.is_path(path)
-  return type(path) == "string" and path:sub(1, #M.PREFIX) == M.PREFIX
-end
-function M.path(id)
-  return M.PREFIX .. id .. ".jsonl"
-end
-function M.child_path(root, id)
-  return M.PREFIX .. root .. "/subagents/agent-" .. id .. ".jsonl"
-end
-function M.id_of(path)
-  if not M.is_path(path) then
-    return nil
+---@param path string
+---@param offset integer|nil
+---@return string|nil
+local function rollout_read(path, offset)
+  if rollouts().is_compressed(path) then
+    local text = rollouts().text(path)
+    return text and text:sub((offset or 0) + 1)
   end
-  return path:match("/subagents/agent%-([%x%-]+)%.jsonl$") or path:match("^codex://([%x%-]+)%.jsonl$")
+  return M._io.read(path, offset)
 end
 
-local function stamp(st)
-  return st and table.concat({ st.size, st.mtime, st.nsec or 0, st.ino or 0 }, ":") or ""
+---@param path string
+---@return string|nil
+local function rollout_head(path)
+  if rollouts().is_compressed(path) then
+    local text = rollouts().text(path)
+    return text and text:match("^[^\n]*")
+  end
+  return M._io.head(path)
 end
+
+---Every rollout the store can read.
+---@return string[]
+local function rollout_files()
+  local all = M._io.files() or {}
+  if rollouts().can_decompress() then
+    return all
+  end
+  local plain = {}
+  for _, path in ipairs(all) do
+    if not rollouts().is_compressed(path) then
+      plain[#plain + 1] = path
+    end
+  end
+  return plain
+end
+
+local decode, stamp = base.decode, base.stamp
+local write, message = base.write, base.message
 
 local function root_of(id)
-  local seen = {}
-  while locations[id] and locations[id].parent and not seen[id] do
-    seen[id] = true
-    id = locations[id].parent
-  end
-  return id
+  return base.root_of(locations, id)
 end
 
 local function spawn_meta(meta)
@@ -90,19 +120,19 @@ end
 
 local function scan(force)
   local now = M._io.now()
-  if not force and scanned_at and now - scanned_at < 3 then
+  if not base.due(scanned_at, now, force) then
     return
   end
   scanned_at = now
   local found = {}
-  for _, path in ipairs(M._io.files() or {}) do
-    local st = M._io.stat(path)
+  for _, path in ipairs(rollout_files()) do
+    local st = rollout_stat(path)
     if st then
       local id = path:match("%-([%x]+%-%x+%-7%x+%-%x+%-%x+)[_.]")
       local known = id and locations[id]
       local meta = known and known.path == path and known.meta
       if not meta then
-        local record = decode(M._io.head(path))
+        local record = decode(rollout_head(path))
         meta = record and record.type == "session_meta" and record.payload or nil
       end
       if meta and type(meta.id) == "string" and not internal(meta) then
@@ -130,20 +160,6 @@ local function scan(force)
   end
 end
 
-local function write(store, record)
-  record.cwd = store.cwd
-  store.parts[#store.parts + 1] = vim.json.encode(record) .. "\n"
-  store.content = nil
-end
-
-local function message(store, role, content, ts, extra)
-  local record = { type = role, timestamp = ts, message = { role = role, content = content } }
-  for key, value in pairs(extra or {}) do
-    record[key] = value
-  end
-  write(store, record)
-end
-
 local function note_child(store, item, call_id, timestamp)
   local id = item.agentThreadId or (item.receiverThreadIds or {})[1]
   if type(id) ~= "string" then
@@ -168,20 +184,7 @@ local function task_ended(store, payload, timestamp, status)
       duration = math.max(0, (finished - store.turn_started) * 1000)
     end
   end
-  write(store, {
-    type = "queue-operation",
-    operation = "enqueue",
-    timestamp = timestamp,
-    content = "<task-notification><task-id>"
-      .. store.id
-      .. "</task-id><status>"
-      .. status
-      .. "</status><summary>Codex subagent "
-      .. status
-      .. "</summary>"
-      .. (duration and ("<usage><duration_ms>" .. math.floor(duration) .. "</duration_ms></usage>") or "")
-      .. "</task-notification>",
-  })
+  base.task_notification(store, store.id, status, timestamp, "Codex", duration)
 end
 
 local function fold(store, record)
@@ -250,14 +253,7 @@ local function fold(store, record)
   elseif item.type == "subAgentActivity" and item.kind == "completed" then
     local id = item.agentThreadId
     if type(id) == "string" then
-      write(store, {
-        type = "queue-operation",
-        operation = "enqueue",
-        timestamp = ts,
-        content = "<task-notification><task-id>"
-          .. id
-          .. "</task-id><status>completed</status><summary>Codex subagent completed</summary></task-notification>",
-      })
+      base.task_notification(store, id, "completed", ts, "Codex")
     end
   else
     for _, call in ipairs(tools.calls(item, store.cwd)) do
@@ -282,7 +278,7 @@ function M.refresh(id, cb)
   local loc = locations[id]
   if not loc then
     local path = require("claude_agents.codex").rollout_path(id)
-    local record = path and decode(M._io.head(path))
+    local record = path and decode(rollout_head(path))
     if record and record.payload and not internal(record.payload) then
       local meta = record.payload
       local spawn = spawn_meta(meta)
@@ -290,7 +286,7 @@ function M.refresh(id, cb)
       locations[id] = loc
     end
   end
-  local st = loc and M._io.stat(loc.path)
+  local st = loc and rollout_stat(loc.path)
   if not st then
     if cb then
       cb()
@@ -316,7 +312,7 @@ function M.refresh(id, cb)
     children[id] = nil
   end
   if st.size > store.offset then
-    local text = M._io.read(loc.path, store.offset) or ""
+    local text = rollout_read(loc.path, store.offset) or ""
     local complete = text:match("^(.*\n)") or ""
     for line in complete:gmatch("([^\n]+)\n") do
       local record = decode(line)
@@ -336,112 +332,32 @@ function M.refresh(id, cb)
   end
 end
 
-local function meta_at(path)
-  local root, id = path:match("^codex://([%x%-]+)/subagents/agent%-([%x%-]+)%.meta%.json$")
-  local meta = root and children[root] and children[root][id]
-  return meta and vim.json.encode(meta) or nil, meta
-end
-function M.content(path)
-  local meta = meta_at(path)
-  if meta then
-    return meta
-  end
-  local id = M.id_of(path)
-  if not id then
-    return ""
-  end
-  M.refresh(id)
-  local store = stores[id]
-  if not store then
-    return ""
-  end
-  store.content = store.content or table.concat(store.parts)
-  return store.content
-end
-function M.stat(path)
-  local json, meta = meta_at(path)
-  if meta then
-    return { size = #json, mtime = meta.started or 0, ino = 1 }
-  end
-  local content = M.content(path)
-  local store = stores[M.id_of(path)]
-  if not store and not meta_at(path) then
-    return nil
-  end
-  return { size = #content, mtime = store and store.st.mtime or 0, ino = store and store.gen or 1 }
-end
-function M.read(path, offset, len, cb)
-  cb(M.content(path):sub(offset + 1, offset + len), nil)
-end
-function M.read_sync(path, len)
-  return M.content(path):sub(1, len)
-end
-function M.read_tail_sync(path, len)
-  local text = M.content(path)
-  return text:sub(math.max(1, #text - len + 1))
-end
+-- `is_path`, `path`, `child_path`, `id_of`, `content`, `stat`, the reads,
+-- `cwd_of`, `scandir`, `list`, `list_all`.
+base.install(M, {
+  id_class = "[%x%-]",
+  state = function()
+    return stores, locations, children
+  end,
+  scan = scan,
+  describe_child = function(meta, id, loc)
+    local spawn = spawn_meta(loc.meta)
+    meta.agentType = spawn.agent_role or loc.meta.agent_role or meta.agentType or "Codex"
+    meta.description = meta.description
+      or spawn.agent_path
+      or loc.meta.agent_path
+      or spawn.agent_nickname
+      or loc.meta.agent_nickname
+      or titles[id]
+      or ("Codex " .. id:sub(-8))
+    meta.started = meta.started or epoch(loc.meta.timestamp)
+  end,
+})
+
 function M.outdated(path)
   local id = M.id_of(path)
   local store, loc = stores[id], locations[id]
-  return not store or not loc or stamp(store.st) ~= stamp(M._io.stat(loc.path))
-end
-function M.cwd_of(path)
-  scan()
-  local loc = locations[M.id_of(path)]
-  return loc and loc.cwd
-end
-function M.scandir(dir)
-  local root = dir:match("^codex://([%x%-]+)/subagents$")
-  if not root then
-    return nil
-  end
-  M.refresh(root)
-  children[root] = children[root] or {}
-  for id, loc in pairs(locations) do
-    if loc.parent and root_of(id) == root then
-      local spawn = spawn_meta(loc.meta)
-      local meta = children[root][id] or { requestShape = "background" }
-      children[root][id] = meta
-      meta.agentType = spawn.agent_role or loc.meta.agent_role or meta.agentType or "Codex"
-      meta.description = meta.description
-        or spawn.agent_path
-        or loc.meta.agent_path
-        or spawn.agent_nickname
-        or loc.meta.agent_nickname
-        or titles[id]
-        or ("Codex " .. id:sub(-8))
-      meta.parentAgentId = loc.parent ~= root and loc.parent or nil
-      meta.started = meta.started or epoch(loc.meta.timestamp)
-    end
-  end
-  local names = {}
-  for id in pairs(children[root]) do
-    names[#names + 1] = "agent-" .. id .. ".jsonl"
-    names[#names + 1] = "agent-" .. id .. ".meta.json"
-  end
-  table.sort(names)
-  return names
-end
-function M.list(cwd)
-  scan()
-  local rows = {}
-  local canonical = require("claude_agents.utils").realpath
-  for id, loc in pairs(locations) do
-    if not loc.parent and (not cwd or canonical(cwd) == canonical(loc.cwd)) then
-      local known = stores[id]
-      local st = { size = known and #table.concat(known.parts) or 0, mtime = loc.st.mtime }
-      if st then
-        rows[#rows + 1] = { id = id, path = M.path(id), size = st.size, mtime = st.mtime, dir = loc.cwd }
-      end
-    end
-  end
-  table.sort(rows, function(a, b)
-    return a.mtime > b.mtime
-  end)
-  return rows
-end
-function M.list_all()
-  return M.list(nil)
+  return not store or not loc or stamp(store.st) ~= stamp(rollout_stat(loc.path))
 end
 function M.delete(path)
   local id = M.id_of(path)

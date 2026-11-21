@@ -10,6 +10,7 @@
 ---@brief ]]
 ---@module 'claude_agents.agents.antigravity_store'
 
+local base = require("claude_agents.agents.store_base")
 local tools = require("claude_agents.antigravity.tools")
 
 local M = { PREFIX = "antigravity://" }
@@ -17,12 +18,11 @@ local M = { PREFIX = "antigravity://" }
 local stores, locations, children = {}, {}, {}
 local scanned_at = nil
 
-local function decode(text)
-  if type(text) ~= "string" or text == "" then
-    return nil
-  end
-  local ok, value = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
-  return ok and type(value) == "table" and value or nil
+local decode, stamp = base.decode, base.stamp
+local write_rec, emit_message = base.write, base.message
+
+local function root_of(id)
+  return base.root_of(locations, id)
 end
 
 local function percent_decode(str)
@@ -215,38 +215,6 @@ M._io = {
   now = os.time,
 }
 
-function M.is_path(path)
-  return type(path) == "string" and path:sub(1, #M.PREFIX) == M.PREFIX
-end
-
-function M.path(id)
-  return M.PREFIX .. id .. ".jsonl"
-end
-
-function M.child_path(root, id)
-  return M.PREFIX .. root .. "/subagents/agent-" .. id .. ".jsonl"
-end
-
-function M.id_of(path)
-  if not M.is_path(path) then
-    return nil
-  end
-  return path:match("/subagents/agent%-([%w_%-]+)%.jsonl$") or path:match("^antigravity://([%w_%-]+)%.jsonl$")
-end
-
-local function stamp(st)
-  return st and table.concat({ st.size, st.mtime, st.nsec or 0, st.ino or 0 }, ":") or ""
-end
-
-local function root_of(id)
-  local seen = {}
-  while locations[id] and locations[id].parent and not seen[id] do
-    seen[id] = true
-    id = locations[id].parent
-  end
-  return id
-end
-
 ---Resolve the transcript file on disk for `id` using `M._io.stat`.
 ---@param id string
 ---@return string|nil path
@@ -270,7 +238,7 @@ end
 
 local function scan(force)
   local now = M._io.now()
-  if not force and scanned_at and now - scanned_at < 3 then
+  if not base.due(scanned_at, now, force) then
     return
   end
   scanned_at = now
@@ -313,35 +281,8 @@ local function scan(force)
   locations = found
 end
 
-local function write_rec(store, record)
-  record.cwd = store.cwd
-  store.parts[#store.parts + 1] = vim.json.encode(record) .. "\n"
-  store.content = nil
-end
-
-local function emit_message(store, role, content, ts, extra)
-  local record = { type = role, timestamp = ts, message = { role = role, content = content } }
-  for key, value in pairs(extra or {}) do
-    record[key] = value
-  end
-  write_rec(store, record)
-end
-
 local function emit_task_notification(store, task_id, status, timestamp, duration_ms)
-  write_rec(store, {
-    type = "queue-operation",
-    operation = "enqueue",
-    timestamp = timestamp,
-    content = "<task-notification><task-id>"
-      .. task_id
-      .. "</task-id><status>"
-      .. status
-      .. "</status><summary>Antigravity subagent "
-      .. status
-      .. "</summary>"
-      .. (duration_ms and ("<usage><duration_ms>" .. math.floor(duration_ms) .. "</duration_ms></usage>") or "")
-      .. "</task-notification>",
-  })
+  base.task_notification(store, task_id, status, timestamp, "Antigravity", duration_ms)
 end
 
 local function is_known_child(id)
@@ -668,62 +609,29 @@ function M.refresh(id, cb)
   end
 end
 
-local function meta_at(path)
-  local root, id = path:match("^antigravity://([%w_%-]+)/subagents/agent%-([%w_%-]+)%.meta%.json$")
-  local meta = root and children[root] and children[root][id]
-  return meta and vim.json.encode(meta) or nil, meta
-end
-
-function M.content(path)
-  local meta = meta_at(path)
-  if meta then
-    return meta
-  end
-  local id = M.id_of(path)
-  if not id then
-    return ""
-  end
-  M.refresh(id)
-  local store = stores[id]
-  if not store then
-    return ""
-  end
-  store.content = store.content or table.concat(store.parts)
-  return store.content
-end
-
-function M.stat(path)
-  local json, meta = meta_at(path)
-  if meta then
-    return { size = #json, mtime = meta.started or 0, ino = 1 }
-  end
-  local id = M.id_of(path)
-  if not id then
-    return nil
-  end
-  M.refresh(id)
-  local store = stores[id]
-  local loc = locations[id]
-  if not store or (not loc and not store.path) then
-    return nil
-  end
-  local content = M.content(path)
-  local mtime = (store.st and store.st.mtime and store.st.mtime > 0) and store.st.mtime or (loc and loc.mtime or 0)
-  return { size = #content, mtime = mtime, ino = store.gen or 1 }
-end
-
-function M.read(path, offset, len, cb)
-  cb(M.content(path):sub(offset + 1, offset + len), nil)
-end
-
-function M.read_sync(path, len)
-  return M.content(path):sub(1, len)
-end
-
-function M.read_tail_sync(path, len)
-  local text = M.content(path)
-  return text:sub(math.max(1, #text - len + 1))
-end
+-- `is_path`, `path`, `child_path`, `id_of`, `content`, `stat`, the reads,
+-- `cwd_of`, `scandir`, `list`, `list_all`.
+base.install(M, {
+  id_class = "[%w_%-]",
+  state = function()
+    return stores, locations, children
+  end,
+  scan = scan,
+  describe_child = function(meta, id, loc)
+    meta.agentType = meta.agentType or loc.agent_name or "Antigravity"
+    meta.description = meta.description or loc.title or loc.agent_name or ("Antigravity " .. id:sub(1, 8))
+    if not meta.started or meta.started <= 0 then
+      meta.started = loc.mtime or 0
+    end
+  end,
+  -- An empty zero-step shell with no transcript yet is not listed.
+  listed = function(loc)
+    return loc.path ~= nil or (loc.step_count ~= nil and loc.step_count > 0)
+  end,
+  unread_size = function(loc)
+    return loc.st and loc.st.size or 0
+  end,
+})
 
 function M.outdated(path)
   local id = M.id_of(path)
@@ -746,83 +654,6 @@ function M.outdated(path)
     end
   end
   return false
-end
-
-function M.cwd_of(path)
-  scan()
-  local loc = locations[M.id_of(path)]
-  return loc and loc.cwd or nil
-end
-
-function M.scandir(dir)
-  local root = dir:match("^antigravity://([%w_%-]+)/subagents$")
-  if not root then
-    return nil
-  end
-  M.refresh(root)
-  children[root] = children[root] or {}
-  for id, loc in pairs(locations) do
-    if loc.parent and root_of(id) == root then
-      local meta = children[root][id] or { requestShape = "background" }
-      children[root][id] = meta
-      meta.agentType = meta.agentType or loc.agent_name or "Antigravity"
-      meta.description = meta.description or loc.title or loc.agent_name or ("Antigravity " .. id:sub(1, 8))
-      meta.parentAgentId = loc.parent ~= root and loc.parent or nil
-      if not meta.started or meta.started <= 0 then
-        meta.started = loc.mtime or 0
-      end
-    end
-  end
-  local names = {}
-  for id in pairs(children[root]) do
-    names[#names + 1] = "agent-" .. id .. ".jsonl"
-    names[#names + 1] = "agent-" .. id .. ".meta.json"
-  end
-  table.sort(names)
-  return names
-end
-
-local function matches_cwd(loc, canonical_cwd, canonical)
-  if not canonical_cwd then
-    return true
-  end
-  for _, ws in ipairs(loc.workspaces or {}) do
-    if canonical(ws) == canonical_cwd then
-      return true
-    end
-  end
-  return loc.cwd ~= nil and canonical(loc.cwd) == canonical_cwd
-end
-
-function M.list(cwd)
-  scan()
-  local rows = {}
-  local canonical = require("claude_agents.utils").realpath
-  local target = cwd and canonical(cwd) or nil
-  for id, loc in pairs(locations) do
-    if not loc.parent and matches_cwd(loc, target, canonical) then
-      -- Skip empty zero-step shells that have no transcript yet.
-      if loc.path or (loc.step_count and loc.step_count > 0) then
-        local known = stores[id]
-        local size = known and #table.concat(known.parts) or (loc.st and loc.st.size or 0)
-        rows[#rows + 1] = {
-          id = id,
-          path = M.path(id),
-          size = size,
-          mtime = loc.mtime or (loc.st and loc.st.mtime or 0),
-          dir = loc.cwd,
-        }
-      end
-    end
-  end
-  table.sort(rows, function(a, b)
-    return a.mtime > b.mtime
-  end)
-  return rows
-end
-
-function M.list_all()
-  return M.list(nil)
 end
 
 ---Collect `id` plus all descendant conversation ids whose parent chain leads to `id`.

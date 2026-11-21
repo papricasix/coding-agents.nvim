@@ -72,6 +72,72 @@ describe("Codex rollout store", function()
     assert_contains(store.content(store.path(root)), "Done with probe one.")
     assert.equals("/proj", store.cwd_of(store.path(root)))
   end)
+  it("folds a compressed rollout (.jsonl.zst) read through zstd", function()
+    local status = os.execute("command -v zstd >/dev/null 2>&1")
+    if not (status == 0 or status == true) then
+      pending("zstd is not installed")
+      return
+    end
+    local rollouts = require("claude_agents.codex.rollouts")
+    rollouts._reset()
+    local dir = os.tmpname()
+    os.remove(dir)
+    assert(os.execute("mkdir -p '" .. dir .. "'"))
+    local plain = dir .. "/rollout-2026-11-14T14-55-01-" .. root .. ".jsonl"
+    local file = assert(io.open(plain, "wb"))
+    file:write(fixture("rollout-2026-11-14T14-55-01-" .. root))
+    file:close()
+    os.execute("zstd -q --rm -f '" .. plain .. "' -o '" .. plain .. ".zst'")
+    local zst = plain .. ".zst"
+    local function exists(path)
+      local f = io.open(path, "rb")
+      if f then
+        f:close()
+      end
+      return f ~= nil
+    end
+    store._io.files = function()
+      return { zst }
+    end
+    store._io.stat = function(path)
+      local f = io.open(path, "rb")
+      if not f then
+        return nil
+      end
+      local size = f:seek("end")
+      f:close()
+      return { size = size, mtime = 100, ino = 1 }
+    end
+    local saved_stamp, saved_has = rollouts._io.stamp, rollouts._io.has_zstd
+    rollouts._io.stamp = function(path)
+      return exists(path) and "1" or nil
+    end
+    rollouts._io.has_zstd = function()
+      return true
+    end
+    local listed = store.list("/proj")
+    local sum = summary(root)
+    rollouts._io.stamp, rollouts._io.has_zstd = saved_stamp, saved_has
+    rollouts._reset()
+    os.remove(zst)
+    os.remove(dir)
+    assert.equals(1, #listed)
+    assert.equals(1, sum.added)
+    assert.equals(1, sum.removed)
+  end)
+  it("leaves compressed rollouts out without zstd", function()
+    local rollouts = require("claude_agents.codex.rollouts")
+    local saved = rollouts._io.has_zstd
+    rollouts._io.has_zstd = function()
+      return false
+    end
+    store._io.files = function()
+      return { "/nowhere/rollout-2026-11-14T14-55-01-" .. root .. ".jsonl.zst" }
+    end
+    local listed = store.list("/proj")
+    rollouts._io.has_zstd = saved
+    assert.equals(0, #listed)
+  end)
   it("records the user's prompts as theirs, so a flag waiting for a reply settles", function()
     assert_contains(store.content(store.path(root)), '"origin":{"kind":"human"}')
     assert.is_true(summary(root).last_reply_ts > 0)
