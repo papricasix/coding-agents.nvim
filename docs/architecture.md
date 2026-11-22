@@ -1,6 +1,6 @@
 # Architecture
 
-The map of the plugin, for reading the code. The repository is coding-agents.nvim and the Lua module `coding_agents` (its former name, `claudecode`, still loads through an alias in `compat.lua`); every path below is under `lua/coding_agents/` unless it says otherwise. [subsystems.md](subsystems.md) has the reasoning and the measurements behind each piece.
+The map of the plugin, for reading the code. The repository is coding-agents.nvim and the Lua module `coding_agents` (its former names, `claudecode` and `claude_agents`, still load through aliases in `compat.lua`); every path below is under `lua/coding_agents/` unless it says otherwise. [subsystems.md](subsystems.md) has the reasoning and the measurements behind each piece.
 
 ## Three channels
 
@@ -21,9 +21,9 @@ claude (CLI)
 ## The core
 
 - **Server** (`server/`): a WebSocket server in pure `vim.loop`, RFC 6455. `tcp.lua` listens on 127.0.0.1 only, `handshake.lua` upgrades the connection and checks the token in `x-claude-code-ide-authorization`, `frame.lua` parses frames, `client.lua` tracks connections, and `utils.lua` has SHA-1 and base64 in Lua. `server/init.lua` dispatches JSON-RPC to the tools.
-- **Lock files** (`lockfile.lua`): each server writes `~/.claude/ide/<port>.lock` (`$CLAUDE_CONFIG_DIR/ide/` when set) with its token and workspace folders. A Claude the plugin launches is told the port through `CLAUDE_CODE_SSE_PORT` and reads the token from the lock; one started elsewhere finds Neovim through it with `/ide`. Locks left by a crashed Neovim are swept at setup.
+- **Lock files** (`claude/lockfile.lua`): each server writes `~/.claude/ide/<port>.lock` (`$CLAUDE_CONFIG_DIR/ide/` when set) with its token and workspace folders. A Claude the plugin launches is told the port through `CLAUDE_CODE_SSE_PORT` and reads the token from the lock; one started elsewhere finds Neovim through it with `/ide`. Locks left by a crashed Neovim are swept at setup.
 - **MCP tools** (`tools/`): one file per tool, registered in `tools/init.lua`. A tool without a schema (`close_tab`) is internal and never offered to Claude. Each answers `{ content = { { type = "text", text = <JSON> } } }`.
-- **Selection** (`selection.lua`): sends `selection_changed`, debounced, as you move. `:ClaudeCodeSend`, `:ClaudeCodeAdd` and `:ClaudeCodeTreeAdd` send `at_mentioned`; `integrations.lua` reads the files under the cursor in a file explorer.
+- **Selection** (`selection.lua`): sends `selection_changed`, debounced, as you move. `:AgentSend`, `:AgentAdd` and `:AgentTreeAdd` (legacy `:ClaudeCode*` aliases still work) send `at_mentioned`; `integrations.lua` reads the files under the cursor in a file explorer.
 - **Diffs** (`diff.lua`): `openDiff` holds the tool call open (its handler runs in a coroutine) until you write the proposal (`FILE_SAVED`) or close it (`DIFF_REJECTED`). The native provider is a vimdiff across two windows, the unified provider one buffer with inline marks from unified.nvim; `diff_opts.provider = "auto"` picks unified when it loads.
 - **Terminal** (`terminal.lua`, `terminal/`): builds the `claude` command and its environment (the port, the hook settings, the session flags), or OpenCode's (see [OpenCode](#opencode)), and hands it to a provider: `snacks.lua`, `native.lua`, `external.lua` or `none.lua`. A provider holds one terminal per tabpage.
 
@@ -39,7 +39,7 @@ Before the server dispatches a message it records who sent it in `request_contex
 
 `live_cursor.build_launch_injection` writes a settings file and adds `--settings <file>` to the launch command, leaving your own settings untouched. It registers only the events the enabled features need.
 
-The hook command is Neovim's own binary (`vim.v.progpath`) running `scripts/live_cursor_hook.lua` with `--headless -u NONE -l`, so no shell tools are involved and Windows behaves like everything else. The script reads the event JSON from stdin, connects to the running Neovim's RPC socket (`CLAUDECODE_NVIM_SERVER`, set at launch) and calls `live_cursor.ingest`, stamped with the tab Claude was launched in (`CLAUDECODE_NVIM_TAB`) and, for an agent, its launch (`CLAUDECODE_AGENT_ID`). `live_cursor.dispatch` then hands the event to each consumer:
+The hook command is Neovim's own binary (`vim.v.progpath`) running `scripts/live_cursor_hook.lua` with `--headless -u NONE -l`, so no shell tools are involved and Windows behaves like everything else. The script reads the event JSON from stdin, connects to the running Neovim's RPC socket (`CODING_AGENTS_NVIM_SERVER`, set at launch) and calls `live_cursor.ingest`, stamped with the tab Claude was launched in (`CODING_AGENTS_NVIM_TAB`) and, for an agent, its launch (`CODING_AGENTS_AGENT_ID`). `live_cursor.dispatch` then hands the event to each consumer:
 
 | Module              | Feature             | What it takes from the hooks                                                                                    |
 | ------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -49,7 +49,7 @@ The hook command is Neovim's own binary (`vim.v.progpath`) running `scripts/live
 | `plan_view.lua`     | Plan view           | `ExitPlanMode`                                                                                                  |
 | `live_cursor.lua`   | Live cursor         | `PreToolUse` for the file tools                                                                                 |
 
-The plan view and the live cursor open windows, so they stand down for an event from an agent. Every hook event starts a headless Neovim, which is why these features are opt-in, and they only work for a Claude the plugin launched. An interrupted turn fires no hook at all, so `interrupt_watch.lua` tails the transcript for the CLI's interrupt marker instead.
+The plan view and the live cursor open windows, so they stand down for an event from an agent. Every hook event starts a headless Neovim, which is why these features are opt-in, and they only work for a Claude the plugin launched. An interrupted turn fires no hook at all, so `claude/interrupt_watch.lua` tails the transcript for the CLI's interrupt marker instead.
 
 ## The agents view
 
@@ -105,8 +105,8 @@ OpenCode service ── HTTP ──▶ opencode/api.lua (sessions, permission re
 - `terminal_links.lua`: file paths in Claude's terminal open in Neovim, from the OSC 8 links Claude prints (a `TermRequest` autocmd, no hooks).
 - `health.lua`: `:checkhealth coding_agents`.
 - `utils.lua`, `logger.lua`, `cwd.lua`, `visual_commands.lua`, `types.lua`: helpers and type definitions.
-- `plugin/claudecode.lua`: the version guard and the optional `vim.g.claudecode_auto_setup`; the commands are created by `setup()`.
-- `lua/resession/extensions/claudecode.lua`: the resession.nvim extension for session persistence.
+- `plugin/coding_agents.lua`: the version guard and the optional `vim.g.coding_agents_auto_setup` (with fallback to `vim.g.claudecode_auto_setup`); the commands are created by `setup()`.
+- `lua/resession/extensions/coding_agents.lua`: the resession.nvim extension for session persistence (`lua/resession/extensions/claudecode.lua` delegates to it).
 
 ## Where to look next
 
@@ -124,7 +124,7 @@ OpenCode service ── HTTP ──▶ opencode/api.lua (sessions, permission re
 
 `agents/codex_store.lua` reads complete records incrementally from `$CODEX_HOME/sessions`, normalizes rollout `item_completed` records, and exposes virtual transcripts and subagent descriptors under `codex://`. Both the live bridge and the store read semantic items (`item/*`, rollout `event_msg item_completed`) rather than raw tool calls: with code-mode models (`gpt-6-*`), raw calls are JavaScript (`exec` calling `tools.<name>(…)`, MCP tools as `tools.mcp__<server>__<tool>`, subagents via `collaboration.spawn_agent`), so only semantic items identify what ran (while directly named `apply_patch`/`exec_command` still execute). The common transcript parser handles counts, Activity, search and Tasks. Titles come from `session_index.jsonl`; listing uses filesystem reads without starting a server. A rollout records an item only once it completes, so calls the bridge hears start (`item/started`) are written into the virtual transcript at once and the completed record adds their results; both name a call within its turn. Deletion uses `thread/delete`, refused for a thread followed here or held open by a Codex outside this Neovim.
 
-`codex/mcp.lua` contributes authenticated HTTP MCP configuration to the owned server. The HTTP endpoint in `opencode/mcp.lua` is shared: Codex calls use `_meta.threadId`, OpenCode calls use their session metadata. Both resolve through the respective bridge, reject unknown launches and preserve the caller's request context. Codex diff review, editor context and per-profile server authentication remain future work.
+`codex/mcp.lua` contributes authenticated HTTP MCP configuration to the owned server. The HTTP endpoint in `mcp_http.lua` is shared (`opencode/mcp.lua` delegates to it): Codex calls use `_meta.threadId`, OpenCode calls use their session metadata, and Antigravity calls use its conversation metadata. Each resolves through the respective bridge, rejects unknown launches and preserves the caller's request context. Codex diff review, editor context and per-profile server authentication remain future work.
 
 ## Antigravity
 
@@ -134,6 +134,6 @@ The TUI runs that command on every state change; `scripts/antigravity_title.lua`
 
 `agents/antigravity_store.lua` reads `conversation_summaries.db` through the `sqlite3` binary (query-only) and folds `brain/<id>/.system_generated/logs/transcript_full.jsonl` (falling back to `transcript.jsonl`) incrementally behind the `antigravity://` seam in `agents/transcript.lua`. Subagents are conversations with a parent in the index and are listed under it. A file's edits are diffed by lines wherever the conversation's own reads and writes say what the file held. Deleting removes the conversation's files and index rows, its subagents included, and is refused while any Antigravity has it open.
 
-The opt-in CLI plugin in `antigravity-plugin/` (`:ClaudeCodeAntigravityInstall`, `antigravity/plugin.lua`) adds hooks and a stdio MCP server. The hooks report each call as it starts and ends, without holding the CLI up: the hook stores its payload and returns, and a detached process delivers it. A subagent is a conversation of its own whose hooks arrive under the same launch; its calls are reported as a thread of the launch's conversation. The MCP server forwards `open_files` to the shared HTTP endpoint in `opencode/mcp.lua`, placed by `_meta["antigravity.google/root_conversation_id"]`. In an Antigravity this Neovim did not start, the plugin does nothing.
+The opt-in CLI plugin in `antigravity-plugin/` (`:AgentAntigravityInstall`, `antigravity/plugin.lua`) adds hooks and a stdio MCP server. The hooks report each call as it starts and ends, without holding the CLI up: the hook stores its payload and returns, and a detached process delivers it. A subagent is a conversation of its own whose hooks arrive under the same launch; its calls are reported as a thread of the launch's conversation. The MCP server forwards `open_files` to the shared HTTP endpoint in `mcp_http.lua`, placed by `_meta["antigravity.google/root_conversation_id"]`. In an Antigravity this Neovim did not start, the plugin does nothing.
 
 The CLI takes neither a name nor a fork on its command line, so an agent's launch carries them out in the TUI: the bridge types `/rename <name>` once the first turn has made a conversation, and in fork mode `/fork` once the resumed conversation is idle; the title's report of the copy moves the agent onto it, while the agents view holds the centre on a "Forking…" notice. Diff review and editor context remain future work.

@@ -1,12 +1,12 @@
 # The agents view
 
-Several Claudes on one project, in one tab: which of them is working, which one wants you, and what each has actually changed.
+Several coding agents on one project, in one tab: which of them is working, which one wants you, and what each has actually changed.
 
 ```text
 ┌────────────────────────┬──────────────────────┬──────────────────────────────────┐
 │ Changes                │                      │ Sessions                         │
 │ M session_st…  +90  -5 │ the selected agent's │ ● Fix session res…  2m  +90   -5 │
-│ A spec.lua     +45  -0 │ Claude terminal      │ ○ Expose tab stat…  1d +865 -100 │
+│ A spec.lua     +45  -0 │ terminal             │ ○ Expose tab stat…  1d +865 -100 │
 │                        │                      │                                  │
 ├────────────────────────┤                      ├──────────────────────────────────┤
 │ Tasks                  │                      │ Activity                         │
@@ -15,7 +15,7 @@ Several Claudes on one project, in one tab: which of them is working, which one 
 └────────────────────────┴──────────────────────┴──────────────────────────────────┘
 ```
 
-Turn it on with `agents = { enabled = true }` and press `<leader>aA` (`:ClaudeCodeAgents`). An agent's diffs open as floats inside the view with [unified.nvim](https://github.com/papricasix/unified.nvim), and in the tab you came from without it. `?` in any pane lists every key that reaches it, as you have bound them; this page covers the ones worth knowing.
+Turn it on with `agents = { enabled = true }` and press `<leader>aA` (`:Agents`). An agent's diffs open as floats inside the view with [unified.nvim](https://github.com/papricasix/unified.nvim), and in the tab you came from without it. `?` in any pane lists every key that reaches it, as you have bound them; this page covers the ones worth knowing.
 
 Everything in the view comes from Claude Code's own transcripts, from OpenCode's history for OpenCode conversations, from Codex rollout files for Codex conversations, and from Antigravity's local store (`~/.gemini/antigravity-cli/`) for Antigravity conversations, so it includes conversations you had outside Neovim, and nothing is lost when you restart.
 
@@ -43,7 +43,7 @@ Switching to another agent leaves the one you were in running: start three, come
 
 **Codex** conversations are marked `⬡`. Pick the `Codex` profile with `ga`, or set `backend = "codex"` for plain launches. Resume, fork, deletion, Changes, Activity, search, checkpoints, flags, file/tool views, and subagents in Tasks work from Codex's rollout history. A call shows as running (`…`) while a Codex in this Neovim runs it, and `dd` refuses a thread a Codex outside Neovim has open. Listing history needs no running server; launches use a Codex app-server owned by this Neovim. Approvals stay in the Codex terminal. See the [Codex guide](guide.md#codex) for configuration and limits.
 
-**Antigravity** conversations are marked `✦`. Pick the `Antigravity` profile (`g`) with `ga`, or set `backend = "antigravity"` for plain launches. Changes, Activity, Tasks (subagents), search, checkpoints, flags and resume work from Antigravity's own store under `~/.gemini/antigravity-cli/`, and a row shows `waiting` while a permission prompt or a question is up in its terminal. `dd` deletes a conversation with its subagents, unless an Antigravity has it open. A new agent keeps the name you give it (typed as `/rename` once its first turn is done), and `resume_mode = "fork"` forks a conversation as it resumes (typed as `/fork`; the centre says "Forking…" until the agent is on the copy). A `/fork` of your own is followed too. `:ClaudeCodeAntigravityInstall` adds `open_files` and reports each call as it starts. See the [Antigravity guide](guide.md#antigravity) for configuration and limits.
+**Antigravity** conversations are marked `✦`. Pick the `Antigravity` profile (`g`) with `ga`, or set `backend = "antigravity"` for plain launches. Changes, Activity, Tasks (subagents), search, checkpoints, flags and resume work from Antigravity's own store under `~/.gemini/antigravity-cli/`, and a row shows `waiting` while a permission prompt or a question is up in its terminal. `dd` deletes a conversation with its subagents, unless an Antigravity has it open. A new agent keeps the name you give it (typed as `/rename` once its first turn is done), and `resume_mode = "fork"` forks a conversation as it resumes (typed as `/fork`; the centre says "Forking…" until the agent is on the copy). A `/fork` of your own is followed too. `:AgentAntigravityInstall` adds `open_files` and reports each call as it starts. See the [Antigravity guide](guide.md#antigravity) for configuration and limits.
 
 **OpenCode** conversations are listed beside Claude's, marked `◇`: the ones the project had in OpenCode, wherever they ran. `ga` with the `OpenCode` profile starts an OpenCode agent (with `backend = "opencode"`, `a` does), and `<CR>` or `i` on an OpenCode session resumes it in OpenCode. Since `<C-p>` switches sessions inside its terminal, an OpenCode agent opens its command palette with `ctrl+x p` instead (`opencode.agent_keybinds`), and it shows none of OpenCode's session tabs, which would repeat this list (`opencode.agent_tabs`). Everything below works for them too, read from OpenCode's own history: Changes, Activity, file and tool views, search, checkpoints, flags, and the subagents in Tasks (OpenCode has no background shells, monitors or workflow runs to show). The [guide](guide.md#opencode) says what else differs.
 
@@ -107,10 +107,10 @@ The view follows the agents through the hooks [per-tab status](guide.md#per-tab-
 The commands, to map from inside an agent's terminal where the pane keys do not reach. All but the first and the last act on the selected session:
 
 ```vim
-:ClaudeCodeAgentNew [profile]         " start a new agent, on a launch profile if named
-:ClaudeCodeProfile [profile]          " resume or switch it under a launch profile (no name: the gi menu)
-:ClaudeCodeAgentFollowUp              " a new agent named after it, numbered on
-:ClaudeCodeAgentsCheckpoint[!]        " draw a checkpoint; with !, drop the newest
-:ClaudeCodeAgentsFlag[!] [note]       " toggle its flag, or flag it with a note; with !, unflag
-:ClaudeCodeOpencodeStart              " start OpenCode's background service (gO)
+:AgentNew [profile]         " start a new agent, on a launch profile if named
+:AgentProfile [profile]     " resume or switch it under a launch profile (no name: the gi menu)
+:AgentFollowUp              " a new agent named after it, numbered on
+:AgentsCheckpoint[!]        " draw a checkpoint; with !, drop the newest
+:AgentsFlag[!] [note]       " toggle its flag, or flag it with a note; with !, unflag
+:AgentOpencodeStart         " start OpenCode's background service (gO)
 ```

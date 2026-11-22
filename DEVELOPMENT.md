@@ -16,7 +16,7 @@ Activate mise in your shell — add `eval "$(mise activate bash)"` (or `zsh`/`fi
 ## Project Structure
 
 ```none
-claudecode.nvim/
+coding-agents.nvim/
 ├── .github/workflows/       # CI workflow definitions
 ├── fixtures/                # Test Neovim configurations for integration testing
 │   ├── bin/                 # Helper scripts (vv, vve, list-configs)
@@ -26,15 +26,22 @@ claudecode.nvim/
 │   ├── oil/                 # Neovim config testing with oil.nvim
 │   └── nvim-aliases.sh      # Shell aliases for fixture testing
 ├── lua/coding_agents/       # Plugin implementation
+│   ├── agents/              # Agents view model, stores, rendering, floats
+│   ├── antigravity/         # Antigravity CLI backend
+│   ├── backend/             # Shared CLI, launch, and bridge helpers
+│   ├── claude/              # Claude-specific lockfile, interrupt watch, keychain
+│   ├── codex/               # Codex CLI backend
+│   ├── opencode/            # OpenCode CLI backend
 │   ├── server/              # WebSocket server implementation
+│   ├── terminal/            # Terminal providers (snacks, native, external, none)
 │   ├── tools/               # MCP tool implementations and schema management
 │   ├── config.lua           # Configuration management
-│   ├── diff.lua             # Diff provider system (native Neovim support)
-│   ├── init.lua             # Plugin entry point
-│   ├── lockfile.lua         # Lock file management
+│   ├── diff.lua             # Diff provider system (native & unified.nvim)
+│   ├── init.lua             # Plugin entry point and user commands
+│   ├── mcp_http.lua         # Shared Streamable HTTP /mcp server
 │   ├── selection.lua        # Selection tracking
 │   └── terminal.lua         # Terminal management
-├── plugin/                  # Plugin loader
+├── plugin/                  # Plugin loader (coding_agents.lua)
 ├── tests/                   # Test suite
 │   ├── unit/                # Unit tests
 │   ├── integration/         # Integration tests
@@ -152,7 +159,7 @@ When adding support for new integrations (file explorers, terminals, etc.), you 
 - Complete Neovim configuration in `fixtures/[integration-name]/`
 - Include plugin dependencies and proper setup
 - Add `dev-claudecode.lua` with development keybindings
-- Test all relevant claudecode.nvim features with the integration
+- Test all relevant coding-agents.nvim features with the integration
 
 **Usage**:
 
@@ -182,7 +189,7 @@ my-integration/
 │   ├── config/
 │   │   └── lazy.lua           # Plugin manager setup
 │   └── plugins/
-│       ├── dev-claudecode.lua # claudecode.nvim development config
+│       ├── dev-claudecode.lua # coding-agents.nvim development config
 │       ├── init.lua           # Base plugins
 │       └── my-integration.lua # Integration-specific plugin config
 └── lazy-lock.json             # Plugin lockfile (if using lazy.nvim)
