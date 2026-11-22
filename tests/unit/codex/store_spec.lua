@@ -178,6 +178,152 @@ describe("Codex rollout store", function()
     assert.equals("error", status["late:cmd_fail"])
     assert.equals("rejected", status["late:cmd_no"])
   end)
+  it("names a live call as its rollout record does, so an edit reported live is counted once", function()
+    package.loaded["claude_agents.codex.bridge"] = nil
+    local bridge = require("claude_agents.codex.bridge")
+    local edit
+    bridge._server = function()
+      return {
+        listen = function()
+          return function() end
+        end,
+        request = function() end,
+      }
+    end
+    bridge._dispatch = function(event)
+      if event.hook_event_name == "PostToolUse" and event.tool_name == "Edit" then
+        edit = event
+      end
+    end
+    bridge.track(root, { tab = 3, kind = "tab", cwd = "/proj" })
+    local file = assert(io.open("tests/fixtures/codex/turn-named-edit-command.json"))
+    for _, event in ipairs(_G.json_decode(file:read("*a"))) do
+      bridge.handle(event.method, event.params)
+    end
+    file:close()
+    bridge._reset()
+    package.loaded["claude_agents.codex.bridge"] = nil
+    local path = store.path(root)
+    -- Reported live before the rollout was read: held until the rollout has it.
+    assert.is_true(transcript.provisional(path, edit))
+    local sum = summary(root)
+    assert.is_false(transcript.has_provisional(path))
+    assert.equals(1, sum.added)
+  end)
+  it("shows a call the live bridge heard start as running until its rollout record lands", function()
+    local path = store.path(root)
+    summary(root)
+    store.note_started(root, { id = "t9:cmd_run", name = "Bash", input = { command = "sleep 5" } }, 1794664900000)
+    assert.is_true(transcript.stale(path))
+    local function calls(sum)
+      local found = {}
+      for _, event in ipairs(sum.events) do
+        if event.tool_id == "t9:cmd_run" then
+          found[#found + 1] = event
+        end
+      end
+      return found
+    end
+    local running = calls(summary(root))
+    assert.equals(1, #running)
+    assert.equals("running", running[1].status)
+    assert.is_false(transcript.stale(path))
+    local rollout = "rollout-2026-11-14T14-55-01-" .. root .. ".jsonl"
+    files[rollout] = files[rollout]
+      .. vim.json.encode({
+        type = "event_msg",
+        timestamp = "2026-11-14T15:01:45Z",
+        payload = {
+          type = "item_completed",
+          turn_id = "t9",
+          item = {
+            type = "CommandExecution",
+            id = "cmd_run",
+            status = "completed",
+            command = { "/bin/zsh", "-lc", "sleep 5" },
+            aggregated_output = "slept\n",
+            exit_code = 0,
+          },
+        },
+      })
+      .. "\n"
+    local done = calls(summary(root))
+    assert.equals(1, #done)
+    assert.equals("done", done[1].status)
+    local _, uses = store.content(path):gsub('"id":%s*"t9:cmd_run"', "")
+    assert.equals(1, uses)
+  end)
+  it("drops a running call whose turn ended before it was written", function()
+    local path = store.path(root)
+    summary(root)
+    store.note_started(root, { id = "t9:cmd_gone", name = "Bash", input = { command = "x" } }, 1794664900000)
+    store.note_turn_ended(root)
+    assert.is_false(transcript.stale(path))
+    assert.is_nil(store.content(path):find("t9:cmd_gone", 1, true))
+  end)
+  describe("delete", function()
+    local requests, followed, saved
+    local stubbed = { "claude_agents.codex.server", "claude_agents.codex.bridge", "claude_agents.agents.registry" }
+    before_each(function()
+      requests, followed, saved = {}, {}, {}
+      for _, name in ipairs(stubbed) do
+        saved[name] = package.loaded[name]
+      end
+      package.loaded["claude_agents.codex.server"] = {
+        pid = function()
+          return 999
+        end,
+        request_sync = function(method, params)
+          requests[#requests + 1] = { method, params }
+        end,
+      }
+      package.loaded["claude_agents.codex.bridge"] = {
+        get = function(id)
+          return followed[id]
+        end,
+      }
+      package.loaded["claude_agents.agents.registry"] = {
+        is_live = function()
+          return false
+        end,
+      }
+      store._io.parent = function(pid)
+        return ({ [5001] = 999, [999] = 1, [4242] = 1 })[pid]
+      end
+    end)
+    after_each(function()
+      for _, name in ipairs(stubbed) do
+        package.loaded[name] = saved[name]
+      end
+    end)
+
+    it("refuses a thread followed in this Neovim", function()
+      followed[root] = { root = root }
+      local ok, err = store.delete(store.path(root))
+      assert.is_false(ok)
+      assert_contains(err, "active Codex thread")
+      assert.equals(0, #requests)
+    end)
+
+    it("refuses a thread whose rollout a Codex outside this Neovim holds open", function()
+      store._io.holders = function()
+        return { 4242 }
+      end
+      local ok, err = store.delete(store.path(root))
+      assert.is_false(ok)
+      assert_contains(err, "open in a running Codex")
+      assert.equals(0, #requests)
+    end)
+
+    it("deletes a thread only this Neovim's Codex server (or a process under it) holds", function()
+      store._io.holders = function()
+        return { 999, 5001 }
+      end
+      assert.is_true(store.delete(store.path(root)))
+      assert.equals("thread/delete", requests[1][1])
+      assert.equals(root, requests[1][2].threadId)
+    end)
+  end)
   it("shows persisted Codex names instead of the first prompt", function()
     local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
     files[index] = vim.json.encode({ id = root, thread_name = "Renamed conversation" }) .. "\n"
@@ -297,6 +443,30 @@ describe("Codex rollout store", function()
       rollout(parent, { thread_source = "guardian_review", timestamp = iso(start) })
       assert.equals(1, #store.list("/proj"))
       assert.same({}, rows(start + 90000))
+    end)
+
+    it("counts a running child's tokens from its newest request", function()
+      child()
+      append(kid, { type = "task_started", turn_id = "first", started_at = start }, start)
+      local function usage(input, cached, output)
+        return {
+          type = "token_count",
+          info = {
+            last_token_usage = {
+              input_tokens = input,
+              cached_input_tokens = cached,
+              cache_write_input_tokens = 0,
+              output_tokens = output,
+              reasoning_output_tokens = 2,
+              total_tokens = input + output,
+            },
+          },
+        }
+      end
+      append(kid, usage(100, 40, 7), start + 1)
+      assert.equals(107, rows(start + 2)[1].tokens)
+      append(kid, usage(900, 600, 30), start + 3)
+      assert.equals(930, rows(start + 4)[1].tokens)
     end)
 
     it("uses the task name and creation time before the child writes any messages", function()

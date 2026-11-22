@@ -97,6 +97,7 @@ end
 ---@field new_agent_id (fun(opts: { cwd: string, name: string|nil, profile: string|nil }): (string|nil, string|nil))|nil `err, id` for a new agents-view conversation.
 ---@field agent_args (fun(session_id: string, opts: { resume: boolean, fork: boolean }): (string|nil, string|nil, string|nil, string|nil))|nil `err, flag, target_id, launch_id` for an agent's launch: the arguments naming its conversation, the conversation it opens (a fork's copy), and the id its launch is wound down by when that is not the conversation.
 ---@field names_at_launch boolean|nil A new agent's name goes to the launch (`build`'s `name`).
+---@field forks_in_tui boolean|nil Fork mode is the launch's to carry out (`build`'s `fork`): the CLI forks a resumed conversation inside its TUI, not through `agent_args`.
 ---@field mcp_session (fun(meta: table): (string|nil, string|nil))|nil From a `tools/call`'s `_meta` on the shared HTTP endpoint: the session it came from, and a second id to look up when the first is not followed.
 ---@field setup_parts string[]|nil Modules whose `setup()` runs at plugin setup, after the main module's.
 ---@field exit_first { [1]: string, [2]: string }[]|nil `{ part, function }` run first on `VimLeavePre`, when loaded.
@@ -263,14 +264,12 @@ M.DESCRIPTORS = {
       if not opts.resume or mod("antigravity").is_pending_id(session_id) then
         return nil, "", session_id, session_id
       end
-      if opts.fork then
-        vim.notify(
-          "ClaudeCode: Antigravity forks inside the CLI; resuming — run /fork to branch",
-          vim.log.levels.INFO
-        )
-      end
       return nil, "--conversation " .. session_id, session_id, session_id
     end,
+    -- Neither has a flag: a name is typed as `/rename` after the first turn,
+    -- a fork as `/fork` once the resumed conversation is idle (the bridge).
+    names_at_launch = true,
+    forks_in_tui = true,
     mcp_session = function(meta)
       local launch = meta["claude_agents/launch_id"]
       local id = meta["antigravity.google/root_conversation_id"] or meta["antigravity.google/conversation_id"] or launch

@@ -686,6 +686,112 @@ if not tui_stats or tui_stats.added ~= 1 or not cancelled or cancelled.status ~=
 end
 step("The store counted the write and shows the cancelled command as interrupted")
 
+--------------------------------------------------------------------------------
+-- 3. An agent's name and fork mode, typed into its TUI by the bridge
+--------------------------------------------------------------------------------
+
+-- The bridge types through the registry, which knows only agents it launched;
+-- these TUIs are started here, so their keys go to their jobs directly.
+local agent_jobs = {}
+agy_bridge._send_keys = function(entry, text)
+  local job = agent_jobs[entry.launch_id]
+  return job ~= nil and vim.fn.chansend(job, text) > 0
+end
+
+local function clean(chunks)
+  local text = table.concat(chunks)
+  return (text:gsub("\27%[[0-9;?]*[A-Za-z]", ""):gsub("\27%][^\7\27]*\7", ""):gsub("\r", ""))
+end
+
+local function index_title(cid)
+  local out = vim.fn.system({
+    "sqlite3",
+    "-cmd",
+    ".timeout 3000",
+    "-cmd",
+    "PRAGMA query_only = ON;",
+    agy.summaries_db_path(),
+    "SELECT title FROM conversation_summaries WHERE conversation_id = '" .. cid .. "';",
+  })
+  return vim.trim(out or "")
+end
+
+local function agent_tui(args, extra, key)
+  local ctx = { for_tab = false, cwd = workspace, instance = { id = "agent:" .. key } }
+  for field, value in pairs(extra) do
+    ctx[field] = value
+  end
+  local cmd, env = agy_launch.build(args, ctx)
+  local t = { lid = env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID, screen = {}, exited = false }
+  agy_launch.started(t.lid, { agent_key = key })
+  t.job = vim.fn.jobstart({ "sh", "-c", cmd }, {
+    cwd = workspace,
+    env = vim.tbl_extend("force", base_env, env),
+    clear_env = true,
+    pty = true,
+    width = 110,
+    height = 34,
+    on_stdout = function(_, data)
+      t.screen[#t.screen + 1] = table.concat(data, "\n")
+    end,
+    on_exit = function()
+      t.exited = true
+    end,
+  })
+  assert_ok(t.job > 0, "failed to start an agent's agy TUI")
+  agent_jobs[t.lid] = t.job
+  function t.entry()
+    return agy_bridge.get(t.lid)
+  end
+  function t.wait(what, cond, timeout)
+    if not vim.wait(timeout or 20000, function()
+      return t.exited or cond()
+    end, 30) or t.exited then
+      die(("an agent's TUI did not reach: %s\n%s"):format(what, clean(t.screen):sub(-600)))
+    end
+  end
+  function t.stop()
+    pcall(vim.fn.jobstop, t.job)
+    vim.wait(5000, function()
+      return t.exited
+    end, 30)
+    agy_launch.ended(t.lid, { agent_key = key })
+  end
+  return t
+end
+
+local named = agent_tui("", { name = "smoke-named" }, "smoke-agent-1")
+named.wait("an idle prompt", function()
+  local entry = named.entry()
+  return entry and entry.state == "idle"
+end)
+pause(800)
+vim.fn.chansend(named.job, "SMOKE_AGENT hello")
+pause(400)
+vim.fn.chansend(named.job, "\r")
+named.wait("its conversation", function()
+  local entry = named.entry()
+  return entry and entry.conversation_id ~= nil
+end)
+local named_cid = named.entry().conversation_id
+named.wait("its name in the index", function()
+  return index_title(named_cid) == "smoke-named"
+end)
+named.wait("its name in the title reports", function()
+  return named.entry().title == "smoke-named"
+end)
+named.stop()
+step("A new agent's name was typed as /rename after its first turn (index and title: smoke-named)")
+
+local forking = agent_tui("--conversation " .. named_cid, { session_id = named_cid, fork = true }, "smoke-agent-2")
+forking.wait("the copy /fork made", function()
+  local entry = forking.entry()
+  return entry and entry.conversation_id ~= nil and entry.conversation_id ~= named_cid
+end)
+local fork_cid = forking.entry().conversation_id
+forking.stop()
+step("Fork mode typed /fork once the resumed conversation was idle; the agent moved onto " .. fork_cid)
+
 cleanup()
 io.stdout:write("PASS: Antigravity end-to-end smoke test succeeded\n")
 os.exit(0)

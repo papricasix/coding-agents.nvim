@@ -73,6 +73,22 @@ end
 --- Plan-view seam for specs.
 M._show_plan = shared.show_plan
 
+--- Type into a launch's terminal, as the user would: `(entry, text) → sent`.
+--- Agents only (an agent's terminal is the registry's). Seam for specs.
+M._send_keys = function(entry, text)
+  if not entry.agent_key then
+    return false
+  end
+  local ok, registry = pcall(require, "claude_agents.agents.registry")
+  return ok and registry.send_keys(entry.agent_key, text) or false
+end
+
+--- How long a typed command sits before its Enter (measured, 1.5.13): sooner,
+--- `/rename <name>` + Enter opened the name prompt instead of renaming, and
+--- `/fork` + Enter 400 ms apart forked.
+M.RENAME_ENTER_MS = 500
+M.FORK_ENTER_MS = 400
+
 --- Interrupt notification seam for specs: `(tab, root) → noted`, whether
 --- anything took it as the end of the turn.
 M._note_interrupt = shared.note_interrupt
@@ -241,8 +257,14 @@ function M.rekey(launch_id, conversation_id, in_turn)
 end
 
 ---Start tracking an Antigravity launch.
+---
+---`rename` is what a new agent is to be called (the CLI takes no name at
+---launch: it is typed as `/rename` once the first turn has made the
+---conversation); `fork_from` the resumed conversation an agent in fork mode is
+---to leave for a copy (the CLI has no flag: `/fork` is typed once the TUI is
+---idle in it, and the title's switch follows the copy).
 ---@param launch_id string
----@param info { tab: integer|nil, agent_key: string|nil, cwd: string|nil, kind: "tab"|"agent"|nil, instance: table|nil, conversation_id: string|nil, profile: string|nil }
+---@param info { tab: integer|nil, agent_key: string|nil, cwd: string|nil, kind: "tab"|"agent"|nil, instance: table|nil, conversation_id: string|nil, profile: string|nil, rename: string|nil, fork_from: string|nil }
 function M.track(launch_id, info)
   if type(launch_id) ~= "string" or launch_id == "" then
     return
@@ -270,6 +292,8 @@ function M.track(launch_id, info)
     hooks = false,
     hook_flush = false,
     settling = false,
+    rename = nonempty(info.rename),
+    fork_from = nonempty(info.fork_from),
   }
   reset_conversation(entry)
   by_launch[launch_id] = entry
@@ -799,6 +823,36 @@ local function finish_turn(entry)
   end, M.SETTLE_MS)
 end
 
+---Type a slash command and, after `delay` ms, its Enter.
+---@param entry table
+---@param text string
+---@param delay integer
+local function type_command(entry, text, delay)
+  if not M._send_keys(entry, text) then
+    return
+  end
+  M._defer(function()
+    if by_launch[entry.launch_id] == entry then
+      M._send_keys(entry, "\r")
+    end
+  end, delay)
+end
+
+---What an agent's launch still has to type once its TUI is idle: `/fork` in
+---the conversation it resumed (fork mode), `/rename` once the first turn has
+---made a conversation to name. Once each; keys typed meanwhile by the user mix
+---with them (accepted).
+---@param entry table
+local function type_pending(entry)
+  if entry.fork_from and not entry.fork_sent and entry.conversation_id == entry.fork_from then
+    entry.fork_sent = true
+    type_command(entry, "/fork", M.FORK_ENTER_MS)
+  elseif entry.rename and not entry.renamed and entry.conversation_id and not entry.fork_from then
+    entry.renamed = true
+    type_command(entry, "/rename " .. entry.rename, M.RENAME_ENTER_MS)
+  end
+end
+
 ---Receive a JSON state snapshot from `scripts/antigravity_title.lua`.
 ---@param json_text string
 ---@param source_tab integer|nil
@@ -851,6 +905,7 @@ function M.ingest_title(json_text, source_tab, agent_key, launch_id, emitted_us)
     review(entry)
   elseif state == "idle" then
     finish_turn(entry)
+    type_pending(entry)
   elseif state == "error" then
     if entry.busy or entry.question ~= nil then
       entry.busy = false

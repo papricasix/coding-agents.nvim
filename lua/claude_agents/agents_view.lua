@@ -1445,6 +1445,45 @@ local function clear_start_prompt()
   state.pending_start = nil
 end
 
+--- How long a launch in fork mode may take to move onto its copy before its
+--- terminal is shown on the conversation it resumed.
+M.FORK_WAIT_MS = 10000
+
+---A launch that forks inside its TUI (Antigravity: `/fork` is typed once the
+---resumed conversation is idle) keeps the centre on a notice until it has: keys
+---typed into the terminal meanwhile would land in the middle of the command.
+---The switch onto the copy selects it, which shows its terminal; a fork that
+---never comes leaves the agent where it is, said so.
+---@param term table What `registry.launch` returned.
+local function await_fork(term)
+  if not term or not term.forking then
+    return
+  end
+  local row = model.row(term.session_id)
+  local label = require("claude_agents.backend").label(term.backend)
+  show_notice({
+    "",
+    "  " .. ((row and row.title) or term.session_id:sub(1, 8)),
+    "",
+    "  Forking…",
+    "  " .. label .. " is making a copy of this conversation; the agent moves onto it.",
+  }, nil, "forking")
+  local center = pane_win("center")
+  vim.defer_fn(function()
+    local still = registry.get(term.session_id) == term and not term.exited
+    local shown = center and vim.api.nvim_win_is_valid(center) and vim.api.nvim_win_get_buf(center) or nil
+    if not still or shown ~= state.notice_buf or state.notice_kind ~= "forking" then
+      return
+    end
+    vim.notify(
+      "ClaudeCode: " .. label .. " did not fork the conversation; the agent carries on in it (run /fork to branch)",
+      vim.log.levels.WARN
+    )
+    registry.show(term.session_id, center)
+    M.redraw()
+  end, M.FORK_WAIT_MS)
+end
+
 ---What selecting a session does to the centre pane.
 ---
 ---A live conversation is swapped in at once, which costs nothing. A stopped one
@@ -2991,6 +3030,7 @@ function M.select(session_id)
   end
   clear_start_prompt()
   M.bind_terminal_keys(term.bufnr)
+  await_fork(term)
   M.redraw()
 end
 
@@ -3170,6 +3210,7 @@ function M.resume_as(session_id, name)
     M.bind_terminal_keys(term.bufnr)
     model.select(session_id)
     model.refresh_list()
+    await_fork(term)
     M.redraw()
   end
 

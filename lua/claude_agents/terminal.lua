@@ -333,7 +333,7 @@ M._no_proxy_with_loopback = no_proxy_with_loopback
 ---@param instance table? Server instance this launch should talk to. Defaults to
 ---       the current tab's; agents mode passes its own so each agent connects to
 ---       its own server rather than sharing the tab's.
----@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil }|nil
+---@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil, fork: boolean|nil }|nil
 ---       Which launch profile to run under (`profiles.resolve`: else the one the
 ---       resumed conversation last used, else `profiles.default`); the
 ---       conversation an agent launch names, and what a new one is called —
@@ -395,6 +395,7 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       session_id = launch and launch.session_id,
       name = launch and launch.name,
       model = launch and launch.model,
+      fork = launch and launch.fork,
     })
   end
 
@@ -1137,7 +1138,7 @@ end
 ---the providers hold exactly one terminal per tabpage, and agents mode runs
 ---several in one tab.
 ---@param cmd_args string? Extra arguments (e.g. "--resume <id>").
----@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, session_id: string?, name: string? }|nil
+---@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, session_id: string?, name: string?, fork: boolean? }|nil
 ---@return string cmd_string
 ---@return table env_table
 ---@return table effective_config The resolved terminal config, including the spawn cwd.
@@ -1152,7 +1153,7 @@ function M.build_launch(cmd_args, opts)
     cmd_args,
     effective_config,
     opts.instance,
-    { profile = opts.profile, session_id = opts.session_id, name = opts.name }
+    { profile = opts.profile, session_id = opts.session_id, name = opts.name, fork = opts.fork }
   )
   return cmd_string, env_table, effective_config, profile
 end

@@ -38,6 +38,19 @@ local tab_ids, pending_tab, pending = state.tab_ids, state.pending_tab, state.pe
 ---@type table<string, string>
 local settings_files = {}
 
+--- The launch built for a tab's terminal, until its process ends. A terminal
+--- toggle rebuilds the command while that process runs; the rebuild names the
+--- same launch and its settings file rather than minting another of each.
+---@type table<integer, string>
+local tab_launch = {}
+
+local forget_tab = M.forget_tab
+---@param tab integer
+function M.forget_tab(tab)
+  tab_launch[tab] = nil
+  forget_tab(tab)
+end
+
 --- Extra env contributors (e.g. Phase 6's `antigravity/mcp.lua`).
 ---@type (fun(ctx: table): table<string, string>|nil)[]
 local contributors = {}
@@ -165,6 +178,7 @@ end
 ---@field session_id string|nil
 ---@field name string|nil
 ---@field model string|nil
+---@field fork boolean|nil An agent in fork mode: leave the resumed conversation for a copy.
 
 ---Build an Antigravity launch command and environment.
 ---@param cmd_args string|nil
@@ -179,6 +193,7 @@ function M.build(cmd_args, ctx)
 
   local resume_id = nil
   local launch_id = nil
+  local toggled = false
   if args.target then
     if antigravity().is_pending_id(args.target) then
       launch_id = args.target
@@ -191,7 +206,11 @@ function M.build(cmd_args, ctx)
     end
   elseif ctx.for_tab then
     local existing = tab_ids[tab]
-    if existing and antigravity().is_uuid(existing) then
+    if tab_launch[tab] then
+      -- The tab's process still runs (a toggle): the same launch.
+      launch_id, toggled = tab_launch[tab], true
+      resume_id = existing and antigravity().is_uuid(existing) and existing or nil
+    elseif existing and antigravity().is_uuid(existing) then
       resume_id = existing
       launch_id = existing
     else
@@ -284,7 +303,7 @@ function M.build(cmd_args, ctx)
       type = "command",
       command = quote(nvim_bin) .. " --headless -u NONE -l " .. quote(M.title_script_path()),
     }
-    local settings_path = M._write_settings(merged)
+    local settings_path = toggled and settings_files[launch_id] or M._write_settings(merged)
     if settings_path then
       cmd[#cmd + 1] = "--settings"
       cmd[#cmd + 1] = shell_word(settings_path)
@@ -315,6 +334,9 @@ function M.build(cmd_args, ctx)
   if ctx.for_tab and resume_id then
     tab_ids[tab] = resume_id
   end
+  if ctx.for_tab then
+    tab_launch[tab] = launch_id
+  end
   state.record(launch_id, {
     tab = tab,
     for_tab = ctx.for_tab,
@@ -323,8 +345,14 @@ function M.build(cmd_args, ctx)
     profile = profile_name,
     conversation_id = resume_id,
     -- The bridge binds a launch to its conversation once it is reported; a
-    -- resumed one is known now.
-    track = { conversation_id = resume_id, profile = profile_name },
+    -- resumed one is known now. A new agent's name and a fork are typed into
+    -- the TUI by the bridge (the CLI has no flag for either).
+    track = {
+      conversation_id = resume_id,
+      profile = profile_name,
+      rename = not resume_id and ctx.name or nil,
+      fork_from = ctx.fork and resume_id or nil,
+    },
   })
 
   return table.concat(cmd, " "), env, profile_name
@@ -338,6 +366,7 @@ function M.ended(launch_id, opts)
   if opts.tab then
     tab_ids[opts.tab] = nil
     pending_tab[opts.tab] = nil
+    tab_launch[opts.tab] = nil
   end
   if launch_id then
     pending[launch_id] = nil
@@ -361,7 +390,7 @@ end
 function M._reset()
   M.cleanup()
   state.reset()
-  settings_files, contributors, seq = {}, {}, 0
+  settings_files, contributors, seq, tab_launch = {}, {}, 0, {}
 end
 
 return M

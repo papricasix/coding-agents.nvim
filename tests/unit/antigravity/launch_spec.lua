@@ -212,6 +212,46 @@ describe("launching Antigravity", function()
       expect(bridge.get(AGY_ID)).to_be_nil()
     end)
 
+    it("hands a new agent's name and a fork to the bridge, which types them into the TUI", function()
+      local _, env = launch.build("", ctx({ name = "plan-ag" }))
+      local fresh = env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+      launch.started(fresh, { agent_key = "k1" })
+      expect(bridge.get(fresh).rename).to_be("plan-ag")
+      expect(bridge.get(fresh).fork_from).to_be_nil()
+
+      launch.build("--conversation " .. AGY_ID, ctx({ session_id = AGY_ID, fork = true, name = "not-for-a-resume" }))
+      launch.started(AGY_ID, { agent_key = "k2" })
+      expect(bridge.get(AGY_ID).fork_from).to_be(AGY_ID)
+      expect(bridge.get(AGY_ID).rename).to_be_nil()
+    end)
+
+    it("names the running launch and its settings file again on a toggle, until the terminal closes", function()
+      local tab = vim.api.nvim_get_current_tabpage()
+      local buf = vim.api.nvim_create_buf(false, true)
+      local _, env1 = launch.build("", ctx({ for_tab = true }))
+      local first = env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+      launch.tab_started(tab, buf)
+
+      -- Before the first prompt: the placeholder launch, not another one.
+      local cmd2, env2 = launch.build("", ctx({ for_tab = true }))
+      expect(env2.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID).to_be(first)
+      expect(#written_settings).to_be(1)
+      assert_contains(cmd2, written_settings[1].path)
+
+      -- After it: still that launch (its process runs), now naming the conversation.
+      bridge.ingest_title(vim.json.encode({ conversation_id = AGY_ID, agent_state = "idle" }), tab, "", first)
+      local cmd3, env3 = launch.build("", ctx({ for_tab = true }))
+      expect(env3.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID).to_be(first)
+      expect(#written_settings).to_be(1)
+      assert_contains(cmd3, "--conversation " .. AGY_ID)
+
+      -- The terminal closed: the next build is a launch of its own.
+      launch.ended(first, { tab = tab })
+      local _, env4 = launch.build("", ctx({ for_tab = true }))
+      assert.are_not.equal(first, env4.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID)
+      expect(#written_settings).to_be(2)
+    end)
+
     it("resumes a persisted tab conversation from session_state when present on disk", function()
       local tab = vim.api.nvim_get_current_tabpage()
       session_state.setup({ session_persistence = "external" })

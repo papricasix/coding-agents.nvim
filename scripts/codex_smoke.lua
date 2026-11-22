@@ -266,6 +266,20 @@ if mode == "fake" then
         },
       },
     },
+    {
+      -- A command that runs a while, to be seen running in the agents view.
+      match = "smoke slow prompt",
+      items = {
+        {
+          type = "function_call",
+          id = "fc_slow",
+          status = "completed",
+          call_id = "call_slow_1",
+          name = "exec_command",
+          arguments = vim.json.encode({ cmd = "sleep 4; echo slept", yield_time_ms = 15000 }),
+        },
+      },
+    },
   })
   local home = vim.fn.tempname() .. "-codex-home"
   vim.fn.mkdir(home, "p")
@@ -575,6 +589,11 @@ end)
 check("Tasks marks the actual Codex child finished while its parent stays open", finished_child)
 local child_row = task_rows[1]
 check("Tasks shows the child's task name", child_row and (child_row.description or ""):find("smoke_child", 1, true))
+check(
+  "Tasks counts the child's tokens",
+  child_row and type(child_row.tokens) == "number" and child_row.tokens > 0,
+  child_row and tostring(child_row.tokens)
+)
 local later = tasks.rows(store.path(thread), { live = true, now = os.time() + 3600 })[1]
 check(
   "the completed child's runtime stays bounded and does not keep counting",
@@ -596,6 +615,40 @@ local renamed = wait(6000, function()
   return sum and sum.title == "Codex renamed smoke"
 end)
 check("a TUI rename updates the sessions title without a new turn", renamed)
+
+-- 2b. A command that runs a while: the agents view shows it running, though
+-- the rollout records a call only once it has finished.
+local function slow_calls()
+  local folded
+  require("claude_agents.agents.transcript").summary(store.path(thread), function(value)
+    folded = value
+  end)
+  local found = {}
+  for _, event in ipairs(folded and folded.events or {}) do
+    if event.tool == "Bash" and type(event.label) == "string" and event.label:find("sleep 4", 1, true) then
+      found[#found + 1] = event
+    end
+  end
+  return found
+end
+trail = {}
+type_prompt(
+  tab_buf,
+  mode == "fake" and "smoke slow prompt" or "Run the shell command `sleep 4; echo slept`, then reply done."
+)
+local running_seen = wait(mode == "fake" and 20000 or 90000, function()
+  local calls = slow_calls()
+  return (calls[1] and calls[1].status == "running") or trail.Stop == true
+end) and slow_calls()[1] and slow_calls()[1].status == "running"
+check("a command still running shows as running in the agents view", running_seen, vim.inspect(slow_calls()))
+wait(mode == "fake" and 20000 or 90000, function()
+  return trail.Stop == true or trail.StopFailure == true
+end)
+local settled = wait(5000, function()
+  local calls = slow_calls()
+  return #calls == 1 and calls[1].status == "done"
+end)
+check("once finished it is one row, done", settled, vim.inspect(slow_calls()))
 
 if vim.env.CODEX_SMOKE_CAPTURE and vim.env.CODEX_SMOKE_CAPTURE ~= "" then
   vim.fn.writefile(vim.api.nvim_buf_get_lines(tab_buf, 0, -1, false), vim.env.CODEX_SMOKE_CAPTURE)
@@ -740,6 +793,36 @@ local deleted = wait(10000, function()
   return codex.rollout_path(agent_thread) == nil
 end)
 check("an agent's thread that saw no prompt is deleted when it stops", deleted)
+
+-- 4b. Deleting from the agents view: refused while a TUI here follows the
+-- thread, or while a process other than this Neovim's Codex server has its
+-- rollout open (a Codex running elsewhere).
+local ok_follow, follow_err = store.delete(store.path(thread))
+check(
+  "deleting a thread a TUI here follows is refused",
+  ok_follow == false and tostring(follow_err):find("active", 1, true) ~= nil,
+  follow_err
+)
+local spare_err, spare = require("claude_agents.codex.threads").create_sync({ cwd = project, name = "smoke delete" })
+local spare_rollout = spare and codex.rollout_path(spare)
+check("a thread to delete was made", spare_rollout ~= nil, spare_err)
+local holder = spare_rollout and vim.fn.jobstart({ "tail", "-f", spare_rollout }) or -1
+wait(500, function()
+  return false
+end)
+store._reset()
+local ok_held, held_err = store.delete(store.path(spare))
+check(
+  "deleting a thread another process holds open is refused",
+  ok_held == false and tostring(held_err):find("running Codex", 1, true) ~= nil,
+  held_err
+)
+pcall(vim.fn.jobstop, holder)
+vim.fn.jobwait({ holder }, 2000)
+local ok_free, free_err = store.delete(store.path(spare))
+check("once nothing else holds it, the thread is deleted", ok_free == true and wait(5000, function()
+  return codex.rollout_path(spare) == nil
+end), free_err)
 
 -- 5. Attach an agent to the tab's thread, then close each independently.
 local attached, attach_err = registry.launch(thread, {

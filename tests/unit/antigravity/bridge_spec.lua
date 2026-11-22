@@ -584,4 +584,61 @@ describe("Antigravity live event bridge", function()
       expect(#interrupts).to_be(1)
     end)
   end)
+
+  describe("typing what the CLI takes no flag for", function()
+    local typed
+    local CID = "11111111-1111-4111-8111-111111111111"
+    local FORKED = "22222222-2222-4222-8222-222222222222"
+    local function title(launch, cid, state)
+      bridge.ingest_title(_G.json_encode({ conversation_id = cid, agent_state = state }), 1, "k1", launch)
+    end
+    before_each(function()
+      typed = {}
+      bridge._send_keys = function(entry, text)
+        typed[#typed + 1] = { launch = entry.launch_id, text = text, at = clock }
+        return true
+      end
+    end)
+
+    it("names a new agent with /rename once its first turn has made the conversation", function()
+      bridge.track("agy_pending_1", { agent_key = "k1", kind = "agent", rename = "plan-ag" })
+      title("agy_pending_1", "", "idle")
+      expect(#typed).to_be(0)
+      title("agy_pending_1", CID, "working")
+      expect(#typed).to_be(0)
+      title("agy_pending_1", CID, "idle")
+      expect(#typed).to_be(1)
+      expect(typed[1].text).to_be("/rename plan-ag")
+      run_timers()
+      expect(typed[2].text).to_be("\r")
+      expect(typed[2].at).to_be(bridge.RENAME_ENTER_MS)
+      -- Once per launch.
+      title("agy_pending_1", CID, "working")
+      title("agy_pending_1", CID, "idle")
+      run_timers()
+      expect(#typed).to_be(2)
+    end)
+
+    it("forks a resumed conversation once idle in it, and follows the copy", function()
+      bridge.track(CID, { agent_key = "k1", kind = "agent", conversation_id = CID, fork_from = CID })
+      title(CID, CID, "idle")
+      expect(typed[1].text).to_be("/fork")
+      run_timers()
+      expect(typed[2].text).to_be("\r")
+      expect(typed[2].at).to_be(bridge.FORK_ENTER_MS)
+      title(CID, FORKED, "idle")
+      expect(bridge.get(CID).conversation_id).to_be(FORKED)
+      local starts = events("SessionStart")
+      expect(starts[#starts].source).to_be("clear")
+      expect(starts[#starts].session_id).to_be(FORKED)
+      expect(#typed).to_be(2)
+    end)
+
+    it("types nothing for a launch that asked for neither", function()
+      bridge.track(CID, { agent_key = "k1", kind = "agent", conversation_id = CID })
+      title(CID, CID, "idle")
+      run_timers()
+      expect(#typed).to_be(0)
+    end)
+  end)
 end)

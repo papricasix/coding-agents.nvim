@@ -96,7 +96,8 @@ describe("Codex live events", function()
       end
     end
     assert.equals(2, #asked)
-    assert.equals("call_patch_1:1", asked[2].tool_use_id)
+    -- Named as the rollout names it: the item within its turn.
+    assert.equals("01a1da54-15d0-73d0-992b-f11e727fa38e:call_patch_1:1", asked[2].tool_use_id)
     assert.equals("Edit", asked[2].tool_name)
     assert.equals("/proj/a.txt", asked[2].tool_input.file_path)
     -- Answered at once: well inside the window where an unnamed call counts as
@@ -105,6 +106,7 @@ describe("Codex live events", function()
     bridge.handle("serverRequest/resolved", { threadId = thread, requestId = 0 })
     bridge.handle("item/completed", {
       threadId = thread,
+      turnId = "01a1da54-15d0-73d0-992b-f11e727fa38e",
       item = {
         type = "fileChange",
         id = "call_patch_1",

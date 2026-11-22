@@ -666,18 +666,50 @@ describe("agents.registry", function()
       expect(started[1].id).to_be(AGY_ID)
     end)
 
-    it("notifies and resumes normally when resume_mode is fork", function()
+    it("resumes and hands fork mode to the launch, which forks inside the TUI", function()
       package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      local notes = {}
-      local real_notify = vim.notify
-      vim.notify = function(msg)
-        notes[#notes + 1] = msg
+      local terminal = package.loaded["claude_agents.terminal"]
+      local build, built = terminal.build_launch, {}
+      terminal.build_launch = function(cmd_args, opts)
+        built[#built + 1] = opts
+        return build(cmd_args, opts)
       end
-      registry.launch(AGY_ID, { win = 1000, tab = 1, resume = true })
-      vim.notify = real_notify
+      local term = registry.launch(AGY_ID, { win = 1000, tab = 1, resume = true })
+      terminal.build_launch = build
       local cmd = table.concat(spawned[1].cmd, " ")
       expect(cmd:find("--conversation " .. AGY_ID, 1, true) ~= nil).to_be_true()
-      assert_contains(notes[1] or "", "/fork")
+      expect(built[1].fork).to_be_true()
+      expect(term.forking).to_be_true()
+    end)
+
+    it("hands a new agent's name to the launch and never forks it", function()
+      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      local terminal = package.loaded["claude_agents.terminal"]
+      local build, built = terminal.build_launch, {}
+      terminal.build_launch = function(cmd_args, opts)
+        built[#built + 1] = opts
+        return build(cmd_args, opts)
+      end
+      local term = registry.launch(PENDING, { win = 1000, tab = 1, name = "plan-ag" })
+      terminal.build_launch = build
+      expect(built[1].name).to_be("plan-ag")
+      expect(built[1].fork).to_be(nil)
+      expect(term.forking).to_be(nil)
+    end)
+
+    it("types into an agent's terminal by its launch key", function()
+      local term = registry.launch(PENDING, { win = 1000, tab = 1 })
+      local sent = {}
+      local chansend = vim.fn.chansend
+      vim.fn.chansend = function(job, text)
+        sent[#sent + 1] = { job, text }
+        return #text
+      end
+      expect(registry.send_keys(term.agent_key, "/rename x")).to_be_true()
+      expect(registry.send_keys("nobody", "x")).to_be_false()
+      vim.fn.chansend = chansend
+      expect(sent[1][1]).to_be(term.jobid)
+      expect(sent[1][2]).to_be("/rename x")
     end)
 
     it("winds the launch down using launch_id when stopped", function()

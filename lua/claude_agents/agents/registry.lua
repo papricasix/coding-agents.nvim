@@ -276,12 +276,19 @@ function M.launch(session_id, opts)
       flag = flag .. " --name=" .. utils.shell_quote(name)
     end
   end
+  -- A CLI that forks inside its TUI is handed fork mode to carry out itself.
+  local fork_in_tui = other
+    and desc.forks_in_tui
+    and opts.resume == true
+    and target_id == session_id
+    and agents_opts().resume_mode == "fork"
   local ok_cmd, cmd_string, env_table, effective, profile = pcall(terminal.build_launch, flag, {
     cwd = cwd,
     instance = instance,
     profile = opts.profile,
     session_id = target_id,
     name = other and desc.names_at_launch and name or nil,
+    fork = fork_in_tui or nil,
   })
   if not ok_cmd then
     claudecode.stop_agent_instance(session_id)
@@ -386,6 +393,8 @@ function M.launch(session_id, opts)
     term.backend = backend
     term.target_id = target_id ~= session_id and target_id or nil
     term.launch_id = launch_id
+    -- Moves onto a copy of the conversation once the TUI has forked it.
+    term.forking = fork_in_tui or nil
     pcall(function()
       require(desc.launch).started(target_id, { agent_key = agent_key })
     end)
@@ -473,6 +482,20 @@ function M.rekey(agent_key, session_id, opts)
 
   logger.debug("agents", "agent", agent_key, "moved from", previous, "to", session_id)
   return previous
+end
+
+---Type into a running agent's terminal, as the user would. For a CLI that
+---takes a name or a fork only as a slash command in its TUI (Antigravity).
+---@param agent_key string The launch's key (`CLAUDECODE_AGENT_ID`).
+---@param text string
+---@return boolean sent
+function M.send_keys(agent_key, text)
+  local term = agent_key and by_agent[agent_key] or nil
+  if not term or term.exited or not term.jobid then
+    return false
+  end
+  local ok, sent = pcall(vim.fn.chansend, term.jobid, text)
+  return ok and sent ~= 0
 end
 
 ---Record what a running agent's conversation is called now.

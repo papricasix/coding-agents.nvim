@@ -7,6 +7,12 @@ local M = { PREFIX = "codex://" }
 local stores, locations, children, titles = {}, {}, {}, {}
 local scanned_at, index_stamp = nil, nil
 
+--- Calls the live bridge heard start that the rollout has not recorded: a
+--- rollout writes an item only once it completes. Per thread, oldest first:
+--- `{ order = { call id… }, by_id = { [call id] = { id, name, input, ts } } }`.
+--- Kept outside the store so a rebuilt store writes them again.
+local running = {}
+
 local function rollouts()
   return require("claude_agents.codex.rollouts")
 end
@@ -39,7 +45,55 @@ M._io = {
     return line
   end,
   now = os.time,
+  -- The processes that have a file open (`lsof -t`); none where it cannot be
+  -- asked.
+  holders = function(path)
+    if vim.fn.executable("lsof") ~= 1 then
+      return {}
+    end
+    local ok, out = pcall(vim.fn.system, { "lsof", "-t", "--", path })
+    local pids = {}
+    if ok and vim.v.shell_error == 0 then
+      for pid in (out or ""):gmatch("%d+") do
+        pids[#pids + 1] = tonumber(pid)
+      end
+    end
+    return pids
+  end,
+  parent = function(pid)
+    local ok, out = pcall(vim.fn.system, { "ps", "-o", "ppid=", "-p", tostring(pid) })
+    return ok and vim.v.shell_error == 0 and tonumber((out or ""):match("%d+")) or nil
+  end,
 }
+
+---Whether a process other than this Neovim's Codex server has `path` open: a
+---Codex running elsewhere that loaded the thread (the server that loaded a
+---thread keeps its rollout open; a TUI never does). The server counts with
+---its descendants, since npm's `codex` is a Node wrapper around the binary.
+---@param path string
+---@return boolean
+local function held_elsewhere(path)
+  local holders = M._io.holders and M._io.holders(path) or {}
+  if #holders == 0 then
+    return false
+  end
+  local ok, server = pcall(require, "claude_agents.codex.server")
+  local own = ok and server.pid() or nil
+  for _, pid in ipairs(holders) do
+    local ours, at, depth = false, pid, 0
+    while own and at and at > 1 and depth < 8 do
+      if at == own then
+        ours = true
+        break
+      end
+      at, depth = M._io.parent and M._io.parent(at) or nil, depth + 1
+    end
+    if not ours then
+      return true
+    end
+  end
+  return false
+end
 
 -- A compressed rollout (`.jsonl.zst`) is read as its decompressed text, its
 -- size that text's, so the incremental fold below reads it like any other;
@@ -187,6 +241,38 @@ local function task_ended(store, payload, timestamp, status)
   base.task_notification(store, store.id, status, timestamp, "Codex", duration)
 end
 
+---@param thread string
+---@param call_id string
+local function forget_running(thread, call_id)
+  local queue = running[thread]
+  if not queue or not queue.by_id[call_id] then
+    return
+  end
+  queue.by_id[call_id] = nil
+  for index, id in ipairs(queue.order) do
+    if id == call_id then
+      table.remove(queue.order, index)
+      break
+    end
+  end
+  if #queue.order == 0 then
+    running[thread] = nil
+  end
+end
+
+---Write the calls still running that this store has no line for yet.
+---@param store table
+local function write_running(store)
+  local queue = running[store.id]
+  for _, id in ipairs(queue and queue.order or {}) do
+    local call = queue.by_id[id]
+    if not store.started[id] then
+      store.started[id] = true
+      message(store, "assistant", { { type = "tool_use", id = id, name = call.name, input = call.input } }, call.ts)
+    end
+  end
+end
+
 local function fold(store, record)
   local payload = record.payload or {}
   store.records = store.records + 1
@@ -195,9 +281,37 @@ local function fold(store, record)
     return
   end
   if record.type == "event_msg" and payload.type == "turn_aborted" then
+    -- The marker closes every call still open, the running ones included.
+    running[store.id] = nil
     message(store, "user", require("claude_agents.agents.transcript").INTERRUPT_MARKER .. "]", record.timestamp)
     if store.is_child then
       task_ended(store, payload, record.timestamp, "cancelled")
+    end
+    return
+  end
+  if record.type == "event_msg" and payload.type == "token_count" then
+    -- What the latest request cost, as Claude's `usage` on an assistant line
+    -- of its own: a subagent's running count is its newest turn's. Codex's
+    -- `input_tokens` include the cached ones, so they are taken out of it.
+    local info = type(payload.info) == "table" and payload.info or {}
+    local last = type(info.last_token_usage) == "table" and info.last_token_usage or nil
+    if last then
+      local cached = tonumber(last.cached_input_tokens) or 0
+      local written = tonumber(last.cache_write_input_tokens) or 0
+      write(store, {
+        type = "assistant",
+        timestamp = record.timestamp,
+        message = {
+          role = "assistant",
+          content = {},
+          usage = {
+            input_tokens = math.max(0, (tonumber(last.input_tokens) or 0) - cached - written),
+            cache_read_input_tokens = cached,
+            cache_creation_input_tokens = written,
+            output_tokens = tonumber(last.output_tokens) or 0,
+          },
+        },
+      })
     end
     return
   end
@@ -260,7 +374,12 @@ local function fold(store, record)
       if call.name == "Task" then
         note_child(store, item, call.id, ts)
       end
-      message(store, "assistant", { { type = "tool_use", id = call.id, name = call.name, input = call.input } }, ts)
+      forget_running(store.id, call.id)
+      -- A call written when it started has its line already; only its result
+      -- is new.
+      if not store.started[call.id] then
+        message(store, "assistant", { { type = "tool_use", id = call.id, name = call.name, input = call.input } }, ts)
+      end
       message(store, "user", {
         {
           type = "tool_result",
@@ -303,6 +422,7 @@ function M.refresh(id, cb)
       offset = 0,
       parts = {},
       seen = {},
+      started = {},
       records = 0,
       legacy = {},
       gen = store and store.gen + 1 or 1,
@@ -322,6 +442,8 @@ function M.refresh(id, cb)
     end
     store.offset = store.offset + #complete
   end
+  -- After everything the rollout holds, which completed before these started.
+  write_running(store)
   if titles[id] and titles[id] ~= store.title then
     store.title = titles[id]
     write(store, { type = "ai-title", aiTitle = store.title, sessionId = id })
@@ -357,12 +479,67 @@ base.install(M, {
 function M.outdated(path)
   local id = M.id_of(path)
   local store, loc = stores[id], locations[id]
-  return not store or not loc or stamp(store.st) ~= stamp(rollout_stat(loc.path))
+  if not store or not loc or stamp(store.st) ~= stamp(rollout_stat(loc.path)) then
+    return true
+  end
+  for _, call_id in ipairs(running[id] and running[id].order or {}) do
+    if not store.started[call_id] then
+      return true
+    end
+  end
+  return false
+end
+
+---A call the live bridge heard start (`item/started`): shown running until the
+---rollout records the completed item, which adds only its result.
+---@param thread string
+---@param call { id: string, name: string, input: table }
+---@param started_ms number|nil When it started, epoch milliseconds.
+function M.note_started(thread, call, started_ms)
+  if type(thread) ~= "string" or type(call) ~= "table" or type(call.id) ~= "string" then
+    return
+  end
+  local queue = running[thread] or { order = {}, by_id = {} }
+  if queue.by_id[call.id] then
+    return
+  end
+  local ms = type(started_ms) == "number" and started_ms or (M._io.now() * 1000)
+  queue.by_id[call.id] = {
+    name = call.name,
+    input = call.input,
+    ts = os.date("!%Y-%m-%dT%H:%M:%S", math.floor(ms / 1000)) .. string.format(".%03dZ", math.floor(ms % 1000)),
+  }
+  queue.order[#queue.order + 1] = call.id
+  running[thread] = queue
+end
+
+---The bridge heard the call complete: the rollout has (or will have) both its
+---lines, so it need not be written as started any more.
+---@param thread string
+---@param call_id string
+function M.note_finished(thread, call_id)
+  forget_running(thread, call_id)
+end
+
+---A turn ended: nothing it started is still running.
+---@param thread string
+function M.note_turn_ended(thread)
+  running[thread] = nil
 end
 function M.delete(path)
   local id = M.id_of(path)
   if not id then
     return false, "not a Codex thread"
+  end
+  local ok_bridge, bridge = pcall(require, "claude_agents.codex.bridge")
+  local ok_reg, registry = pcall(require, "claude_agents.agents.registry")
+  if (ok_bridge and bridge.get(id)) or (ok_reg and registry.is_live(id)) then
+    return false, "cannot delete an active Codex thread; close it first"
+  end
+  scan()
+  local loc = locations[id]
+  if loc and held_elsewhere(loc.path) then
+    return false, "cannot delete a Codex thread that is open in a running Codex; close it first"
   end
   local err = require("claude_agents.codex.server").request_sync("thread/delete", { threadId = id })
   if err then
@@ -372,7 +549,7 @@ function M.delete(path)
   return true
 end
 function M._reset()
-  stores, locations, children, titles = {}, {}, {}, {}
+  stores, locations, children, titles, running = {}, {}, {}, {}, {}
   scanned_at, index_stamp = nil, nil
 end
 return M

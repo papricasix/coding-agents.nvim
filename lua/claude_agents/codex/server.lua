@@ -499,6 +499,16 @@ function M.status()
   return { status = state.status, socket = M.socket_path(), err = state.err, job = state.job }
 end
 
+---The server process's id, while it runs.
+---@return integer|nil
+function M.pid()
+  if not state.job then
+    return nil
+  end
+  local ok, pid = pcall(vim.fn.jobpid, state.job)
+  return ok and type(pid) == "number" and pid > 0 and pid or nil
+end
+
 ---Whether the server is up and connected.
 ---@return boolean
 function M.is_ready()

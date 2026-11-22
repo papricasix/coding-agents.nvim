@@ -26,6 +26,26 @@ M._find_thread = function(prefix)
   return ok and id or nil
 end
 
+---An item as the rollout store names it: within its turn (`<turn id>:<item
+---id>`), since an item id repeats across turns. A call reported live then
+---carries the id its transcript line will, which is what lets the agents view
+---let go of an edit it counted from the live report (`transcript.provisional`)
+---and fill in a running call's result.
+---@param item table A normalized item.
+---@param turn_id string|nil
+---@return table
+function M.within_turn(item, turn_id)
+  if type(item.id) ~= "string" or type(turn_id) ~= "string" or turn_id == "" then
+    return item
+  end
+  local named = {}
+  for key, value in pairs(item) do
+    named[key] = value
+  end
+  named.id = turn_id .. ":" .. item.id
+  return named
+end
+
 local function each_owner(id, fn)
   local entry = tracked[id]
   for _, owner in pairs(entry and entry.owners or {}) do
@@ -262,14 +282,22 @@ function M.handle(method, params)
         child(id, child_id)
       end
     end
-    local calls = tools.calls(item, M.get(id).cwd)
+    local calls = tools.calls(M.within_turn(item, params.turnId), M.get(id).cwd)
     if type(item.id) == "string" and calls[1] then
       -- What an approval request for this item is about: it names only the
       -- item, while the item's calls are reported as `<item id>[:<n>]`.
       entry.items = entry.items or {}
       entry.items[item.id] = calls[1]
     end
+    local ok_store, store = pcall(require, "claude_agents.agents.codex_store")
     for _, call in ipairs(calls) do
+      -- A rollout records an item only once it completes; the store shows the
+      -- call running from here until it does.
+      if ok_store and method == "item/started" then
+        store.note_started(id, call, item.startedAtMs or params.startedAtMs)
+      elseif ok_store then
+        store.note_finished(id, call.id)
+      end
       dispatch(id, {
         hook_event_name = method == "item/started" and "PreToolUse" or "PostToolUse",
         tool_name = call.name,
@@ -341,6 +369,9 @@ function M.handle(method, params)
     entry.waiting = false
     entry.active = false
     entry.items = nil
+    pcall(function()
+      require("claude_agents.agents.codex_store").note_turn_ended(id)
+    end)
     local status = (params.turn or {}).status
     each_owner(id, function(owner)
       if id ~= owner.root then
