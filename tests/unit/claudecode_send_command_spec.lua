@@ -11,14 +11,14 @@ describe("ClaudeCodeSend Command Range Functionality", function()
 
   before_each(function()
     -- Reset package cache
-    package.loaded["claude_agents"] = nil
-    package.loaded["claude_agents.selection"] = nil
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.server.init"] = nil
-    package.loaded["claude_agents.lockfile"] = nil
-    package.loaded["claude_agents.config"] = nil
-    package.loaded["claude_agents.logger"] = nil
-    package.loaded["claude_agents.diff"] = nil
+    package.loaded["coding_agents"] = nil
+    package.loaded["coding_agents.selection"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.server.init"] = nil
+    package.loaded["coding_agents.claude.lockfile"] = nil
+    package.loaded["coding_agents.config"] = nil
+    package.loaded["coding_agents.logger"] = nil
+    package.loaded["coding_agents.diff"] = nil
 
     -- Mock vim API
     _G.vim = {
@@ -126,19 +126,19 @@ describe("ClaudeCodeSend Command Range Functionality", function()
     -- Setup require mocks BEFORE requiring claudecode
     original_require = _G.require
     _G.require = function(module_name)
-      if module_name == "claude_agents.selection" then
+      if module_name == "coding_agents.selection" then
         return mock_selection_module
-      elseif module_name == "claude_agents.terminal" then
+      elseif module_name == "coding_agents.terminal" then
         return mock_terminal
-      elseif module_name == "claude_agents.server.init" then
+      elseif module_name == "coding_agents.server.init" then
         return mock_server
-      elseif module_name == "claude_agents.lockfile" then
+      elseif module_name == "coding_agents.claude.lockfile" then
         return mock_lockfile
-      elseif module_name == "claude_agents.config" then
+      elseif module_name == "coding_agents.config" then
         return mock_config
-      elseif module_name == "claude_agents.logger" then
+      elseif module_name == "coding_agents.logger" then
         return mock_logger
-      elseif module_name == "claude_agents.diff" then
+      elseif module_name == "coding_agents.diff" then
         return mock_diff
       else
         return original_require(module_name)
@@ -146,7 +146,7 @@ describe("ClaudeCodeSend Command Range Functionality", function()
     end
 
     -- Load and setup claudecode
-    claudecode = require("claude_agents")
+    claudecode = require("coding_agents")
     claudecode.setup({})
 
     -- Manually set server state for testing

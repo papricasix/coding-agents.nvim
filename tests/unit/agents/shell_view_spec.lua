@@ -8,9 +8,9 @@ describe("agents.shell_view", function()
     if vim and vim._mock and vim._mock.reset then
       vim._mock.reset()
     end
-    package.loaded["claude_agents.agents.shell_view"] = nil
-    package.loaded["claude_agents.agents.ansi"] = nil
-    view = require("claude_agents.agents.shell_view")
+    package.loaded["coding_agents.agents.shell_view"] = nil
+    package.loaded["coding_agents.agents.ansi"] = nil
+    view = require("coding_agents.agents.shell_view")
   end)
 
   describe("paths", function()

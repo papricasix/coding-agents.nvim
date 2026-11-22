@@ -107,20 +107,20 @@ describe("Antigravity live event bridge", function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
     for _, name in ipairs({
-      "claude_agents.antigravity",
-      "claude_agents.antigravity.bridge",
-      "claude_agents.antigravity.launch",
-      "claude_agents.antigravity.tools",
+      "coding_agents.antigravity",
+      "coding_agents.antigravity.bridge",
+      "coding_agents.antigravity.launch",
+      "coding_agents.antigravity.tools",
     }) do
       package.loaded[name] = nil
     end
-    antigravity = require("claude_agents.antigravity")
+    antigravity = require("coding_agents.antigravity")
     antigravity.setup({})
     files, clock = {}, 0
     antigravity._exists = function(path)
       return files[path] ~= nil
     end
-    bridge = require("claude_agents.antigravity.bridge")
+    bridge = require("coding_agents.antigravity.bridge")
     dispatched, plans, interrupts, timers = {}, {}, {}, {}
     bridge._dispatch = function(event, tab, agent_key)
       dispatched[#dispatched + 1] = { event = event, tab = tab, agent_key = agent_key }
@@ -642,7 +642,7 @@ describe("Antigravity live event bridge", function()
     end)
 
     it("ignores a stale empty-cid idle title after SessionStart hook and renames on reviewing too", function()
-      local store = require("claude_agents.agents.antigravity_store")
+      local store = require("coding_agents.agents.antigravity_store")
       local noted, cleared_ids = {}, {}
       local orig_note = store.note_pending_name
       local orig_clear = store.clear_pending_name

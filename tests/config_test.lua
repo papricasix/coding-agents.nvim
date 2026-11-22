@@ -160,9 +160,9 @@ describe("Config module", function()
 
   setup(function()
     -- Reset the module to ensure a clean state for each test
-    package.loaded["claude_agents.config"] = nil
+    package.loaded["coding_agents.config"] = nil
 
-    config = require("claude_agents.config")
+    config = require("coding_agents.config")
   end)
 
   it("should have default values", function()

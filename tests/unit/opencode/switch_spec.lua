@@ -8,19 +8,19 @@ describe("choosing OpenCode", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.config",
-      "claude_agents.profiles",
-      "claude_agents.backend",
-      "claude_agents.opencode",
-      "claude_agents.codex",
-      "claude_agents.session_state",
+      "coding_agents.config",
+      "coding_agents.profiles",
+      "coding_agents.backend",
+      "coding_agents.opencode",
+      "coding_agents.codex",
+      "coding_agents.session_state",
     }) do
       package.loaded[name] = nil
     end
-    config = require("claude_agents.config")
-    profiles = require("claude_agents.profiles")
-    backend = require("claude_agents.backend")
-    opencode = require("claude_agents.opencode")
+    config = require("coding_agents.config")
+    profiles = require("coding_agents.profiles")
+    backend = require("coding_agents.backend")
+    opencode = require("coding_agents.opencode")
     profiles._io = {
       read = function() end,
       write = function()
@@ -40,10 +40,10 @@ describe("choosing OpenCode", function()
       return pcall(config.validate, cfg)
     end
 
-    it("defaults to Claude, with review on for OpenCode and no aliases", function()
+    it("defaults to Claude, with review on for OpenCode and legacy commands enabled", function()
       expect(config.defaults.backend).to_be("claude")
       expect(config.defaults.opencode.review_edits).to_be_true()
-      expect(config.defaults.command_aliases).to_be_false()
+      expect(config.defaults.legacy_commands).to_be_true()
     end)
 
     it("accepts the backends it knows and nothing else", function()
@@ -197,10 +197,10 @@ describe("choosing OpenCode", function()
     local session_state
 
     before_each(function()
-      session_state = require("claude_agents.session_state")
+      session_state = require("coding_agents.session_state")
       session_state.reset()
       session_state.setup({ session_persistence = "external" })
-      package.loaded["claude_agents.opencode.sessions"] = {
+      package.loaded["coding_agents.opencode.sessions"] = {
         resumable = function()
           return true
         end,
@@ -208,7 +208,7 @@ describe("choosing OpenCode", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.opencode.sessions"] = nil
+      package.loaded["coding_agents.opencode.sessions"] = nil
     end)
 
     it("names a tab's OpenCode conversation with an OpenCode id, and keeps it across toggles", function()
@@ -230,7 +230,7 @@ describe("choosing OpenCode", function()
 
   describe("command aliases", function()
     it("names each command without the ClaudeCode prefix", function()
-      local main = require("claude_agents")
+      local main = require("coding_agents")
       expect(main.alias_name("ClaudeCode")).to_be("Agent")
       expect(main.alias_name("ClaudeCodeSend")).to_be("AgentSend")
       expect(main.alias_name("ClaudeCodeAgents")).to_be("Agents")

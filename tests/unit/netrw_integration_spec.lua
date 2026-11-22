@@ -6,11 +6,11 @@ describe("netrw integration", function()
   local mock_vim
 
   local function setup_mocks()
-    package.loaded["claude_agents.integrations"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.integrations"] = nil
+    package.loaded["coding_agents.logger"] = nil
 
     -- Mock logger
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function() end,
       error = function() end,
@@ -77,7 +77,7 @@ describe("netrw integration", function()
 
   before_each(function()
     setup_mocks()
-    integrations = require("claude_agents.integrations")
+    integrations = require("coding_agents.integrations")
   end)
 
   describe("_get_netrw_selection", function()

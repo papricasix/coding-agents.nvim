@@ -10,21 +10,21 @@ describe("Antigravity MCP credentials and attribution", function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
     for _, name in ipairs({
-      "claude_agents.antigravity",
-      "claude_agents.antigravity.mcp",
-      "claude_agents.antigravity.launch",
-      "claude_agents.antigravity.bridge",
-      "claude_agents.opencode.mcp",
-      "claude_agents.request_context",
-      "claude_agents.tools",
-      "claude_agents.tools.init",
+      "coding_agents.antigravity",
+      "coding_agents.antigravity.mcp",
+      "coding_agents.antigravity.launch",
+      "coding_agents.antigravity.bridge",
+      "coding_agents.mcp_http",
+      "coding_agents.request_context",
+      "coding_agents.tools",
+      "coding_agents.tools.init",
     }) do
       package.loaded[name] = nil
     end
-    oc_mcp = require("claude_agents.opencode.mcp")
-    agy_mcp = require("claude_agents.antigravity.mcp")
-    bridge = require("claude_agents.antigravity.bridge")
-    launch = require("claude_agents.antigravity.launch")
+    oc_mcp = require("coding_agents.mcp_http")
+    agy_mcp = require("coding_agents.antigravity.mcp")
+    bridge = require("coding_agents.antigravity.bridge")
+    launch = require("coding_agents.antigravity.launch")
   end)
 
   it("contributes loopback URL and token env vars when open_files endpoint is enabled", function()
@@ -41,9 +41,9 @@ describe("Antigravity MCP credentials and attribution", function()
       }
     end
     local env = agy_mcp.contribution()
-    expect(env.CLAUDECODE_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:43210/mcp")
-    expect(env.CLAUDECODE_ANTIGRAVITY_MCP_TOKEN).to_be("secret-hex-token")
-    assert.is_truthy(env.CLAUDECODE_NVIM_BIN)
+    expect(env.CODING_AGENTS_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:43210/mcp")
+    expect(env.CODING_AGENTS_ANTIGRAVITY_MCP_TOKEN).to_be("secret-hex-token")
+    assert.is_truthy(env.CODING_AGENTS_NVIM_BIN)
 
     -- Wires into launch.build via setup() contributor.
     launch._server_addr = function()
@@ -51,17 +51,17 @@ describe("Antigravity MCP credentials and attribution", function()
     end
     agy_mcp.setup()
     local _, built_env = launch.build("", { for_tab = false, cwd = "/proj", session_id = "agy_pending_1" })
-    expect(built_env.CLAUDECODE_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:43210/mcp")
+    expect(built_env.CODING_AGENTS_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:43210/mcp")
   end)
 
   it("attributes tools/call using antigravity.google/root_conversation_id and launch_id fallback", function()
     local seen_ctx = nil
-    package.loaded["claude_agents.tools.init"] = {
+    package.loaded["coding_agents.tools.init"] = {
       tools = { open_files = {} },
       model_tools = { open_files = {} },
       register_all = function() end,
       handle_invoke = function(_, call)
-        seen_ctx = require("claude_agents.request_context").get()
+        seen_ctx = require("coding_agents.request_context").get()
         return { result = { content = { { type = "text", text = "opened " .. call.name } } } }
       end,
     }
@@ -123,12 +123,12 @@ describe("Antigravity MCP credentials and attribution", function()
     local root = call.params._meta["antigravity.google/root_conversation_id"]
 
     local seen_ctx, seen_name = nil, nil
-    package.loaded["claude_agents.tools.init"] = {
+    package.loaded["coding_agents.tools.init"] = {
       tools = { open_files = {} },
       model_tools = { open_files = {} },
       register_all = function() end,
       handle_invoke = function(_, invoked)
-        seen_ctx, seen_name = require("claude_agents.request_context").get(), invoked.name
+        seen_ctx, seen_name = require("coding_agents.request_context").get(), invoked.name
         return { result = { content = { { type = "text", text = "ok" } } } }
       end,
     }

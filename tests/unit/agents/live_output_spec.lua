@@ -22,8 +22,8 @@ describe("agents.live_output", function()
     if vim and vim._mock and vim._mock.reset then
       vim._mock.reset()
     end
-    package.loaded["claude_agents.agents.live_output"] = nil
-    live = require("claude_agents.agents.live_output")
+    package.loaded["coding_agents.agents.live_output"] = nil
+    live = require("coding_agents.agents.live_output")
     clock = 1000
     live._now = function()
       return clock

@@ -15,22 +15,22 @@ describe("choosing Antigravity", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.config",
-      "claude_agents.profiles",
-      "claude_agents.profile_menu",
-      "claude_agents.backend",
-      "claude_agents.opencode",
-      "claude_agents.codex",
-      "claude_agents.antigravity",
-      "claude_agents.session_state",
-      "claude_agents.status",
+      "coding_agents.config",
+      "coding_agents.profiles",
+      "coding_agents.profile_menu",
+      "coding_agents.backend",
+      "coding_agents.opencode",
+      "coding_agents.codex",
+      "coding_agents.antigravity",
+      "coding_agents.session_state",
+      "coding_agents.status",
     }) do
       package.loaded[name] = nil
     end
-    config = require("claude_agents.config")
-    profiles = require("claude_agents.profiles")
-    backend = require("claude_agents.backend")
-    antigravity = require("claude_agents.antigravity")
+    config = require("coding_agents.config")
+    profiles = require("coding_agents.profiles")
+    backend = require("coding_agents.backend")
+    antigravity = require("coding_agents.antigravity")
     antigravity._exists = function()
       return false
     end
@@ -163,7 +163,7 @@ describe("choosing Antigravity", function()
         return "/should-not-run"
       end
       os.getenv = function(name) -- luacheck: ignore 122
-        if name == "CLAUDECODE_ANTIGRAVITY_HOME" then
+        if name == "CODING_AGENTS_ANTIGRAVITY_HOME" then
           return nil
         end
         if name == "HOME" then
@@ -187,7 +187,7 @@ describe("choosing Antigravity", function()
     it("prefers transcript_full.jsonl over transcript.jsonl under Antigravity's home", function()
       local real_getenv = os.getenv
       os.getenv = function(name) -- luacheck: ignore 122
-        if name == "CLAUDECODE_ANTIGRAVITY_HOME" then
+        if name == "CODING_AGENTS_ANTIGRAVITY_HOME" then
           return "/ag-home/"
         end
         return real_getenv(name)
@@ -281,7 +281,7 @@ describe("choosing Antigravity", function()
     )
 
     it("renders Antigravity profile details in the profile menu trailer", function()
-      local menu = require("claude_agents.profile_menu")
+      local menu = require("coding_agents.profile_menu")
       local lines = menu.render({
         {
           name = "Neon Plan",
@@ -335,7 +335,7 @@ describe("choosing Antigravity", function()
     local session_state
 
     before_each(function()
-      session_state = require("claude_agents.session_state")
+      session_state = require("coding_agents.session_state")
       session_state.reset()
       session_state.setup({ session_persistence = "external" })
       antigravity._exists = function(path)
@@ -367,7 +367,7 @@ describe("choosing Antigravity", function()
 
   describe("status icons", function()
     it("draws a busy Antigravity conversation with Antigravity's spinner and honors antigravity_icons", function()
-      local status = require("claude_agents.status")
+      local status = require("coding_agents.status")
       antigravity.remember_id(AGY_ID)
       status.setup({ status = { icons = { busy = "●" } } })
       expect(status.icon_for_state("busy", CLAUDE_ID)).to_be("●")

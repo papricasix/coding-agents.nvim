@@ -31,9 +31,9 @@ describe("profiles", function()
   before_each(function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.profiles"] = nil
-    profiles = require("claude_agents.profiles")
-    utils = require("claude_agents.utils")
+    package.loaded["coding_agents.profiles"] = nil
+    profiles = require("coding_agents.profiles")
+    utils = require("coding_agents.utils")
     profiles._io = fake_io()
     setup(nil)
   end)
@@ -186,9 +186,9 @@ describe("profiles", function()
     it("remembers which profile a conversation ran under, across a reload", function()
       profiles.remember("id-1", "API key")
       expect(profiles.of("id-1")).to_be("API key")
-      package.loaded["claude_agents.profiles"] = nil
+      package.loaded["coding_agents.profiles"] = nil
       local io_table = profiles._io
-      profiles = require("claude_agents.profiles")
+      profiles = require("coding_agents.profiles")
       profiles._io = io_table
       expect(profiles.of("id-1")).to_be("API key")
     end)

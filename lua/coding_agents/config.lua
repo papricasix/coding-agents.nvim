@@ -1,0 +1,1356 @@
+---@brief [[
+--- Manages configuration for the Claude Code Neovim integration.
+--- Provides default settings, validation, and application of user-defined configurations.
+---@brief ]]
+---@module 'coding_agents.config'
+
+local M = {}
+
+---@type ClaudeCodeConfig
+M.defaults = {
+  port_range = { min = 10000, max = 65535 },
+  auto_start = true,
+  -- Which agent plain launches run: "claude" (the Claude Code CLI), "opencode",
+  -- "codex" (OpenAI Codex) or "antigravity" (Google Antigravity CLI). A launch
+  -- profile with its own `backend` overrides it for that launch, and resuming a
+  -- conversation runs it in the CLI it belongs to.
+  backend = "claude",
+  -- Claude Code, when a launch runs it (see `backend`). Top-level
+  -- `terminal_cmd`, `models`, and `bash_changes` remain supported as fallbacks.
+  claude = {
+    cmd = nil, -- Claude CLI executable, leading arguments allowed (nil = "claude")
+    models = nil, -- override top-level `models` for Claude Code
+    bash_changes = nil, -- override top-level `bash_changes` for Claude Code
+  },
+  -- OpenCode, when a launch runs it (see `backend`).
+  opencode = {
+    cmd = "opencode", -- the OpenCode executable, leading arguments allowed
+    -- Review OpenCode's edits as diffs in Neovim (:w accepts, :q rejects). The
+    -- plugin asks OpenCode to ask before editing, for the sessions it launches.
+    review_edits = true,
+    service_timeout_ms = 15000, -- how long to wait for OpenCode's background service to start
+    -- Who starts that service when it is not running. "view": the agents view
+    -- does, when it opens in a directory the plugin has launched OpenCode in (so
+    -- its conversations are listed after a login). "launch": only an OpenCode
+    -- launch, `gO` or :ClaudeCodeOpencodeStart; the view says it is stopped.
+    start_service = "view",
+    -- OpenCode keybinds (cli.json ids and syntax) for the OpenCode agents the
+    -- agents view launches. nil: OpenCode's command palette moves from ctrl+p to
+    -- <leader>p (ctrl+x p) when ctrl+p switches sessions there
+    -- (`agents.keymaps.prev_session`). false: none. A table: exactly these, e.g.
+    -- { ["command.palette.show"] = "ctrl+y" }.
+    agent_keybinds = nil,
+    -- Whether those agents show OpenCode's own session tabs. Off: the agents
+    -- view's Sessions pane lists the conversations. true: your cli.json decides.
+    agent_tabs = false,
+  },
+  -- OpenAI Codex, when a launch runs it (see `backend`).
+  codex = {
+    cmd = "codex", -- the Codex executable, leading arguments allowed
+    -- The plugin runs a Codex server of its own (`codex app-server`), which the
+    -- Codex terminals it starts connect to: how long it may take to start, and
+    -- to answer one request.
+    server_timeout_ms = 15000,
+    request_timeout_ms = 15000,
+  },
+  -- Google Antigravity CLI, when a launch runs it (see `backend`).
+  antigravity = {
+    cmd = "agy", -- the Antigravity executable, leading arguments allowed
+    model_timeout_ms = 15000, -- how long `agy models` may take for :ClaudeCodeSelectModel
+  },
+  -- Keep `:ClaudeCode*` user commands as compatibility aliases for the primary
+  -- `:Agent*` / `:Agents*` commands. Set to `false` for `:Agent*` only.
+  legacy_commands = true,
+  command_aliases = nil, -- deprecated; `legacy_commands` controls `:ClaudeCode*` aliases
+  -- Ask Claude Code (2.1.300+) to record the files each Bash command changed. The
+  -- CLI then shows that diff under the command, and the agents view counts those
+  -- files in Changes. It records whatever changed while the command ran, so a
+  -- change something else also made in that time is marked ≈. false: leave the
+  -- CLI's own setting alone.
+  bash_changes = true,
+  -- Let Claude open files here when you ask it to ("open the parser in a
+  -- float"): every launch registers an MCP server (`server_name`) offering the
+  -- tool `open_files`. Calls ask for permission like any MCP tool.
+  open_files = {
+    enabled = true,
+    layout = "tab", -- "tab" | "float" | "split" | "vsplit"; Claude picks another when you name one
+    focus = true, -- move the cursor to what was opened; false keeps it where it was
+    server_name = "nvim", -- the MCP server's name: the tool is mcp__<server_name>__open_files
+    -- Notes Claude may leave above the lines it opens a file at, until you clear
+    -- them (:CodingAgentsNotes clear) or the same conversation sends new ones there.
+    notes = {
+      enabled = true,
+      range_mark = "bar", -- the lines a note is about: "bar" (sign column) | "background" | "number" | false
+      max_lines = 8, -- lines of a note shown before "… N more" (:CodingAgentsNotes expand)
+      max_width = 100, -- widest a note is wrapped to, in cells
+      keymaps = { next = "]n", prev = "[n" }, -- bound in buffers that have notes; false: none
+    },
+  },
+  terminal_cmd = nil,
+  env = {}, -- Custom environment variables for Claude terminal
+  log_level = "info",
+  track_selection = true,
+  -- When true, focus Claude terminal after a successful send while connected
+  focus_after_send = false,
+  visual_demotion_delay_ms = 50, -- Milliseconds to wait before demoting a visual selection
+  connection_wait_delay = 600, -- Milliseconds to wait after connection before sending queued @ mentions
+  connection_timeout = 10000, -- Maximum time to wait for Claude Code to connect (milliseconds)
+  queue_timeout = 5000, -- Maximum time to keep @ mentions in queue (milliseconds)
+  diff_opts = {
+    provider = "auto", -- "auto" (use unified.nvim if installed, else native), "native", or "unified"
+    -- "vertical" / "horizontal" split, or "float" to open the diff in a floating
+    -- window. Agents mode uses a float regardless, since none of its panes is an
+    -- editor window a diff could take over.
+    layout = "vertical",
+    open_in_new_tab = false, -- Open diff in a new tab (false = use current tab). Ignored by the unified provider.
+    keep_terminal_focus = false, -- If true, moves focus back to terminal after diff opens (including floating terminals)
+    hide_terminal_in_new_tab = false, -- If true and opening in a new tab, do not show Claude terminal there
+    on_new_file_reject = "keep_empty", -- "keep_empty" leaves an empty buffer; "close_window" closes the placeholder split
+  },
+  -- Geometry for every floating window Claude opens for a file or a diff:
+  -- `diff_opts.layout = "float"`, and agents mode, which floats regardless since
+  -- none of its panes is an editor window a diff could take over. `agents.float`
+  -- overrides this for agent-opened floats; nothing else needs to.
+  float = {
+    width = 0.7, -- fraction of the screen
+    height = 0.7,
+    border = "rounded", -- any 'winborder'-style value nvim_open_win accepts
+    cascade_offset = 2, -- rows/columns each stacked float is offset by
+  },
+  live_cursor = {
+    enabled = false, -- master switch (opt-in)
+    mode = nil, -- REQUIRED when enabled: "preview" (reserved split) or "open" (current window)
+    layout = "horizontal", -- "vertical" or "horizontal" split for the preview window (preview mode only)
+    split_size_percentage = 0.5, -- preview split size as a fraction of the screen (0..1): height for horizontal, width for vertical
+    highlight = "CodingAgentsLiveCursor", -- highlight group; defaults to a link to Visual
+    clear_delay_ms = 4000, -- auto-clear the highlight after this much inactivity (0 disables)
+    diff_suppress_ms = 250, -- wait window to detect an openDiff before painting an edit
+    -- Visual markers so you can tell a split is a live preview (preview mode only):
+    preview_winbar = true, -- show a colored winbar label at the top of the preview window
+    preview_divider = true, -- tint the preview window's split divider (WinSeparator)
+    preview_label = "● Agent live preview", -- winbar brand text (the file name and read/write action are appended)
+    preview_align = "center", -- winbar alignment: "center" or "left"
+    preview_highlight = "CodingAgentsLivePreview", -- highlight group for the marker; defaults to a link to DiagnosticOk (green)
+  },
+  plan = {
+    enabled = true, -- render Claude's plan-mode plan in the editor; false turns it off
+    layout = "vertical", -- "vertical" or "horizontal" split for the plan window
+    split_size_percentage = 0.5, -- plan split size as a fraction of the screen (0..1)
+    focus = true, -- move focus into the plan window when it opens
+    close_on_resolve = true, -- close the plan window when the plan is accepted/rejected
+    clear_delay_ms = 0, -- inactivity backstop close (0 = rely on the resolve signals)
+    label = "● Agent plan", -- winbar brand text for the plan window
+    highlight = "CodingAgentsPlan", -- winbar highlight group; defaults to a link to DiagnosticInfo
+  },
+  -- Per-tab Claude activity ("busy" / "waiting" for you / "idle"), published for
+  -- tablines, statuslines and other plugins (see coding_agents.status). On by
+  -- default; it widens the injected hook set to every tool call (two headless
+  -- Neovims per call, before and after), so `enabled = false` saves that.
+  status = {
+    enabled = true,
+    -- A glyph per state, or a list of frames to animate that state:
+    --   icons = { busy = require("coding_agents.status").SPINNER }
+    -- animates a working tab with the CLI's own spinner.
+    icons = { busy = "●", waiting = "◆", done = "●", idle = "○", none = "" },
+    -- The same for tabs and agents running OpenCode. A state left out is drawn
+    -- as `icons` draws it, except busy, which is OpenCode's own braille spinner
+    -- (`require("coding_agents.status").OPENCODE_SPINNER`) unless set here.
+    opencode_icons = nil,
+    -- The same for Codex; its busy default is Codex's own spinner
+    -- (`require("coding_agents.status").CODEX_SPINNER`).
+    codex_icons = nil,
+    -- The same for Antigravity; its busy default is Antigravity's spinner
+    -- (`require("coding_agents.status").ANTIGRAVITY_SPINNER`).
+    antigravity_icons = nil,
+    spinner_ms = 120, -- frame interval for animated icons (0 disables animation)
+    highlights = {
+      busy = "CodingAgentsStatusBusy", -- defaults to a link to DiagnosticInfo
+      waiting = "CodingAgentsStatusWaiting", -- defaults to a link to DiagnosticWarn
+      done = "CodingAgentsStatusDone", -- finished but unread; defaults to a link to DiagnosticOk
+      idle = "CodingAgentsStatusIdle", -- defaults to a link to Comment
+    },
+    auto_redraw = true, -- redraw the tabline/statusline whenever a tab's state changes
+  },
+  -- Agents mode: a dedicated tabpage running several Claudes side by side, with
+  -- the project's past sessions on the right, the selected agent's activity below
+  -- them, and the files it touched on the left (see claudecode.agents_view).
+  -- Opt-in: it can widen the injected hook set the way `status` does.
+  agents = {
+    enabled = false,
+    -- What drives live updates:
+    --   "hooks" - Claude Code's own lifecycle hooks (sub-second, one headless
+    --             nvim per tool call per running agent)
+    --   "poll"  - watch each transcript's mtime while the view is visible
+    --             (nearly free; status lags by up to poll_ms)
+    --   "auto"  - hooks when `status.enabled` (you already pay for them), else poll
+    source = "auto",
+    poll_ms = 500,
+    layout = {
+      left_width = 0.23, -- Changes pane, as a fraction of the screen
+      right_width = 0.23, -- Sessions/Activity pane, as a fraction of the screen (0.54 left for the terminal)
+      sessions_height = 0.55, -- Sessions share of the right column (it is the pane you steer from), and Changes' share of the left
+    },
+    sessions = {
+      -- How far back the list reaches: a span of time ("1d", "3d", "2w", "1m" —
+      -- a month is thirty days — or "all"), or a plain number for the newest N
+      -- however old they are. `gs` changes it for as long as the view is open.
+      limit = "2w",
+      max = 200, -- rows the list never exceeds, whatever the window says
+      include_empty = true, -- list conversations that never changed a file (false hides them once known)
+      -- The order the list opens in: "recent" | "name" | "changes" | "status"
+      -- ("title" and "added" are the old names for "name" and "changes"). The
+      -- list is then **frozen** — rows keep their places instead of shuffling as
+      -- agents work — and `gs` re-sorts it, for as long as the view is open.
+      sort = "recent",
+      foreign = true, -- also list Claudes running in your other tabs
+    },
+    feed_limit = 500, -- activity events kept per session
+    -- Also list the calls that touch no file — the shell commands, searches and
+    -- subagents — with `<CR>` reading what they ran and printed back out of the
+    -- transcript. `false` folds none of them, which is a little cheaper and
+    -- leaves the pane a list of file work alone.
+    feed_tools = true,
+    refresh_ms = 150, -- coalescing window for redraws
+    list_refresh_ms = 2000, -- how often the session list is re-enumerated
+    git = true, -- annotate the Changes pane with git status letters
+    git_refresh_ms = 1500,
+    -- Deliberately unset: the animation's pace is `status.spinner_ms`, since it
+    -- is one spinner however many places show it. Set this only to make the
+    -- agents view run at a different rate from the tabline.
+    spinner_ms = nil,
+    -- New Activity rows arrive at full colour and settle; changed +N/-N light up
+    -- and drop back. Sampled by the spinner's frame tick, so `auto_redraw =
+    -- false` or `spinner_ms = 0` means a span reaches its resting colour on the
+    -- next redraw rather than travelling there.
+    -- `fade` is deliberately **absent here**, with its defaults owned by
+    -- `agents/fade.lua` alone. Spelling them out in both places is not
+    -- redundancy, it is a silent override: `fade.opts()` merges the applied
+    -- config over its own table, so every key present here wins and the module's
+    -- own defaults become dead code. That is exactly what happened — two rounds
+    -- of retuning the timings changed nothing the user could see, because these
+    -- copies kept overriding them. See the README for the shape and the
+    -- validator below for the accepted ranges.
+    --
+    -- `live_output`: what a piped command (`cargo test 2>&1 | grep FAIL`) prints
+    -- before the agent's filter reads it, shown in the shell and tool floats and
+    -- beside a running command's Activity row. Like `fade`, its defaults live in
+    -- `agents/live_output.lua` alone: `{ enabled = true, commands = <list>,
+    -- lines = 20, keep = 40, ticker = true, frame_ms = 250 }`; `false` disables it.
+    fold_batch = 2, -- transcripts folded per tick while filling the list
+    follow_cursor = false, -- selecting follows the cursor in the sessions pane
+    restore_panes = true, -- rebuild a sidebar the user closed
+    kill_on_close = false, -- stop running agents when the view closes
+    focus = "center", -- "center" | "sessions": where the cursor lands on open
+    resume_mode = "resume", -- "resume" | "fork" (--fork-session) for an existing conversation
+    -- Name the tabpage the view opens in. Neovim has no tab names of its own, so
+    -- this is a question only your tabline can answer: nearly all of them read a
+    -- tab-local variable, and which one differs per plugin — `t:name` for a
+    -- hand-rolled tabline, `tab_name` for tabby.nvim, `taboo_tab_name` for
+    -- taboo.vim. Hence a name plus the variable it is written to. A function is
+    -- called with the tabpage handle instead, for a tabline that renames through
+    -- a command of its own.
+    tab_name = false, -- string | false | fun(tab: integer)
+    tab_name_var = "name", -- the tab-local variable a string name is written to
+    float = {
+      width = 0.7,
+      height = 0.7,
+      border = "rounded",
+      cascade_offset = 2, -- rows/columns each stacked float is offset by
+    },
+    -- `gf` in the sessions pane: read this project's transcripts for what was
+    -- said in them. There is no index — every query past the debounce re-reads
+    -- the store and is cancelled by the next keystroke — so these two settings
+    -- are what that costs.
+    search = {
+      debounce_ms = 150, -- how long typing has to settle before a scan starts
+      max_per_session = 3, -- match lines shown per conversation; a scan stops there
+    },
+    keymaps = {
+      select = "<CR>",
+      new = "a",
+      new_alt = "o", -- a second key for `new`, in the sessions pane and on the centre's notice screens
+      -- Start a new agent named after this session, numbered on: `plan` →
+      -- `plan-2`, and from `plan-2` → `plan-3`. The row under the cursor in the
+      -- sessions pane, the selected session elsewhere.
+      -- `:ClaudeCodeAgentFollowUp` does the same for the selected session.
+      follow_up = "A",
+      stop = "x", -- stop the running agent (keeps the conversation)
+      delete = "dd", -- delete the conversation from disk, after a confirmation
+      refresh = "r", -- re-read the sessions, and re-sort the list
+      -- Search the conversations for what was said in them. Sessions pane only:
+      -- `gf` opens a file in the other two panes, and no pane offers both.
+      search = "gf",
+      sort = "gs", -- sessions pane: choose what the list is ordered by (it does not re-sort itself)
+      -- Sessions pane: flag the session under the cursor so it is not forgotten,
+      -- or unflag it. A flag survives being looked at (unlike the unread dot);
+      -- your next reply to that session takes it off. `:ClaudeCodeAgentsFlag`
+      -- does the same for the selected session.
+      flag = "m",
+      -- The same with a note saying what for. A flag with a note stays until you
+      -- take it off; a reply does not end it.
+      flag_note = "M",
+      -- Sessions pane, with OpenCode installed: start OpenCode's background
+      -- service, whose conversations are listed only while it runs.
+      -- `:ClaudeCodeOpencodeStart` does the same.
+      opencode_start = "gO",
+      close = "q",
+      open = "<CR>", -- open the file under the cursor (Activity / Changes panes)
+      git_diff = ".", -- diff that file against git HEAD (svn BASE) instead of against the session
+      goto_file = "gf", -- open the file itself, on disk, in a new tab
+      filter = "f", -- Activity pane: everything / only files / only commands
+      subagent_label = "g.", -- Tasks pane: name each run by its description (default) / by its agent type or command
+      -- Draw a line through the selected session's history: what it does from
+      -- now on is listed apart from what it did before, in every pane, and a
+      -- Changes row opens as that era's diff. `:CodingAgentsAgentsCheckpoint` is
+      -- the same; `gC` (the command with `!`) drops the newest one.
+      checkpoint = "gc",
+      checkpoint_drop = "gC",
+      -- On a checkpoint rule in Activity / Changes / Tasks: give it a name (`i`
+      -- there does the same). An empty name clears it.
+      checkpoint_name = "a",
+      help = "?", -- show the keys that reach the pane you are in
+      next_pane = "<Tab>",
+      focus_term = "i",
+      -- The same two, choosing a launch profile first (`profiles`): which account
+      -- the new agent runs on, or which one this session is resumed — or, when
+      -- it is running, restarted — under.
+      new_as = "ga",
+      resume_as = "gi",
+      -- Cycle the selected session from anywhere in the tab, the agent's terminal
+      -- included (bound there in terminal mode too). Set to false to leave the
+      -- keys to Claude.
+      next_session = "<C-n>",
+      prev_session = "<C-p>",
+    },
+    highlights = {
+      title = "CodingAgentsAgentsTitle", -- defaults to a link to Normal
+      time = "CodingAgentsAgentsTime", -- defaults to a link to Comment
+      added = "CodingAgentsAgentsAdded", -- defaults to a link to DiffAdd
+      removed = "CodingAgentsAgentsRemoved", -- defaults to a link to DiffDelete
+      selected = "CodingAgentsAgentsSelected", -- defaults to a link to CursorLine
+      path = "CodingAgentsAgentsPath", -- defaults to a link to Directory
+      -- The bullet of a session that is not running; defaults to a link to
+      -- Comment. A running one keeps the pane's own colour instead.
+      stopped = "CodingAgentsAgentsStopped",
+      -- A changed file that is no longer on disk (drawn with a `D`); defaults to
+      -- a link to Comment.
+      deleted = "CodingAgentsAgentsDeleted",
+      float = "CodingAgentsAgentsFloat", -- defaults to a link to FloatBorder
+      -- A subagent transcript's reasoning blocks (<Tab> folds them); defaults to a
+      -- link to ColorColumn.
+      foldable = "CodingAgentsAgentsFoldable",
+      -- A message to a subagent, behind its `›`; defaults to a link to CursorLine.
+      prompt = "CodingAgentsAgentsPrompt",
+      -- The rule a checkpoint draws through a pane; defaults to a link to Comment.
+      checkpoint = "CodingAgentsAgentsCheckpoint",
+      -- The rule a rewind (`/rewind`, Esc Esc) leaves in Activity; defaults to a
+      -- link to DiagnosticWarn.
+      rewind = "CodingAgentsAgentsRewind",
+      -- The mark on a flagged session; defaults to a link to DiagnosticWarn.
+      flagged = "CodingAgentsAgentsFlagged",
+      -- The note after a flagged session's title; defaults to a link to Comment.
+      flag_note = "CodingAgentsAgentsFlagNote",
+      -- The mark on a session or subagent working in a git worktree; defaults to
+      -- a link to Directory.
+      worktree = "CodingAgentsAgentsWorktree",
+      -- The line atop the session list saying OpenCode's service is not running;
+      -- defaults to a link to DiagnosticWarn.
+      service = "CodingAgentsAgentsService",
+      -- Terminal pane background: follows SnacksNormal when snacks is loaded,
+      -- else NormalFloat. The sidebars keep the editor's own Normal.
+      normal = "CodingAgentsAgentsNormal",
+      normal_nc = "CodingAgentsAgentsNormalNC",
+    },
+    auto_redraw = true,
+  },
+  -- Per-tab Claude conversations survive a Neovim restart, riding whatever
+  -- already persists your Neovim session (see claudecode.session_state):
+  --   "off"      - do not track session ids (default)
+  --   "global"   - mirror them into g:CLAUDECODE_SESSION (needs 'sessionoptions'
+  --                to contain "globals"); restored on SessionLoadPost
+  --   "external" - track them, store nothing: a session manager calls
+  --                session_state.capture()/restore() itself
+  session_persistence = "off",
+  terminal_links = {
+    enabled = true, -- open file paths clicked in the Claude terminal in the editor (VS Code parity)
+    click = true, -- intercept plain <LeftMouse> on a file:// link (non-links pass through to Claude)
+    key = "gf", -- normal-mode keymap on the terminal buffer to open the path under the cursor ("" disables)
+    mouse_motion = true, -- enable 'mousemoveevent' so mouse motion reaches Claude and its own link hover works
+  },
+  -- `value` is passed verbatim to `claude --model`. These short aliases resolve
+  -- to the latest model on the Anthropic API, so labels stay version-free to
+  -- avoid going stale on every release.
+  models = {
+    { name = "Claude Opus (Latest)", value = "opus" },
+    { name = "Claude Opus (Latest, 1M context)", value = "opus[1m]" },
+    { name = "Claude Sonnet (Latest)", value = "sonnet" },
+    { name = "Claude Sonnet (Latest, 1M context)", value = "sonnet[1m]" },
+    { name = "Claude Haiku (Latest)", value = "haiku" },
+    { name = "Claude Fable (Latest)", value = "fable" },
+    { name = "Default (account recommended)", value = "default" },
+  },
+  -- Launch profiles: which account a Claude runs on — your subscription, or an
+  -- API key the CLI reads from the OS keychain itself. `ga`/`gi` in the agents
+  -- view and `:ClaudeCodeProfile` start (or switch) a Claude under one.
+  profiles = {
+    -- What plain launches use (`a`, `:ClaudeCode`): nil leaves them as they are —
+    -- the CLI decides — or a profile name below.
+    default = nil,
+    -- nil gives the built-ins: `subscription` (key `s`) and `API key` (key `a`,
+    -- keychain entry "default"), `OpenCode` (key `o`) when OpenCode is installed
+    -- and `Codex` (key `c`) when Codex is. Each entry: { name, key, auth =
+    -- "subscription" | "api", keychain | api_key_cmd, model, args, env,
+    -- workspace, mark }, for OpenCode { name, key, backend = "opencode", model =
+    -- "provider/model", agent, args, env, mark }, or for Codex { name, key,
+    -- backend = "codex", model, args, env, mark }.
+    list = nil,
+  },
+  terminal = nil, -- Will be lazy-loaded to avoid circular dependency
+}
+
+---Validate a float geometry table.
+---
+---Shared, because there are two of them and they must accept exactly the same
+---shape: the top-level `float` block, and `agents.float`, which overrides it for
+---agent-opened floats. Two hand-written copies of one key list is how the
+---`agents.highlights` lists drifted from their defaults.
+---@param float table|nil nil skips every check.
+---@param label string Prefix for the error message.
+function M.validate_float(float, label)
+  if float == nil then
+    return
+  end
+  assert(type(float) == "table", label .. " must be a table")
+  local function check(field, ok, msg)
+    if float[field] ~= nil then
+      assert(ok(float[field]), label .. "." .. field .. " " .. msg)
+    end
+  end
+  local function is_fraction(v)
+    return type(v) == "number" and v > 0 and v < 1
+  end
+  check("width", is_fraction, "must be a number between 0 and 1")
+  check("height", is_fraction, "must be a number between 0 and 1")
+  check("border", function(v)
+    return type(v) == "string" or type(v) == "table"
+  end, "must be a string or a table")
+  check("cascade_offset", function(v)
+    return type(v) == "number" and v >= 0
+  end, "must be a non-negative number")
+end
+
+---`"a", "b" or "c"`.
+---@param words string[]
+---@param conjunction string
+---@return string
+local function quoted_list(words, conjunction)
+  local quoted = {}
+  for _, word in ipairs(words) do
+    quoted[#quoted + 1] = '"' .. word .. '"'
+  end
+  if #quoted <= 1 then
+    return quoted[1] or ""
+  end
+  return table.concat(quoted, ", ", 1, #quoted - 1) .. " " .. conjunction .. " " .. quoted[#quoted]
+end
+
+---A profile's CLI-specific fields (model, effort, …), held to its backend's
+---field table: a field another CLI takes is refused, one this CLI takes is
+---checked.
+---@param profile table
+---@param desc ClaudeCodeBackendDescriptor
+---@param label string
+local function validate_profile_fields(profile, desc, label)
+  local backends = require("coding_agents.backend")
+  local own, takers = {}, {}
+  for _, other in ipairs(backends.DESCRIPTORS) do
+    for _, field in ipairs(other.profile.fields) do
+      takers[field.name] = takers[field.name] or {}
+      table.insert(takers[field.name], other.label)
+      if other == desc then
+        own[field.name] = field
+      end
+    end
+  end
+  for name, labels in pairs(takers) do
+    local value = profile[name]
+    if value ~= nil then
+      local field = own[name]
+      if field then
+        assert(field.check(value), label .. "." .. name .. " " .. field.message)
+      else
+        local said = #labels > 1 and (table.concat(labels, ", ", 1, #labels - 1) .. " or " .. labels[#labels])
+          or labels[1]
+        assert(false, label .. "." .. name .. " is for " .. said .. " profiles")
+      end
+    end
+  end
+end
+
+---Validate the `profiles` block.
+---
+---Strict about what reaches a command line: a keychain entry is put on the
+---`apiKeyHelper` command unquoted, so it is held to letters, digits, `.`, `_` and
+---`-`; and the default must name a profile, or every plain launch would quietly
+---fall back to "as configured".
+---@param profiles table|nil
+function M.validate_profiles(profiles)
+  if profiles == nil then
+    return
+  end
+  local backends = require("coding_agents.backend")
+  assert(type(profiles) == "table", "profiles must be a table")
+  local list = profiles.list
+  if list ~= nil then
+    assert(type(list) == "table", "profiles.list must be a list of profiles")
+  end
+  local names, keys = {}, {}
+  for index, profile in ipairs(list or require("coding_agents.profiles").BUILTIN) do
+    local label = "profiles.list[" .. index .. "]"
+    assert(type(profile) == "table", label .. " must be a table")
+    assert(type(profile.name) == "string" and profile.name ~= "", label .. ".name must be a non-empty string")
+    assert(not names[profile.name], label .. ": the name " .. profile.name .. " is used twice")
+    names[profile.name] = true
+    if profile.backend ~= nil then
+      assert(backends.get(profile.backend), label .. ".backend must be " .. quoted_list(backends.names(), "or"))
+    end
+    local desc = backends.get(profile.backend or "claude") --[[@as ClaudeCodeBackendDescriptor]]
+    if desc.other then
+      assert(
+        profile.auth == nil and profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
+        label .. ": auth, keychain, api_key_cmd and workspace are for Claude profiles, not " .. desc.label .. " ones"
+      )
+    else
+      assert(profile.auth == "subscription" or profile.auth == "api", label .. '.auth must be "subscription" or "api"')
+    end
+    validate_profile_fields(profile, desc, label)
+    if profile.key ~= nil then
+      assert(type(profile.key) == "string" and profile.key ~= "", label .. ".key must be a non-empty string")
+      assert(
+        not require("coding_agents.profiles").RESERVED_KEYS[profile.key],
+        label .. ".key " .. profile.key .. " is the menu's own (h, j, k and l move, q closes)"
+      )
+      assert(not keys[profile.key], label .. ": the key " .. profile.key .. " is used twice")
+      keys[profile.key] = true
+    end
+    if profile.keychain ~= nil then
+      assert(
+        require("coding_agents.claude.api_key").valid_entry(profile.keychain),
+        label .. ".keychain must be letters, digits, '.', '_' or '-'"
+      )
+    end
+    if profile.api_key_cmd ~= nil then
+      assert(
+        type(profile.api_key_cmd) == "string" and profile.api_key_cmd ~= "",
+        label .. ".api_key_cmd must be a non-empty string"
+      )
+      assert(profile.keychain == nil, label .. ": set keychain or api_key_cmd, not both")
+    end
+    if profile.auth == "subscription" then
+      assert(
+        profile.keychain == nil and profile.api_key_cmd == nil and profile.workspace == nil,
+        label .. ': keychain, api_key_cmd and workspace are for auth = "api"'
+      )
+    end
+    for _, field in ipairs({ "label", "model", "args", "workspace", "mark" }) do
+      if profile[field] ~= nil then
+        assert(type(profile[field]) == "string", label .. "." .. field .. " must be a string")
+      end
+    end
+    if profile.env ~= nil then
+      assert(type(profile.env) == "table", label .. ".env must be a table")
+      for key, value in pairs(profile.env) do
+        assert(type(key) == "string" and type(value) == "string", label .. ".env must map variable names to strings")
+      end
+    end
+  end
+  if profiles.default ~= nil then
+    assert(type(profiles.default) == "string", "profiles.default must be a profile name or nil")
+    assert(names[profiles.default], "profiles.default names no profile: " .. profiles.default)
+  end
+end
+
+---Validates the provided configuration table.
+---Throws an error if any validation fails.
+---@param config table The configuration table to validate.
+---@return boolean true if the configuration is valid.
+function M.validate(config)
+  assert(
+    type(config.port_range) == "table"
+      and type(config.port_range.min) == "number"
+      and type(config.port_range.max) == "number"
+      and config.port_range.min > 0
+      and config.port_range.max <= 65535
+      and config.port_range.min <= config.port_range.max,
+    "Invalid port range"
+  )
+
+  assert(type(config.auto_start) == "boolean", "auto_start must be a boolean")
+
+  if config.backend ~= nil then
+    local backends = require("coding_agents.backend")
+    assert(backends.get(config.backend), "backend must be " .. quoted_list(backends.names(), "or"))
+  end
+  if config.antigravity ~= nil then
+    local agy = config.antigravity
+    assert(type(agy) == "table", "antigravity must be a table")
+    if agy.cmd ~= nil then
+      assert(type(agy.cmd) == "string" and agy.cmd ~= "", "antigravity.cmd must be a non-empty string")
+    end
+    if agy.model_timeout_ms ~= nil then
+      assert(
+        type(agy.model_timeout_ms) == "number" and agy.model_timeout_ms > 0,
+        "antigravity.model_timeout_ms must be a positive number"
+      )
+    end
+  end
+  if config.codex ~= nil then
+    local cx = config.codex
+    assert(type(cx) == "table", "codex must be a table")
+    if cx.cmd ~= nil then
+      assert(type(cx.cmd) == "string" and cx.cmd ~= "", "codex.cmd must be a non-empty string")
+    end
+    for _, field in ipairs({ "server_timeout_ms", "request_timeout_ms" }) do
+      if cx[field] ~= nil then
+        assert(type(cx[field]) == "number" and cx[field] > 0, "codex." .. field .. " must be a positive number")
+      end
+    end
+  end
+  if config.opencode ~= nil then
+    local oc = config.opencode
+    assert(type(oc) == "table", "opencode must be a table")
+    if oc.cmd ~= nil then
+      assert(type(oc.cmd) == "string" and oc.cmd ~= "", "opencode.cmd must be a non-empty string")
+    end
+    if oc.review_edits ~= nil then
+      assert(type(oc.review_edits) == "boolean", "opencode.review_edits must be a boolean")
+    end
+    if oc.service_timeout_ms ~= nil then
+      assert(
+        type(oc.service_timeout_ms) == "number" and oc.service_timeout_ms > 0,
+        "opencode.service_timeout_ms must be a positive number"
+      )
+    end
+    if oc.start_service ~= nil then
+      assert(
+        oc.start_service == "view" or oc.start_service == "launch",
+        'opencode.start_service must be "view" or "launch"'
+      )
+    end
+    if oc.agent_keybinds ~= nil and oc.agent_keybinds ~= false then
+      assert(type(oc.agent_keybinds) == "table", "opencode.agent_keybinds must be a table, false or nil")
+      for id, value in pairs(oc.agent_keybinds) do
+        assert(type(id) == "string", "opencode.agent_keybinds keys must be OpenCode keybind ids")
+        assert(
+          type(value) == "string" or type(value) == "boolean" or type(value) == "table",
+          "opencode.agent_keybinds." .. id .. " must be a key string, false, or a cli.json keybind object"
+        )
+      end
+    end
+    if oc.agent_tabs ~= nil then
+      assert(type(oc.agent_tabs) == "boolean", "opencode.agent_tabs must be a boolean")
+    end
+  end
+  if config.legacy_commands ~= nil then
+    assert(type(config.legacy_commands) == "boolean", "legacy_commands must be a boolean")
+  end
+  if config.command_aliases ~= nil then
+    assert(type(config.command_aliases) == "boolean", "command_aliases must be a boolean")
+  end
+  if config.claude ~= nil then
+    assert(type(config.claude) == "table", "claude must be a table")
+    if config.claude.cmd ~= nil then
+      assert(type(config.claude.cmd) == "string", "claude.cmd must be a string or nil")
+    end
+    if config.claude.bash_changes ~= nil then
+      assert(type(config.claude.bash_changes) == "boolean", "claude.bash_changes must be a boolean")
+    end
+    if config.claude.models ~= nil then
+      assert(
+        type(config.claude.models) == "table" and #config.claude.models > 0,
+        "claude.models must be a non-empty table"
+      )
+      for i, model in ipairs(config.claude.models) do
+        assert(type(model) == "table", "claude.models[" .. i .. "] must be a table")
+        assert(
+          type(model.name) == "string" and model.name ~= "",
+          "claude.models[" .. i .. "].name must be a non-empty string"
+        )
+        assert(
+          type(model.value) == "string" and model.value ~= "",
+          "claude.models[" .. i .. "].value must be a non-empty string"
+        )
+      end
+    end
+  end
+
+  if config.bash_changes ~= nil then
+    assert(type(config.bash_changes) == "boolean", "bash_changes must be a boolean")
+  end
+  if config.open_files ~= nil then
+    local of = config.open_files
+    assert(type(of) == "table", "open_files must be a table")
+    if of.enabled ~= nil then
+      assert(type(of.enabled) == "boolean", "open_files.enabled must be a boolean")
+    end
+    if of.layout ~= nil then
+      assert(
+        of.layout == "tab" or of.layout == "float" or of.layout == "split" or of.layout == "vsplit",
+        "open_files.layout must be 'tab', 'float', 'split' or 'vsplit'"
+      )
+    end
+    if of.focus ~= nil then
+      assert(type(of.focus) == "boolean", "open_files.focus must be a boolean")
+    end
+    if of.server_name ~= nil then
+      -- The CLI's own rule for a server name.
+      assert(
+        type(of.server_name) == "string" and of.server_name:match("^[A-Za-z0-9_-]+$") ~= nil,
+        "open_files.server_name must be letters, digits, '_' or '-'"
+      )
+    end
+    if of.notes ~= nil then
+      local notes = of.notes
+      assert(type(notes) == "table", "open_files.notes must be a table")
+      if notes.enabled ~= nil then
+        assert(type(notes.enabled) == "boolean", "open_files.notes.enabled must be a boolean")
+      end
+      if notes.range_mark ~= nil then
+        assert(
+          notes.range_mark == false
+            or notes.range_mark == "bar"
+            or notes.range_mark == "background"
+            or notes.range_mark == "number",
+          "open_files.notes.range_mark must be 'bar', 'background', 'number' or false"
+        )
+      end
+      for _, key in ipairs({ "max_lines", "max_width" }) do
+        if notes[key] ~= nil then
+          assert(
+            type(notes[key]) == "number" and notes[key] >= 1 and math.floor(notes[key]) == notes[key],
+            "open_files.notes." .. key .. " must be a whole number of at least 1"
+          )
+        end
+      end
+      if notes.keymaps ~= nil then
+        assert(
+          notes.keymaps == false or type(notes.keymaps) == "table",
+          "open_files.notes.keymaps must be a table or false"
+        )
+        if type(notes.keymaps) == "table" then
+          for _, key in ipairs({ "next", "prev" }) do
+            local lhs = notes.keymaps[key]
+            assert(
+              lhs == nil or lhs == false or (type(lhs) == "string" and lhs ~= ""),
+              "open_files.notes.keymaps." .. key .. " must be a key or false"
+            )
+          end
+        end
+      end
+    end
+  end
+
+  assert(config.terminal_cmd == nil or type(config.terminal_cmd) == "string", "terminal_cmd must be nil or a string")
+
+  -- Validate terminal config
+  assert(type(config.terminal) == "table", "terminal must be a table")
+
+  -- Validate provider_opts if present
+  if config.terminal.provider_opts then
+    assert(type(config.terminal.provider_opts) == "table", "terminal.provider_opts must be a table")
+
+    -- Validate external_terminal_cmd in provider_opts
+    if config.terminal.provider_opts.external_terminal_cmd then
+      local cmd_type = type(config.terminal.provider_opts.external_terminal_cmd)
+      assert(
+        cmd_type == "string" or cmd_type == "function",
+        "terminal.provider_opts.external_terminal_cmd must be a string or function"
+      )
+      -- Only validate %s placeholder for strings
+      if cmd_type == "string" and config.terminal.provider_opts.external_terminal_cmd ~= "" then
+        assert(
+          config.terminal.provider_opts.external_terminal_cmd:find("%%s"),
+          "terminal.provider_opts.external_terminal_cmd must contain '%s' placeholder for the Claude command"
+        )
+      end
+    end
+  end
+
+  local valid_log_levels = { "trace", "debug", "info", "warn", "error" }
+  local is_valid_log_level = false
+  for _, level in ipairs(valid_log_levels) do
+    if config.log_level == level then
+      is_valid_log_level = true
+      break
+    end
+  end
+  assert(is_valid_log_level, "log_level must be one of: " .. table.concat(valid_log_levels, ", "))
+
+  assert(type(config.track_selection) == "boolean", "track_selection must be a boolean")
+  -- Allow absence in direct validate() calls; apply() supplies default
+  if config.focus_after_send ~= nil then
+    assert(type(config.focus_after_send) == "boolean", "focus_after_send must be a boolean")
+  end
+
+  assert(
+    type(config.visual_demotion_delay_ms) == "number" and config.visual_demotion_delay_ms >= 0,
+    "visual_demotion_delay_ms must be a non-negative number"
+  )
+
+  assert(
+    type(config.connection_wait_delay) == "number" and config.connection_wait_delay >= 0,
+    "connection_wait_delay must be a non-negative number"
+  )
+
+  assert(
+    type(config.connection_timeout) == "number" and config.connection_timeout > 0,
+    "connection_timeout must be a positive number"
+  )
+
+  assert(type(config.queue_timeout) == "number" and config.queue_timeout > 0, "queue_timeout must be a positive number")
+
+  assert(type(config.diff_opts) == "table", "diff_opts must be a table")
+  if config.diff_opts.provider ~= nil then
+    local p = config.diff_opts.provider
+    assert(
+      type(p) == "string" and (p == "auto" or p == "native" or p == "unified"),
+      "diff_opts.provider must be 'auto', 'native', or 'unified'"
+    )
+  end
+  -- New diff options (optional validation to allow backward compatibility)
+  if config.diff_opts.layout ~= nil then
+    assert(
+      config.diff_opts.layout == "vertical"
+        or config.diff_opts.layout == "horizontal"
+        or config.diff_opts.layout == "float",
+      "diff_opts.layout must be 'vertical', 'horizontal' or 'float'"
+    )
+  end
+  if config.diff_opts.open_in_new_tab ~= nil then
+    assert(type(config.diff_opts.open_in_new_tab) == "boolean", "diff_opts.open_in_new_tab must be a boolean")
+  end
+  if config.diff_opts.keep_terminal_focus ~= nil then
+    assert(type(config.diff_opts.keep_terminal_focus) == "boolean", "diff_opts.keep_terminal_focus must be a boolean")
+  end
+  if config.diff_opts.hide_terminal_in_new_tab ~= nil then
+    assert(
+      type(config.diff_opts.hide_terminal_in_new_tab) == "boolean",
+      "diff_opts.hide_terminal_in_new_tab must be a boolean"
+    )
+  end
+  if config.diff_opts.on_new_file_reject ~= nil then
+    assert(
+      type(config.diff_opts.on_new_file_reject) == "string"
+        and (
+          config.diff_opts.on_new_file_reject == "keep_empty" or config.diff_opts.on_new_file_reject == "close_window"
+        ),
+      "diff_opts.on_new_file_reject must be 'keep_empty' or 'close_window'"
+    )
+  end
+
+  M.validate_float(config.float, "float")
+  M.validate_profiles(config.profiles)
+
+  -- Legacy diff options (accept if present to avoid breaking old configs)
+  if config.diff_opts.auto_close_on_accept ~= nil then
+    assert(type(config.diff_opts.auto_close_on_accept) == "boolean", "diff_opts.auto_close_on_accept must be a boolean")
+  end
+  if config.diff_opts.show_diff_stats ~= nil then
+    assert(type(config.diff_opts.show_diff_stats) == "boolean", "diff_opts.show_diff_stats must be a boolean")
+  end
+  if config.diff_opts.vertical_split ~= nil then
+    assert(type(config.diff_opts.vertical_split) == "boolean", "diff_opts.vertical_split must be a boolean")
+  end
+  if config.diff_opts.open_in_current_tab ~= nil then
+    assert(type(config.diff_opts.open_in_current_tab) == "boolean", "diff_opts.open_in_current_tab must be a boolean")
+  end
+
+  -- Validate live_cursor (optional; apply() supplies defaults)
+  if config.live_cursor ~= nil then
+    local lc = config.live_cursor
+    assert(type(lc) == "table", "live_cursor must be a table")
+
+    local function check(field, ok, msg)
+      if lc[field] ~= nil then
+        assert(ok(lc[field]), "live_cursor." .. field .. " " .. msg)
+      end
+    end
+    local function is_bool(v)
+      return type(v) == "boolean"
+    end
+    local function is_nonempty_string(v)
+      return type(v) == "string" and v ~= ""
+    end
+    local function is_nonneg(v)
+      return type(v) == "number" and v >= 0
+    end
+
+    check("enabled", is_bool, "must be a boolean")
+    check("mode", function(v)
+      return v == "preview" or v == "open"
+    end, "must be 'preview' or 'open'")
+    check("layout", function(v)
+      return v == "vertical" or v == "horizontal"
+    end, "must be 'vertical' or 'horizontal'")
+    check("split_size_percentage", function(v)
+      return type(v) == "number" and v > 0 and v <= 1
+    end, "must be a number between 0 and 1")
+    check("highlight", is_nonempty_string, "must be a non-empty string")
+    check("preview_winbar", is_bool, "must be a boolean")
+    check("preview_divider", is_bool, "must be a boolean")
+    check("preview_label", function(v)
+      return type(v) == "string"
+    end, "must be a string")
+    check("preview_align", function(v)
+      return v == "center" or v == "left"
+    end, "must be 'center' or 'left'")
+    check("preview_highlight", is_nonempty_string, "must be a non-empty string")
+    check("clear_delay_ms", is_nonneg, "must be a non-negative number")
+    check("diff_suppress_ms", is_nonneg, "must be a non-negative number")
+
+    if lc.enabled == true then
+      assert(
+        lc.mode == "preview" or lc.mode == "open",
+        "live_cursor.mode is required when live_cursor.enabled is true (set it to 'preview' or 'open')"
+      )
+    end
+  end
+
+  -- Validate plan (optional; apply() supplies defaults)
+  if config.plan ~= nil then
+    local p = config.plan
+    assert(type(p) == "table", "plan must be a table")
+
+    local function check(field, ok, msg)
+      if p[field] ~= nil then
+        assert(ok(p[field]), "plan." .. field .. " " .. msg)
+      end
+    end
+
+    check("enabled", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+    check("layout", function(v)
+      return v == "vertical" or v == "horizontal"
+    end, "must be 'vertical' or 'horizontal'")
+    check("split_size_percentage", function(v)
+      return type(v) == "number" and v > 0 and v <= 1
+    end, "must be a number between 0 and 1")
+    check("focus", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+    check("close_on_resolve", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+    check("clear_delay_ms", function(v)
+      return type(v) == "number" and v >= 0
+    end, "must be a non-negative number")
+    check("label", function(v)
+      return type(v) == "string"
+    end, "must be a string")
+    check("highlight", function(v)
+      return type(v) == "string" and v ~= ""
+    end, "must be a non-empty string")
+  end
+
+  -- Validate terminal_links (optional; apply() supplies defaults)
+  if config.terminal_links ~= nil then
+    local tl = config.terminal_links
+    assert(type(tl) == "table", "terminal_links must be a table")
+
+    local function check(field, ok, msg)
+      if tl[field] ~= nil then
+        assert(ok(tl[field]), "terminal_links." .. field .. " " .. msg)
+      end
+    end
+
+    check("enabled", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+    check("click", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+    check("key", function(v)
+      return type(v) == "string"
+    end, "must be a string")
+    check("mouse_motion", function(v)
+      return type(v) == "boolean"
+    end, "must be a boolean")
+  end
+
+  -- Validate agents (optional; apply() supplies defaults)
+  if config.agents ~= nil then
+    local ag = config.agents
+    assert(type(ag) == "table", "agents must be a table")
+
+    local function is_boolean(v)
+      return type(v) == "boolean"
+    end
+    local function is_fraction(v)
+      return type(v) == "number" and v > 0 and v < 1
+    end
+    local function is_positive(v)
+      return type(v) == "number" and v > 0
+    end
+    ---A keymap is a string, or false to leave the key unbound.
+    local function is_keymap(v)
+      return type(v) == "string" or v == false
+    end
+    ---@param allowed string[]
+    local function one_of(allowed)
+      return function(v)
+        if type(v) ~= "string" then
+          return false
+        end
+        for _, candidate in ipairs(allowed) do
+          if v == candidate then
+            return true
+          end
+        end
+        return false
+      end
+    end
+
+    ---@param tbl table|nil Subtable being checked (nil skips every field).
+    ---@param label string Prefix for the error message.
+    local function checker(tbl, label)
+      return function(field, ok, msg)
+        if tbl ~= nil and tbl[field] ~= nil then
+          assert(ok(tbl[field]), label .. "." .. field .. " " .. msg)
+        end
+      end
+    end
+
+    local check = checker(ag, "agents")
+    check("enabled", is_boolean, "must be a boolean")
+    check("source", one_of({ "hooks", "poll", "auto" }), 'must be "hooks", "poll" or "auto"')
+    check("poll_ms", is_positive, "must be a positive number")
+    check("feed_limit", is_positive, "must be a positive number")
+    check("feed_tools", is_boolean, "must be a boolean")
+    check("refresh_ms", is_positive, "must be a positive number")
+    check("list_refresh_ms", is_positive, "must be a positive number")
+    check("git", is_boolean, "must be a boolean")
+    check("git_refresh_ms", is_positive, "must be a positive number")
+    check("spinner_ms", function(v)
+      return type(v) == "number" and v >= 0
+    end, "must be a non-negative number")
+    check("fold_batch", is_positive, "must be a positive number")
+    check("follow_cursor", is_boolean, "must be a boolean")
+    check("restore_panes", is_boolean, "must be a boolean")
+    check("kill_on_close", is_boolean, "must be a boolean")
+    check("focus", one_of({ "center", "sessions" }), 'must be "center" or "sessions"')
+    check("resume_mode", one_of({ "resume", "fork" }), 'must be "resume" or "fork"')
+    check("auto_redraw", is_boolean, "must be a boolean")
+    check("tab_name", function(v)
+      return v == false or (type(v) == "string" and v ~= "") or type(v) == "function"
+    end, "must be a non-empty string, a function, or false")
+    check("tab_name_var", function(v)
+      return type(v) == "string" and v ~= ""
+    end, "must be a non-empty string")
+
+    if ag.live_output ~= nil and ag.live_output ~= false then
+      assert(type(ag.live_output) == "table", "agents.live_output must be a table, or false to disable it")
+      local check_live = checker(ag.live_output, "agents.live_output")
+      check_live("enabled", is_boolean, "must be a boolean")
+      check_live("ticker", is_boolean, "must be a boolean")
+      local function count_up_to(max)
+        return function(v)
+          return type(v) == "number" and v >= 1 and v <= max and math.floor(v) == v
+        end
+      end
+      check_live("lines", count_up_to(100), "must be a whole number from 1 to 100")
+      check_live("keep", count_up_to(200), "must be a whole number from 1 to 200")
+      check_live("frame_ms", function(v)
+        return type(v) == "number" and v >= 50
+      end, "must be a number of at least 50")
+      check_live("commands", function(v)
+        if type(v) ~= "table" then
+          return false
+        end
+        for _, name in ipairs(v) do
+          if type(name) ~= "string" or not name:match("^[%w][%w._-]*$") then
+            return false
+          end
+        end
+        return true
+      end, "must be a list of command names (letters, digits, '.', '_', '-')")
+    end
+
+    if ag.layout ~= nil then
+      assert(type(ag.layout) == "table", "agents.layout must be a table")
+      local check_layout = checker(ag.layout, "agents.layout")
+      check_layout("left_width", is_fraction, "must be a number between 0 and 1")
+      check_layout("right_width", is_fraction, "must be a number between 0 and 1")
+      check_layout("sessions_height", is_fraction, "must be a number between 0 and 1")
+    end
+
+    if ag.fade ~= nil and ag.fade ~= false then
+      assert(type(ag.fade) == "table", "agents.fade must be a table, or false to disable it")
+      local check_fade = checker(ag.fade, "agents.fade")
+      check_fade("enabled", is_boolean, "must be a boolean")
+      check_fade("bold", is_boolean, "must be a boolean")
+      for _, field in ipairs({ "hold_ms", "step_ms", "flash_ms" }) do
+        check_fade(field, function(v)
+          return type(v) == "number" and v >= 0
+        end, "must be a non-negative number")
+      end
+      check_fade("steps", function(v)
+        return type(v) == "number" and v >= 0
+      end, "must be a non-negative number")
+      -- Inclusive, unlike the layout fractions: 0 is "do not dim / do not
+      -- brighten", which is a meaningful setting here rather than a degenerate
+      -- pane width.
+      local function is_unit(v)
+        return type(v) == "number" and v >= 0 and v <= 1
+      end
+      for _, field in ipairs({
+        "boost",
+        "dim",
+        -- The count block's six: each a fraction of the theme's own diff colour,
+        -- or a lightness offset from the pane. See `agents/fade.lua`.
+        "count_sat",
+        "count_dim",
+        "count_bg_sat",
+        "count_bg_lift",
+        "flash_level",
+        "flash_lift",
+      }) do
+        check_fade(field, is_unit, "must be a number from 0 to 1")
+      end
+      check_fade("count_contrast", function(v)
+        -- 1 is "no requirement" (a contrast ratio bottoms out there); 21 is black
+        -- on white, the most any pair can reach.
+        return type(v) == "number" and v >= 1 and v <= 21
+      end, "must be a contrast ratio from 1 to 21")
+    end
+
+    if ag.sessions ~= nil then
+      assert(type(ag.sessions) == "table", "agents.sessions must be a table")
+      local check_sessions = checker(ag.sessions, "agents.sessions")
+      -- Either meaning of "how much of the list to show": a count, or a span of
+      -- time back from now. The units are the CLI user's own — days, weeks,
+      -- months — and "all" is the way to ask for no window rather than a number
+      -- large enough to stand in for one.
+      check_sessions("limit", function(v)
+        if is_positive(v) then
+          return true
+        end
+        return type(v) == "string" and (v == "all" or v:match("^%d+%s*[dwm]$") ~= nil)
+      end, 'must be a positive number, "all", or a span like "3d", "2w" or "1m"')
+      check_sessions("max", is_positive, "must be a positive number")
+      check_sessions("include_empty", is_boolean, "must be a boolean")
+      -- "added" and "title" are what "changes" and "name" were called before the
+      -- sort menu existed, and still accepted: a config that names one is not
+      -- wrong, only older.
+      check_sessions(
+        "sort",
+        one_of({ "recent", "name", "changes", "status", "added", "title" }),
+        'must be "recent", "name", "changes" or "status"'
+      )
+      check_sessions("foreign", is_boolean, "must be a boolean")
+    end
+
+    if ag.search ~= nil then
+      assert(type(ag.search) == "table", "agents.search must be a table")
+      local check_search = checker(ag.search, "agents.search")
+      check_search("debounce_ms", function(v)
+        -- 0 is "scan on every keystroke", which is allowed: the run is cancelled
+        -- by the next one anyway, so it costs latency rather than correctness.
+        return type(v) == "number" and v >= 0
+      end, "must be a number of milliseconds")
+      check_search("max_per_session", is_positive, "must be a positive number")
+    end
+
+    M.validate_float(ag.float, "agents.float")
+
+    if ag.keymaps ~= nil then
+      assert(type(ag.keymaps) == "table", "agents.keymaps must be a table")
+      local fields = {
+        "select",
+        "new",
+        "new_alt",
+        "follow_up",
+        "stop",
+        "delete",
+        "refresh",
+        "search",
+        "sort",
+        "flag",
+        "flag_note",
+        "opencode_start",
+        "close",
+        "open",
+        "git_diff",
+        "goto_file",
+        "filter",
+        "subagent_label",
+        "checkpoint",
+        "checkpoint_drop",
+        "checkpoint_name",
+        "help",
+        "next_pane",
+        "focus_term",
+        "next_session",
+        "prev_session",
+        "new_as",
+        "resume_as",
+      }
+      for _, field in ipairs(fields) do
+        checker(ag.keymaps, "agents.keymaps")(field, is_keymap, "must be a string or false")
+      end
+    end
+
+    if ag.highlights ~= nil then
+      assert(type(ag.highlights) == "table", "agents.highlights must be a table")
+      local highlight_fields = {
+        "title",
+        "time",
+        "added",
+        "removed",
+        "selected",
+        "path",
+        "kind",
+        "stopped",
+        "deleted",
+        "failed",
+        "float",
+        "normal",
+        "normal_nc",
+        "header",
+        "key",
+        "match",
+        "foldable",
+        "prompt",
+        "checkpoint",
+        "rewind",
+        "flagged",
+        "flag_note",
+        "worktree",
+        "service",
+      }
+      for _, field in ipairs(highlight_fields) do
+        checker(ag.highlights, "agents.highlights")(field, function(v)
+          return type(v) == "string"
+        end, "must be a string")
+      end
+    end
+  end
+
+  -- Validate status (optional; apply() supplies defaults)
+  if config.status ~= nil then
+    local st = config.status
+    assert(type(st) == "table", "status must be a table")
+    if st.enabled ~= nil then
+      assert(type(st.enabled) == "boolean", "status.enabled must be a boolean")
+    end
+    if st.auto_redraw ~= nil then
+      assert(type(st.auto_redraw) == "boolean", "status.auto_redraw must be a boolean")
+    end
+    if st.spinner_ms ~= nil then
+      assert(type(st.spinner_ms) == "number" and st.spinner_ms >= 0, "status.spinner_ms must be a non-negative number")
+    end
+    local fields = { "icons" }
+    for _, desc in ipairs(require("coding_agents.backend").others()) do
+      fields[#fields + 1] = desc.icons_key
+    end
+    fields[#fields + 1] = "highlights"
+    for _, field in ipairs(fields) do
+      if st[field] ~= nil then
+        assert(type(st[field]) == "table", "status." .. field .. " must be a table")
+        local is_icons = field ~= "highlights"
+        for key, value in pairs(st[field]) do
+          assert(
+            key == "busy" or key == "waiting" or key == "done" or key == "idle" or key == "none",
+            "status." .. field .. " keys must be 'busy', 'waiting', 'done', 'idle' or 'none'"
+          )
+          -- Icons may also be a list of frames to animate; highlights may not.
+          if is_icons and type(value) == "table" then
+            for _, frame in ipairs(value) do
+              assert(type(frame) == "string", "status." .. field .. "." .. key .. " frames must be strings")
+            end
+            assert(#value > 0, "status." .. field .. "." .. key .. " must not be an empty frame list")
+          else
+            assert(
+              type(value) == "string",
+              "status." .. field .. "." .. key .. " must be a string" .. (is_icons and " or a list of frames" or "")
+            )
+          end
+        end
+      end
+    end
+  end
+
+  -- Validate session_persistence (optional; apply() supplies the default)
+  if config.session_persistence ~= nil then
+    local sp = config.session_persistence
+    assert(
+      sp == "off" or sp == "global" or sp == "external",
+      "session_persistence must be one of 'off', 'global', 'external'"
+    )
+  end
+
+  -- Validate env
+  assert(type(config.env) == "table", "env must be a table")
+  for key, value in pairs(config.env) do
+    assert(type(key) == "string", "env keys must be strings")
+    assert(type(value) == "string", "env values must be strings")
+  end
+
+  -- Validate models
+  assert(type(config.models) == "table", "models must be a table")
+  assert(#config.models > 0, "models must not be empty")
+
+  for i, model in ipairs(config.models) do
+    assert(type(model) == "table", "models[" .. i .. "] must be a table")
+    assert(type(model.name) == "string" and model.name ~= "", "models[" .. i .. "].name must be a non-empty string")
+    assert(type(model.value) == "string" and model.value ~= "", "models[" .. i .. "].value must be a non-empty string")
+  end
+
+  return true
+end
+
+---Applies user configuration on top of default settings and validates the result.
+---@param user_config table|nil The user-provided configuration table.
+---@return ClaudeCodeConfig config The final, validated configuration table.
+function M.apply(user_config)
+  local config = vim.deepcopy(M.defaults)
+
+  -- Lazy-load terminal defaults to avoid circular dependency
+  if config.terminal == nil then
+    local terminal_ok, terminal_module = pcall(require, "coding_agents.terminal")
+    if terminal_ok and terminal_module.defaults then
+      config.terminal = terminal_module.defaults
+    end
+  end
+
+  if user_config then
+    -- Use vim.tbl_deep_extend if available, otherwise simple merge
+    if vim.tbl_deep_extend then
+      config = vim.tbl_deep_extend("force", config, user_config)
+    else
+      -- Simple fallback for testing environment
+      for k, v in pairs(user_config) do
+        config[k] = v
+      end
+    end
+  end
+
+  -- Backward compatibility: map legacy diff options to new fields if provided
+  if config.diff_opts then
+    local d = config.diff_opts
+    -- Map vertical_split -> layout (legacy option takes precedence)
+    if type(d.vertical_split) == "boolean" then
+      d.layout = d.vertical_split and "vertical" or "horizontal"
+    end
+    -- Map open_in_current_tab -> open_in_new_tab (legacy option takes precedence)
+    if type(d.open_in_current_tab) == "boolean" then
+      d.open_in_new_tab = not d.open_in_current_tab
+    end
+  end
+
+  M.validate(config)
+
+  return config
+end
+
+return M

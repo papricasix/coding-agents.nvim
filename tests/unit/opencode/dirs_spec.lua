@@ -34,8 +34,8 @@ describe("opencode dirs", function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
     real_realpath = vim.loop.fs_realpath
-    package.loaded["claude_agents.opencode.dirs"] = nil
-    dirs = require("claude_agents.opencode.dirs")
+    package.loaded["coding_agents.opencode.dirs"] = nil
+    dirs = require("coding_agents.opencode.dirs")
     dirs._io = fake_io()
   end)
 

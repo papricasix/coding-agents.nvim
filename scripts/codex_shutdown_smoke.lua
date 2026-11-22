@@ -31,27 +31,27 @@ local function run_child()
     "screen_reader_detection_done = true",
   }, home .. "/config.toml")
   vim.cmd.cd(project)
-  require("claude_agents").setup({
+  require("coding_agents").setup({
     backend = "codex",
     auto_start = false,
     terminal = { provider = "native" },
     agents = { enabled = true },
     open_files = { enabled = false },
   })
-  local terminal = require("claude_agents.terminal")
+  local terminal = require("coding_agents.terminal")
   terminal.open()
   local tab_buf = terminal.get_active_terminal_bufnr()
   local tab_job = vim.b[tab_buf].terminal_job_id
   vim.cmd("tabnew")
-  local err, id = require("claude_agents.codex.launch").new_agent_thread({ cwd = project, name = "shutdown probe" })
+  local err, id = require("coding_agents.codex.launch").new_agent_thread({ cwd = project, name = "shutdown probe" })
   assert(id, err)
-  local term, launch_err = require("claude_agents.agents.registry").launch(id, {
+  local term, launch_err = require("coding_agents.agents.registry").launch(id, {
     cwd = project,
     win = vim.api.nvim_get_current_win(),
     tab = vim.api.nvim_get_current_tabpage(),
   })
   assert(term, launch_err)
-  local server = require("claude_agents.codex.server")
+  local server = require("coding_agents.codex.server")
   vim.wait(1000, function()
     return false
   end)

@@ -19,10 +19,10 @@ describe("opencode.review", function()
   before_each(function()
     opened, finished, dismissed, replies, written = {}, {}, {}, {}, {}
     files = { ["/proj/a.txt"] = "hello\n", ["/proj/b.txt"] = "one\n" }
-    package.loaded["claude_agents.opencode"] = nil
-    require("claude_agents.opencode").setup({})
-    package.loaded["claude_agents.opencode.review"] = nil
-    review = require("claude_agents.opencode.review")
+    package.loaded["coding_agents.opencode"] = nil
+    require("coding_agents.opencode").setup({})
+    package.loaded["coding_agents.opencode.review"] = nil
+    review = require("coding_agents.opencode.review")
     review._io = {
       read = function(path)
         return files[path]
@@ -132,9 +132,9 @@ describe("opencode.review", function()
   end)
 
   it("opens nothing with review off, or for anything but an edit", function()
-    require("claude_agents.opencode").setup({ opencode = { review_edits = false } })
+    require("coding_agents.opencode").setup({ opencode = { review_edits = false } })
     review.asked(asked(), ENTRY)
-    require("claude_agents.opencode").setup({})
+    require("coding_agents.opencode").setup({})
     local shell = asked("per_9")
     shell.action = "shell"
     review.asked(shell, ENTRY)
@@ -151,8 +151,8 @@ end)
 
 describe("diff answer hint", function()
   it("names who wants the change, the file, and the two answers", function()
-    package.loaded["claude_agents.diff"] = nil
-    local diff = require("claude_agents.diff")
+    package.loaded["coding_agents.diff"] = nil
+    local diff = require("coding_agents.diff")
     expect(diff._answer_hint("OpenCode", "/p/a.txt", false)).to_be(
       "OpenCode wants to change a.txt  ·  :w accept  ·  :q reject"
     )

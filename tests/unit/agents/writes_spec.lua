@@ -5,8 +5,8 @@ describe("agents.writes", function()
   local writes
 
   before_each(function()
-    package.loaded["claude_agents.agents.writes"] = nil
-    writes = require("claude_agents.agents.writes")
+    package.loaded["coding_agents.agents.writes"] = nil
+    writes = require("coding_agents.agents.writes")
     writes.reset()
   end)
 

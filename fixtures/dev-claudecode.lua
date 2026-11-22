@@ -7,7 +7,7 @@
 local repo_root = vim.fn.fnamemodify(vim.env.XDG_CONFIG_HOME or vim.fn.getcwd(), ":h")
 
 return {
-  "papricasix/claude-agents.nvim",
+  "papricasix/coding-agents.nvim",
   dir = repo_root,
   keys = {
     { "<leader>a", nil, desc = "AI/Claude Code" },

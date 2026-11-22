@@ -16,8 +16,8 @@ describe("agents.patch", function()
   end
 
   before_each(function()
-    package.loaded["claude_agents.agents.patch"] = nil
-    patch = require("claude_agents.agents.patch")
+    package.loaded["coding_agents.agents.patch"] = nil
+    patch = require("coding_agents.agents.patch")
   end)
 
   describe("sides", function()

@@ -42,20 +42,20 @@ describe("status", function()
     vim._tabs = { [1] = true, [2] = true }
     vim._current_tabpage = 1
 
-    package.loaded["claude_agents.status"] = nil
-    status = require("claude_agents.status")
+    package.loaded["coding_agents.status"] = nil
+    status = require("coding_agents.status")
     status.reset()
   end)
 
   describe("configuration", function()
     it("is on by default", function()
-      package.loaded["claude_agents.config"] = nil
-      expect(require("claude_agents.config").defaults.status.enabled).to_be_true()
+      package.loaded["coding_agents.config"] = nil
+      expect(require("coding_agents.config").defaults.status.enabled).to_be_true()
     end)
 
     it("shows the plan view by default", function()
-      package.loaded["claude_agents.config"] = nil
-      expect(require("claude_agents.config").defaults.plan.enabled).to_be_true()
+      package.loaded["coding_agents.config"] = nil
+      expect(require("coding_agents.config").defaults.plan.enabled).to_be_true()
     end)
 
     it("records nothing while disabled", function()
@@ -68,8 +68,8 @@ describe("status", function()
     end)
 
     it("rejects unknown icon states and non-string glyphs", function()
-      package.loaded["claude_agents.config"] = nil
-      local config = require("claude_agents.config")
+      package.loaded["coding_agents.config"] = nil
+      local config = require("coding_agents.config")
       expect(pcall(config.validate, base_config({ enabled = true, icons = { busy = "*" } }))).to_be_true()
       expect(pcall(config.validate, base_config({ enabled = true, icons = { thinking = "*" } }))).to_be_false()
       expect(pcall(config.validate, base_config({ enabled = true, icons = { busy = 42 } }))).to_be_false()
@@ -565,10 +565,10 @@ describe("status", function()
       status.setup(base_config({ enabled = true, icons = { done = "D", idle = "I" } }))
       note("Stop", {}, 2)
       expect(status.icon(2)).to_be("D")
-      expect(status.hl_group(2)).to_be("ClaudeCodeStatusDone")
+      expect(status.hl_group(2)).to_be("CodingAgentsStatusDone")
       status.mark_read(2)
       expect(status.icon(2)).to_be("I")
-      expect(status.hl_group(2)).to_be("ClaudeCodeStatusIdle")
+      expect(status.hl_group(2)).to_be("CodingAgentsStatusIdle")
     end)
   end)
 
@@ -606,15 +606,15 @@ describe("status", function()
       enable({ icons = { busy = "B", waiting = "W", idle = "I" } })
       note("PreToolUse", { tool_name = "Bash" })
       expect(status.icon(1)).to_be("B")
-      expect(status.hl_group(1)).to_be("ClaudeCodeStatusBusy")
+      expect(status.hl_group(1)).to_be("CodingAgentsStatusBusy")
 
       note("Notification", { message = "Claude needs your permission to use Bash" })
       expect(status.icon(1)).to_be("W")
-      expect(status.hl_group(1)).to_be("ClaudeCodeStatusWaiting")
+      expect(status.hl_group(1)).to_be("CodingAgentsStatusWaiting")
 
       note("Stop")
       expect(status.icon(1)).to_be("I")
-      expect(status.hl_group(1)).to_be("ClaudeCodeStatusIdle")
+      expect(status.hl_group(1)).to_be("CodingAgentsStatusIdle")
     end)
 
     it("shows nothing for a tab without a Claude", function()
@@ -686,11 +686,11 @@ describe("status", function()
           return 0
         end
         vim.env = setup_env
-        package.loaded["claude_agents.status"] = nil
-        local frames = require("claude_agents.status").SPINNER
+        package.loaded["coding_agents.status"] = nil
+        local frames = require("coding_agents.status").SPINNER
         vim.fn.has, vim.env = saved_has, saved_env
-        package.loaded["claude_agents.status"] = nil
-        status = require("claude_agents.status")
+        package.loaded["coding_agents.status"] = nil
+        status = require("coding_agents.status")
         return frames
       end
 
@@ -703,11 +703,11 @@ describe("status", function()
         return feature == "win32" and 1 or 0
       end
       vim.env = {}
-      package.loaded["claude_agents.status"] = nil
-      expect(require("claude_agents.status").SPINNER[3]).to_be("✱")
+      package.loaded["coding_agents.status"] = nil
+      expect(require("coding_agents.status").SPINNER[3]).to_be("✱")
       vim.fn.has, vim.env = saved_has, saved_env
-      package.loaded["claude_agents.status"] = nil
-      status = require("claude_agents.status")
+      package.loaded["coding_agents.status"] = nil
+      status = require("coding_agents.status")
     end)
 
     it("animates only while a tab shows an animated icon", function()
@@ -744,8 +744,8 @@ describe("status", function()
     end)
 
     it("validates frame lists", function()
-      package.loaded["claude_agents.config"] = nil
-      local config = require("claude_agents.config")
+      package.loaded["coding_agents.config"] = nil
+      local config = require("coding_agents.config")
       expect(pcall(config.validate, base_config({ enabled = true, icons = { busy = { "a", "b" } } }))).to_be_true()
       expect(pcall(config.validate, base_config({ enabled = true, icons = { busy = {} } }))).to_be_false()
       expect(pcall(config.validate, base_config({ enabled = true, icons = { busy = { 1, 2 } } }))).to_be_false()
@@ -774,8 +774,8 @@ describe("status", function()
     end
 
     before_each(function()
-      package.loaded["claude_agents.live_cursor"] = nil
-      live_cursor = require("claude_agents.live_cursor")
+      package.loaded["coding_agents.live_cursor"] = nil
+      live_cursor = require("coding_agents.live_cursor")
       live_cursor.setup(base_config({ enabled = true }))
     end)
 
@@ -809,8 +809,8 @@ describe("status", function()
     local live_cursor
 
     before_each(function()
-      package.loaded["claude_agents.live_cursor"] = nil
-      live_cursor = require("claude_agents.live_cursor")
+      package.loaded["coding_agents.live_cursor"] = nil
+      live_cursor = require("coding_agents.live_cursor")
       live_cursor.setup(base_config({ enabled = true }))
       enable()
     end)

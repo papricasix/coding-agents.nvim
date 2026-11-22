@@ -23,22 +23,22 @@ describe("launching Antigravity", function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
     for _, name in ipairs({
-      "claude_agents.antigravity",
-      "claude_agents.antigravity.launch",
-      "claude_agents.antigravity.bridge",
-      "claude_agents.profiles",
-      "claude_agents.session_state",
-      "claude_agents.backend",
+      "coding_agents.antigravity",
+      "coding_agents.antigravity.launch",
+      "coding_agents.antigravity.bridge",
+      "coding_agents.profiles",
+      "coding_agents.session_state",
+      "coding_agents.backend",
     }) do
       package.loaded[name] = nil
     end
-    antigravity = require("claude_agents.antigravity")
+    antigravity = require("coding_agents.antigravity")
     antigravity.setup({})
     antigravity._exists = function()
       return false
     end
 
-    profiles = require("claude_agents.profiles")
+    profiles = require("coding_agents.profiles")
     profiles._io = {
       read = function() end,
       write = function()
@@ -68,12 +68,12 @@ describe("launching Antigravity", function()
       },
     })
 
-    session_state = require("claude_agents.session_state")
+    session_state = require("coding_agents.session_state")
     session_state.reset()
     session_state.setup({ session_persistence = "off" })
 
-    bridge = require("claude_agents.antigravity.bridge")
-    launch = require("claude_agents.antigravity.launch")
+    bridge = require("coding_agents.antigravity.bridge")
+    launch = require("coding_agents.antigravity.launch")
 
     written_settings, user_settings, server_addr = {}, nil, "/tmp/nvim-test.sock"
     launch._server_addr = function()
@@ -122,9 +122,9 @@ describe("launching Antigravity", function()
 
       expect(env.FROM_CONFIG).to_be("1")
       expect(env.P).to_be("2")
-      expect(env.CLAUDECODE_NVIM_SERVER).to_be("/tmp/nvim-test.sock")
-      expect(env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID).to_be(pending_id)
-      expect(env.CLAUDECODE_ANTIGRAVITY_USER_TITLE_CMD).to_be_nil()
+      expect(env.CODING_AGENTS_NVIM_SERVER).to_be("/tmp/nvim-test.sock")
+      expect(env.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID).to_be(pending_id)
+      expect(env.CODING_AGENTS_ANTIGRAVITY_USER_TITLE_CMD).to_be_nil()
 
       expect(#written_settings).to_be(1)
       expect(written_settings[1].settings.title.type).to_be("command")
@@ -161,7 +161,7 @@ describe("launching Antigravity", function()
       assert_contains(cmd, "--settings /tmp/agy-test-settings-1.json")
       expect(written_settings[1].settings.colorScheme).to_be("dark")
       expect(written_settings[1].settings.title.type).to_be("command")
-      expect(env.CLAUDECODE_ANTIGRAVITY_USER_TITLE_CMD).to_be("~/.gemini/my-title.sh")
+      expect(env.CODING_AGENTS_ANTIGRAVITY_USER_TITLE_CMD).to_be("~/.gemini/my-title.sh")
     end)
 
     it("prefers inline --settings title.command over global settings.json title.command", function()
@@ -170,7 +170,7 @@ describe("launching Antigravity", function()
         '--settings \'{"title":{"type":"command","command":"inline-title.sh"}}\'',
         ctx({ session_id = "agy_pending_3" })
       )
-      expect(env.CLAUDECODE_ANTIGRAVITY_USER_TITLE_CMD).to_be("inline-title.sh")
+      expect(env.CODING_AGENTS_ANTIGRAVITY_USER_TITLE_CMD).to_be("inline-title.sh")
     end)
 
     it("ignores a non-Antigravity profile", function()
@@ -187,10 +187,10 @@ describe("launching Antigravity", function()
 
     it("applies registered env contributors", function()
       launch.contribute(function()
-        return { CLAUDECODE_ANTIGRAVITY_MCP_URL = "http://127.0.0.1:9999/mcp" }
+        return { CODING_AGENTS_ANTIGRAVITY_MCP_URL = "http://127.0.0.1:9999/mcp" }
       end)
       local _, env = launch.build("", ctx({ session_id = "agy_pending_5" }))
-      expect(env.CLAUDECODE_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:9999/mcp")
+      expect(env.CODING_AGENTS_ANTIGRAVITY_MCP_URL).to_be("http://127.0.0.1:9999/mcp")
     end)
   end)
 
@@ -202,14 +202,14 @@ describe("launching Antigravity", function()
       assert_not_contains(cmd1, "--conversation")
       launch.tab_started(tab, buf)
       expect(vim.b[buf].claudecode_backend).to_be("antigravity")
-      expect(vim.b[buf].claudecode_launch_id).to_be(env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID)
+      expect(vim.b[buf].claudecode_launch_id).to_be(env1.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID)
 
       -- Once the title reporter reports a real conversation id, toggles reuse it.
       bridge.ingest_title(
         vim.json.encode({ conversation_id = AGY_ID, agent_state = "working" }),
         tab,
         "",
-        env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+        env1.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID
       )
       expect(launch.tab_session(tab)).to_be(AGY_ID)
       expect(bridge.get(AGY_ID).tab).to_be(tab)
@@ -218,14 +218,14 @@ describe("launching Antigravity", function()
       assert_contains(cmd2, "--conversation " .. AGY_ID)
 
       -- Closing the terminal clears tracking.
-      launch.ended(env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID, { tab = tab })
+      launch.ended(env1.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID, { tab = tab })
       expect(launch.tab_session(tab)).to_be_nil()
       expect(bridge.get(AGY_ID)).to_be_nil()
     end)
 
     it("hands a new agent's name and a fork to the bridge, which types them into the TUI", function()
       local _, env = launch.build("", ctx({ name = "plan-ag" }))
-      local fresh = env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+      local fresh = env.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID
       launch.started(fresh, { agent_key = "k1" })
       expect(bridge.get(fresh).rename).to_be("plan-ag")
       expect(bridge.get(fresh).fork_from).to_be_nil()
@@ -240,26 +240,26 @@ describe("launching Antigravity", function()
       local tab = vim.api.nvim_get_current_tabpage()
       local buf = vim.api.nvim_create_buf(false, true)
       local _, env1 = launch.build("", ctx({ for_tab = true }))
-      local first = env1.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+      local first = env1.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID
       launch.tab_started(tab, buf)
 
       -- Before the first prompt: the placeholder launch, not another one.
       local cmd2, env2 = launch.build("", ctx({ for_tab = true }))
-      expect(env2.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID).to_be(first)
+      expect(env2.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID).to_be(first)
       expect(#written_settings).to_be(1)
       assert_contains(cmd2, written_settings[1].path)
 
       -- After it: still that launch (its process runs), now naming the conversation.
       bridge.ingest_title(vim.json.encode({ conversation_id = AGY_ID, agent_state = "idle" }), tab, "", first)
       local cmd3, env3 = launch.build("", ctx({ for_tab = true }))
-      expect(env3.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID).to_be(first)
+      expect(env3.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID).to_be(first)
       expect(#written_settings).to_be(1)
       assert_contains(cmd3, "--conversation " .. AGY_ID)
 
       -- The terminal closed: the next build is a launch of its own.
       launch.ended(first, { tab = tab })
       local _, env4 = launch.build("", ctx({ for_tab = true }))
-      assert.are_not.equal(first, env4.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID)
+      assert.are_not.equal(first, env4.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID)
       expect(#written_settings).to_be(2)
     end)
 

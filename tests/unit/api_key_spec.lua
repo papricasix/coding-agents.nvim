@@ -16,8 +16,8 @@ describe("api_key", function()
   end
 
   before_each(function()
-    package.loaded["claude_agents.api_key"] = nil
-    api_key = require("claude_agents.api_key")
+    package.loaded["coding_agents.claude.api_key"] = nil
+    api_key = require("coding_agents.claude.api_key")
     ran = {}
     answer = { code = 0, stdout = "", stderr = "" }
     api_key._run = function(argv)
@@ -32,13 +32,13 @@ describe("api_key", function()
   describe("storing", function()
     it("names the one command per platform that asks for the key with hidden input", function()
       expect(api_key.store_command("default", "macos")).to_be(
-        "security add-generic-password -U -s claudecode.nvim -a default -w"
+        "security add-generic-password -U -s coding-agents.nvim -a default -w"
       )
       expect(api_key.store_command("work", "linux")).to_be(
-        "secret-tool store --label='claudecode.nvim API key (work)' service claudecode.nvim account work"
+        "secret-tool store --label='coding-agents.nvim API key (work)' service coding-agents.nvim account work"
       )
       expect(api_key.store_command("default", "windows")).to_be(
-        "cmdkey /generic:claudecode.nvim/default /user:claudecode.nvim /pass"
+        "cmdkey /generic:coding-agents.nvim/default /user:coding-agents.nvim /pass"
       )
     end)
 
@@ -66,7 +66,7 @@ describe("api_key", function()
     it("asks the macOS keychain for the entry's password", function()
       answer = { code = 0, stdout = "sk-ant-api03-key\n", stderr = "" }
       expect(api_key.read("default", "macos")).to_be("sk-ant-api03-key")
-      assert.same({ "security", "find-generic-password", "-s", "claudecode.nvim", "-a", "default", "-w" }, ran[1])
+      assert.same({ "security", "find-generic-password", "-s", "coding-agents.nvim", "-a", "default", "-w" }, ran[1])
     end)
 
     it("tells a missing macOS entry from a failure", function()
@@ -83,7 +83,7 @@ describe("api_key", function()
     it("asks the Secret Service on Linux", function()
       answer = { code = 0, stdout = "sk-ant-api03-key", stderr = "" }
       expect(api_key.read("default", "linux")).to_be("sk-ant-api03-key")
-      assert.same({ "secret-tool", "lookup", "service", "claudecode.nvim", "account", "default" }, ran[1])
+      assert.same({ "secret-tool", "lookup", "service", "coding-agents.nvim", "account", "default" }, ran[1])
       answer = { code = 1, stdout = "", stderr = "" }
       local _, _, missing = api_key.read("default", "linux")
       expect(missing).to_be_true()
@@ -105,7 +105,7 @@ describe("api_key", function()
         return "s\0k\0-\0a\0"
       end
       expect(api_key.read("default", "windows")).to_be("sk-a")
-      expect(asked).to_be("claudecode.nvim/default")
+      expect(asked).to_be("coding-agents.nvim/default")
       api_key._credread = function()
         return nil, nil, true
       end
@@ -140,7 +140,7 @@ describe("api_key", function()
       local out, err = sink(), sink()
       expect(api_key.main({ "get", "default" }, out, err)).to_be(2)
       expect(out.text).to_be("")
-      expect(err.text:find("security add-generic-password -U -s claudecode.nvim -a default -w", 1, true) ~= nil).to_be_true()
+      expect(err.text:find("security add-generic-password -U -s coding-agents.nvim -a default -w", 1, true) ~= nil).to_be_true()
     end)
 
     it("describes the key for check without printing it", function()

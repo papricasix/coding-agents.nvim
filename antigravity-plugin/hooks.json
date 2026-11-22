@@ -1,5 +1,5 @@
 {
-  "claude-agents-nvim": {
+  "coding-agents-nvim": {
     "SessionStart": [
       {
         "type": "command",

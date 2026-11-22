@@ -43,16 +43,16 @@ describe("profile_menu", function()
       vim._mock.reset()
     end
     package.loaded["snacks.win"] = nil
-    package.loaded["claude_agents.profiles"] = nil
-    package.loaded["claude_agents.profile_menu"] = nil
-    profiles = require("claude_agents.profiles")
+    package.loaded["coding_agents.profiles"] = nil
+    package.loaded["coding_agents.profile_menu"] = nil
+    profiles = require("coding_agents.profiles")
     profiles.setup({})
     checks_asked = {}
     -- Key checks answer only when told to.
     profiles._system = function(argv, callback)
       checks_asked[#checks_asked + 1] = { argv = argv, answer = callback }
     end
-    menu = require("claude_agents.profile_menu")
+    menu = require("coding_agents.profile_menu")
   end)
 
   after_each(function()

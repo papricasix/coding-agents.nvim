@@ -6,17 +6,17 @@ describe("Antigravity models", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.antigravity",
-      "claude_agents.antigravity.models",
+      "coding_agents.antigravity",
+      "coding_agents.antigravity.models",
     }) do
       package.loaded[name] = nil
     end
     vim.trim = vim.trim or function(s)
       return s:match("^%s*(.-)%s*$")
     end
-    agy = require("claude_agents.antigravity")
+    agy = require("coding_agents.antigravity")
     agy.setup({ antigravity = { cmd = "agy", model_timeout_ms = 5000 } })
-    models = require("claude_agents.antigravity.models")
+    models = require("coding_agents.antigravity.models")
   end)
 
   describe("parse", function()
@@ -113,7 +113,7 @@ describe("Antigravity models", function()
       end
       vim.api.nvim_set_current_tabpage = function() end
 
-      package.loaded["claude_agents.terminal"] = {
+      package.loaded["coding_agents.terminal"] = {
         is_running = function()
           return true
         end,
@@ -126,27 +126,27 @@ describe("Antigravity models", function()
         end,
         open = function() end,
       }
-      package.loaded["claude_agents.antigravity.launch"] = {
+      package.loaded["coding_agents.antigravity.launch"] = {
         tab_session = function()
           return CID
         end,
       }
-      package.loaded["claude_agents.profiles"] = {
+      package.loaded["coding_agents.profiles"] = {
         of_tab = function()
           return "Antigravity"
         end,
       }
-      package.loaded["claude_agents"] = nil
-      local main = require("claude_agents")
+      package.loaded["coding_agents"] = nil
+      local main = require("coding_agents")
       main._open_antigravity_with_model(nil)
 
       vim.ui.select = real_select
       vim.api.nvim_tabpage_is_valid = real_tab_valid
       vim.api.nvim_set_current_tabpage = real_set_tab
-      package.loaded["claude_agents.terminal"] = nil
-      package.loaded["claude_agents.antigravity.launch"] = nil
-      package.loaded["claude_agents.profiles"] = nil
-      package.loaded["claude_agents"] = nil
+      package.loaded["coding_agents.terminal"] = nil
+      package.loaded["coding_agents.antigravity.launch"] = nil
+      package.loaded["coding_agents.profiles"] = nil
+      package.loaded["coding_agents"] = nil
 
       assert.is_false(closed)
       expect(restarted_args).to_be("--conversation " .. CID)

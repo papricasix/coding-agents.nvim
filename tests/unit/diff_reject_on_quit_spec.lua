@@ -53,9 +53,9 @@ describe("diff reject on window close (issue #238)", function()
   end
 
   before_each(function()
-    package.loaded["claude_agents.diff"] = nil
-    package.loaded["claude_agents.logger"] = nil
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.diff"] = nil
+    package.loaded["coding_agents.logger"] = nil
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function() end,
       error = function() end,
@@ -68,7 +68,7 @@ describe("diff reject on window close (issue #238)", function()
       return true
     end
 
-    diff = require("claude_agents.diff")
+    diff = require("coding_agents.diff")
     diff.setup({ diff_opts = {} })
   end)
 

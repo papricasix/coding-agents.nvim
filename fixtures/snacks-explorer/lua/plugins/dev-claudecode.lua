@@ -2,7 +2,7 @@
 -- Loads the local plugin checkout (resolved in lua/config/lazy.lua) via `dir`
 -- so it works from a normal checkout or a git worktree.
 return {
-  "papricasix/claude-agents.nvim",
+  "papricasix/coding-agents.nvim",
   dir = vim.g.claudecode_dev_dir,
   dependencies = { "folke/snacks.nvim" },
   keys = {

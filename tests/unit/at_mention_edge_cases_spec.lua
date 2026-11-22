@@ -6,12 +6,12 @@ describe("At Mention Edge Cases", function()
   local mock_vim
 
   local function setup_mocks()
-    package.loaded["claude_agents.init"] = nil
-    package.loaded["claude_agents.logger"] = nil
-    package.loaded["claude_agents.config"] = nil
+    package.loaded["coding_agents.init"] = nil
+    package.loaded["coding_agents.logger"] = nil
+    package.loaded["coding_agents.config"] = nil
 
     -- Mock logger
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function(component, ...)
         local args = { ... }
@@ -26,7 +26,7 @@ describe("At Mention Edge Cases", function()
     }
 
     -- Mock config
-    package.loaded["claude_agents.config"] = {
+    package.loaded["coding_agents.config"] = {
       get = function()
         return {
           debounce_ms = 100,
@@ -83,7 +83,7 @@ describe("At Mention Edge Cases", function()
 
   before_each(function()
     setup_mocks()
-    init_module = require("claude_agents.init")
+    init_module = require("coding_agents.init")
   end)
 
   describe("format_path_for_at_mention validation", function()

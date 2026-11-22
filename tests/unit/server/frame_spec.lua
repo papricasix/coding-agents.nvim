@@ -1,8 +1,8 @@
 require("tests.busted_setup")
 
-local client = require("claude_agents.server.client")
-local frame = require("claude_agents.server.frame")
-local utils = require("claude_agents.server.utils")
+local client = require("coding_agents.server.client")
+local frame = require("coding_agents.server.frame")
+local utils = require("coding_agents.server.utils")
 
 describe("WebSocket frame parsing", function()
   describe("parse_frame fatal protocol violations", function()

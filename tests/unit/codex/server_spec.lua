@@ -4,18 +4,18 @@ require("tests.busted_setup")
 -- The plugin's own Codex app-server: the WebSocket it speaks over a unix
 -- socket, JSON-RPC on top, and the process's lifecycle.
 describe("the Codex server", function()
-  local frame = require("claude_agents.server.frame")
-  local utils = require("claude_agents.server.utils")
+  local frame = require("coding_agents.server.frame")
+  local utils = require("coding_agents.server.utils")
   local real_decode
 
   before_each(function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
     for _, name in ipairs({
-      "claude_agents.codex",
-      "claude_agents.codex.ws",
-      "claude_agents.codex.rpc",
-      "claude_agents.codex.server",
+      "coding_agents.codex",
+      "coding_agents.codex.ws",
+      "coding_agents.codex.rpc",
+      "coding_agents.codex.server",
     }) do
       package.loaded[name] = nil
     end
@@ -34,7 +34,7 @@ describe("the Codex server", function()
     local ws
 
     before_each(function()
-      ws = require("claude_agents.codex.ws")
+      ws = require("coding_agents.codex.ws")
     end)
 
     it("asks for an upgrade on / and checks the server's accept key", function()
@@ -179,7 +179,7 @@ describe("the Codex server", function()
     local rpc, sent, client
 
     before_each(function()
-      rpc = require("claude_agents.codex.rpc")
+      rpc = require("coding_agents.codex.rpc")
       sent = {}
       client = rpc.new(function(text)
         sent[#sent + 1] = _G.json_decode(text)
@@ -264,9 +264,9 @@ describe("the Codex server", function()
           end,
         }
       end
-      codex = require("claude_agents.codex")
+      codex = require("coding_agents.codex")
       codex.setup({ codex = { cmd = "codex --profile x" } })
-      server = require("claude_agents.codex.server")
+      server = require("coding_agents.codex.server")
       spawned, stopped, removed, sent = {}, {}, {}, {}
       server._spawn = function(argv, opts)
         spawned[#spawned + 1] = { argv = argv, opts = opts }
@@ -339,7 +339,7 @@ describe("the Codex server", function()
         'codex --profile x app-server --listen unix:///run/s.sock -c mcp_servers.nvim.url="http://127.0.0.1:1/mcp"'
       )
       expect(env.NVIM_TOKEN).to_be("t")
-      assert_contains(server.socket_path(), "claude_agents-codex-")
+      assert_contains(server.socket_path(), "coding_agents-codex-")
     end)
 
     it("starts once for every caller, introduces itself and opts out of streamed text", function()
@@ -353,7 +353,7 @@ describe("the Codex server", function()
       assert.is_truthy(result.rpc)
       expect(second).to_be("ok")
       expect(init.method).to_be("initialize")
-      expect(init.params.clientInfo.name).to_be("claude_agents")
+      expect(init.params.clientInfo.name).to_be("coding_agents")
       expect(init.params.clientInfo.version).to_be("9.9.9")
       assert.is_true(init.params.capabilities.experimentalApi)
       local opted = false
@@ -381,7 +381,7 @@ describe("the Codex server", function()
       handlers.on_message('{"id":' .. req.id .. ',"result":{"data":["t1"]}}')
       expect(answer).to_be("t1")
       handlers.on_message('{"method":"thread/started","params":{"threadId":"t2"}}')
-      expect(heard[1]).to_be("claude_agents/connected:nil")
+      expect(heard[1]).to_be("coding_agents/connected:nil")
       expect(heard[2]).to_be("thread/started:t2")
     end)
 
@@ -444,7 +444,7 @@ describe("the Codex server", function()
       end)
       spawned[1].opts.on_exit(42, 1)
       assert_contains(failed, "exited (1)")
-      assert_contains(heard[#heard], "claude_agents/closed:the Codex server exited (1)")
+      assert_contains(heard[#heard], "coding_agents/closed:the Codex server exited (1)")
       assert.is_false(server.is_ready())
     end)
 

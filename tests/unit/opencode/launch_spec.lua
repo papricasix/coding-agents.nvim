@@ -18,15 +18,15 @@ describe("opencode launch and sessions", function()
     calls = {}
     responses = {}
     for _, name in ipairs({
-      "claude_agents.opencode",
-      "claude_agents.opencode.launch",
-      "claude_agents.opencode.sessions",
-      "claude_agents.opencode.bridge",
-      "claude_agents.profiles",
+      "coding_agents.opencode",
+      "coding_agents.opencode.launch",
+      "coding_agents.opencode.sessions",
+      "coding_agents.opencode.bridge",
+      "coding_agents.profiles",
     }) do
       package.loaded[name] = nil
     end
-    opencode = require("claude_agents.opencode")
+    opencode = require("coding_agents.opencode")
     opencode.setup({ backend = "opencode" })
     fake_api = {
       call = function(method, path, opts, cb)
@@ -73,11 +73,11 @@ describe("opencode launch and sessions", function()
     fake_api.delete_session = function(id, cb)
       fake_api.call("DELETE", "/api/session/" .. id, nil, cb)
     end
-    sessions = require("claude_agents.opencode.sessions")
+    sessions = require("coding_agents.opencode.sessions")
     sessions._api = fake_api
-    package.loaded["claude_agents.opencode.mcp"] = nil
-    require("claude_agents.opencode.mcp")._api = fake_api
-    launch = require("claude_agents.opencode.launch")
+    package.loaded["coding_agents.opencode.mcp"] = nil
+    require("coding_agents.opencode.mcp")._api = fake_api
+    launch = require("coding_agents.opencode.launch")
     launch._sessions = sessions
     responses["GET /api/config"] = { default_agent = "build" }
     responses["GET /api/agent/build"] = { id = "build", permissions = BUILD_RULES }
@@ -95,7 +95,7 @@ describe("opencode launch and sessions", function()
   end)
 
   after_each(function()
-    package.loaded["claude_agents.opencode.bridge"] = nil
+    package.loaded["coding_agents.opencode.bridge"] = nil
   end)
 
   local function find(method, path)
@@ -122,13 +122,13 @@ describe("opencode launch and sessions", function()
       expect(added[1].action).to_be("edit")
       expect(added[1].effect).to_be("ask")
       -- Then `open_files`: every Neovim's hidden, this one's as the agent decides.
-      local own, any = require("claude_agents.opencode.mcp").actions()
+      local own, any = require("coding_agents.opencode.mcp").actions()
       expect(added[2].action).to_be(any)
       expect(added[2].effect).to_be("deny")
       expect(added[3].action).to_be(own)
       expect(added[3].effect).to_be("allow")
       -- What it added is on record, so it can take exactly that off again.
-      expect(#patch.opts.body.metadata.claude_agents.rules).to_be(3)
+      expect(#patch.opts.body.metadata.coding_agents.rules).to_be(3)
       expect(sessions.created_here("ses_new")).to_be_true()
     end)
 
@@ -337,7 +337,7 @@ describe("opencode launch and sessions", function()
     it("lets the launch's TUI in through the tokenless door once it runs", function()
       local armed
       local tracked = {}
-      package.loaded["claude_agents.opencode.bridge"] = {
+      package.loaded["coding_agents.opencode.bridge"] = {
         track = function(id, opts)
           tracked[#tracked + 1] = { id = id, opts = opts }
         end,
@@ -360,8 +360,8 @@ describe("opencode launch and sessions", function()
 
     it("records the directory OpenCode ran in once its process starts, not on every rebuild", function()
       local marked = {}
-      package.loaded["claude_agents.opencode.bridge"] = { track = function() end }
-      package.loaded["claude_agents.opencode.dirs"] = {
+      package.loaded["coding_agents.opencode.bridge"] = { track = function() end }
+      package.loaded["coding_agents.opencode.dirs"] = {
         mark = function(dir)
           marked[#marked + 1] = dir
         end,
@@ -373,11 +373,11 @@ describe("opencode launch and sessions", function()
       launch.tab_started(vim.api.nvim_get_current_tabpage(), nil)
       expect(#marked).to_be(1)
       expect(marked[1]).to_be("/proj")
-      package.loaded["claude_agents.opencode.dirs"] = nil
+      package.loaded["coding_agents.opencode.dirs"] = nil
     end)
 
     it("accepts a string provider/model launch override and effort variant over the profile's model", function()
-      require("claude_agents.profiles").setup({
+      require("coding_agents.profiles").setup({
         profiles = {
           list = {
             { name = "oc-haiku", key = "h", backend = "opencode", model = "anthropic/claude-haiku-4-5" },
@@ -394,8 +394,8 @@ describe("opencode launch and sessions", function()
 
   describe("status icons", function()
     it("draws a busy OpenCode conversation with OpenCode's own spinner", function()
-      package.loaded["claude_agents.status"] = nil
-      local status = require("claude_agents.status")
+      package.loaded["coding_agents.status"] = nil
+      local status = require("coding_agents.status")
       status.setup({ status = { icons = { busy = "●" } } })
       local claude_icon = status.icon_for_state("busy", "12345678-1234-1234-1234-123456789abc")
       local oc_icon = status.icon_for_state("busy", "ses_abc")

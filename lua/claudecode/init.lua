@@ -1,6 +1,6 @@
--- The plugin's former module name. Its modules now live under `claude_agents`;
--- this file keeps a config's `require("claudecode")` working (warning once),
--- and `claude_agents.compat` does the same for `require("claudecode.<mod>")`.
-local compat = require("claude_agents.compat")
+-- Former module name (`claudecode`). Modules now live under `coding_agents`;
+-- this file keeps `require("claudecode")` working (warning once), and
+-- `coding_agents.compat` does the same for `require("claudecode.<mod>")`.
+local compat = require("coding_agents.compat")
 compat.install()
 return compat.load("claudecode")

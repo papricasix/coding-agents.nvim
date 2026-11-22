@@ -35,14 +35,14 @@ describe("opencode open_files endpoint", function()
     end
     calls, responses, tracked, opened = {}, {}, {}, {}
     for _, name in ipairs({
-      "claude_agents.opencode.mcp",
-      "claude_agents.open_files",
-      "claude_agents.tools.open_files",
-      "claude_agents.tools.init",
+      "coding_agents.opencode.mcp",
+      "coding_agents.open_files",
+      "coding_agents.tools.open_files",
+      "coding_agents.tools.init",
     }) do
       package.loaded[name] = nil
     end
-    package.loaded["claude_agents.opencode.bridge"] = {
+    package.loaded["coding_agents.opencode.bridge"] = {
       get = function(id)
         return tracked[id]
       end,
@@ -56,12 +56,12 @@ describe("opencode open_files endpoint", function()
         return out
       end,
     }
-    package.loaded["claude_agents.opencode"] = {
+    package.loaded["coding_agents.opencode"] = {
       canonical = function(dir)
         return dir
       end,
     }
-    mcp = require("claude_agents.opencode.mcp")
+    mcp = require("coding_agents.opencode.mcp")
     mcp._state.port = 4242
     mcp._state.token = TOKEN
     mcp._state.server = {
@@ -81,7 +81,7 @@ describe("opencode open_files endpoint", function()
         end
       end,
     }
-    local of = require("claude_agents.open_files")
+    local of = require("coding_agents.open_files")
     of.asker = function(rc)
       return { rc = rc }
     end
@@ -93,10 +93,10 @@ describe("opencode open_files endpoint", function()
 
   after_each(function()
     vim.json.encode, vim.json.decode = saved_json.encode, saved_json.decode
-    package.loaded["claude_agents.opencode.bridge"] = nil
-    package.loaded["claude_agents.opencode"] = nil
-    package.loaded["claude_agents.opencode.mcp"] = nil
-    package.loaded["claude_agents.codex.bridge"] = nil
+    package.loaded["coding_agents.opencode.bridge"] = nil
+    package.loaded["coding_agents.opencode"] = nil
+    package.loaded["coding_agents.opencode.mcp"] = nil
+    package.loaded["coding_agents.codex.bridge"] = nil
   end)
 
   describe("HTTP", function()
@@ -174,7 +174,7 @@ describe("opencode open_files endpoint", function()
     end)
 
     it("attributes Codex calls by threadId and refuses unknown Codex threads", function()
-      package.loaded["claude_agents.codex.bridge"] = {
+      package.loaded["coding_agents.codex.bridge"] = {
         get = function(id)
           if id == "codex-child" then
             return { root = "codex-root", tab = 4, kind = "agent" }
@@ -241,7 +241,7 @@ describe("opencode open_files endpoint", function()
 
     it("names every Neovim's tool with one pattern and its own exactly", function()
       local own, any = mcp.actions()
-      local rules = require("claude_agents.opencode.rules")
+      local rules = require("coding_agents.opencode.rules")
       expect(rules.wildcard(any, own)).to_be_true()
       expect(rules.wildcard(any, "nvim-1234abcd_open_files")).to_be_true()
       expect(rules.wildcard(any, "nvim-lsp_open_files")).to_be_false()
@@ -251,7 +251,7 @@ describe("opencode open_files endpoint", function()
 end)
 
 describe("opencode rules for open_files", function()
-  local rules = require("claude_agents.opencode.rules")
+  local rules = require("coding_agents.opencode.rules")
   local OWN, ANY = "nvim-aaaaaaaa_open_files", "nvim-????????_open_files"
 
   it("hides every Neovim's tool, then gives this one's back as the agent decides", function()

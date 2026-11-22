@@ -4,8 +4,8 @@ describe("opencode.http", function()
   local http
 
   before_each(function()
-    package.loaded["claude_agents.opencode.http"] = nil
-    http = require("claude_agents.opencode.http")
+    package.loaded["coding_agents.opencode.http"] = nil
+    http = require("coding_agents.opencode.http")
   end)
 
   describe("parse_url", function()

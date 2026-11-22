@@ -12,8 +12,8 @@ describe("opencode.bridge", function()
 
   before_each(function()
     dispatched, reviews, interrupts = {}, {}, {}
-    package.loaded["claude_agents.opencode.bridge"] = nil
-    package.loaded["claude_agents.opencode.review"] = {
+    package.loaded["coding_agents.opencode.bridge"] = nil
+    package.loaded["coding_agents.opencode.review"] = {
       asked = function(data, entry)
         reviews[#reviews + 1] = { "asked", data, entry }
       end,
@@ -29,16 +29,16 @@ describe("opencode.bridge", function()
       forget_session = function() end,
       resync = function() end,
     }
-    package.loaded["claude_agents.opencode.sessions"] = {
+    package.loaded["coding_agents.opencode.sessions"] = {
       note_used = function() end,
       note_agent = function() end,
     }
-    package.loaded["claude_agents.status"] = {
+    package.loaded["coding_agents.status"] = {
       note_interrupt = function(tab)
         interrupts[#interrupts + 1] = tab
       end,
     }
-    bridge = require("claude_agents.opencode.bridge")
+    bridge = require("coding_agents.opencode.bridge")
     bridge._events = {
       CONNECTED = "stream.connected",
       subscribe = function()
@@ -52,9 +52,9 @@ describe("opencode.bridge", function()
   end)
 
   after_each(function()
-    package.loaded["claude_agents.opencode.review"] = nil
-    package.loaded["claude_agents.opencode.sessions"] = nil
-    package.loaded["claude_agents.status"] = nil
+    package.loaded["coding_agents.opencode.review"] = nil
+    package.loaded["coding_agents.opencode.sessions"] = nil
+    package.loaded["coding_agents.status"] = nil
   end)
 
   local function last()

@@ -77,7 +77,7 @@ describe("health", function()
       return lock_readable and 1 or 0
     end
 
-    package.loaded["claude_agents"] = {
+    package.loaded["coding_agents"] = {
       version = {
         string = function()
           return "0.2.0"
@@ -86,9 +86,9 @@ describe("health", function()
       state = fake_state,
       instances = instances,
     }
-    package.loaded["claude_agents.lockfile"] = { lock_dir = "/tmp/claude/ide" }
+    package.loaded["coding_agents.claude.lockfile"] = { lock_dir = "/tmp/claude/ide" }
 
-    local profiles = require("claude_agents.profiles")
+    local profiles = require("coding_agents.profiles")
     profiles._reset()
     key_check = { code = 0, stdout = "found 108 ok\n", stderr = "" }
     real_system = profiles._system
@@ -100,15 +100,15 @@ describe("health", function()
       }
     end
 
-    package.loaded["claude_agents.health"] = nil
-    health = require("claude_agents.health")
+    package.loaded["coding_agents.health"] = nil
+    health = require("coding_agents.health")
   end)
 
   after_each(function()
-    require("claude_agents.profiles")._system = real_system
-    package.loaded["claude_agents"] = nil
-    package.loaded["claude_agents.lockfile"] = nil
-    package.loaded["claude_agents.health"] = nil
+    require("coding_agents.profiles")._system = real_system
+    package.loaded["coding_agents"] = nil
+    package.loaded["coding_agents.claude.lockfile"] = nil
+    package.loaded["coding_agents.health"] = nil
   end)
 
   describe("launch profiles", function()
@@ -306,7 +306,7 @@ describe("health", function()
         ran[#ran + 1] = type(argv) == "table" and table.concat(argv, " ") or tostring(argv)
         return "1.0.0\n"
       end
-      package.loaded["claude_agents.opencode.service"] = {
+      package.loaded["coding_agents.opencode.service"] = {
         disabled_sync = function()
           return switched_off
         end,
@@ -317,7 +317,7 @@ describe("health", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.opencode.service"] = nil
+      package.loaded["coding_agents.opencode.service"] = nil
     end)
 
     it("says how to switch a disabled service back on, and not that a launch starts it", function()
@@ -346,7 +346,7 @@ describe("health", function()
 
     before_each(function()
       plugin_status = { installed = false, enabled = false }
-      package.loaded["claude_agents.antigravity.plugin"] = {
+      package.loaded["coding_agents.antigravity.plugin"] = {
         status = function()
           return plugin_status
         end,
@@ -354,7 +354,7 @@ describe("health", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.antigravity.plugin"] = nil
+      package.loaded["coding_agents.antigravity.plugin"] = nil
     end)
 
     it("treats missing agy as optional when Claude is the backend", function()
@@ -380,7 +380,7 @@ describe("health", function()
       health.check()
       expect(has_report("ok", "Antigravity found:")).to_be_true()
       expect(has_report("ok", "sqlite3 found:")).to_be_true()
-      expect(has_report("ok", "Bundled plugin `claude%-agents` installed")).to_be_true()
+      expect(has_report("ok", "Bundled plugin `coding%-agents` installed")).to_be_true()
     end)
 
     it("warns when sqlite3 is missing from PATH", function()

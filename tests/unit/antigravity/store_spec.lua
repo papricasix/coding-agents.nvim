@@ -13,23 +13,23 @@ describe("Antigravity virtual transcript store", function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
     for _, name in ipairs({
-      "claude_agents.antigravity",
-      "claude_agents.antigravity.bridge",
-      "claude_agents.antigravity.tools",
-      "claude_agents.agents.antigravity_store",
-      "claude_agents.agents.subagents",
-      "claude_agents.agents.transcript",
-      "claude_agents.agents.registry",
+      "coding_agents.antigravity",
+      "coding_agents.antigravity.bridge",
+      "coding_agents.antigravity.tools",
+      "coding_agents.agents.antigravity_store",
+      "coding_agents.agents.subagents",
+      "coding_agents.agents.transcript",
+      "coding_agents.agents.registry",
     }) do
       package.loaded[name] = nil
     end
-    antigravity = require("claude_agents.antigravity")
+    antigravity = require("coding_agents.antigravity")
     antigravity.setup({})
     summaries, files, removed, deleted_rows, held = {}, {}, {}, {}, {}
     antigravity._exists = function(p)
       return files[p] ~= nil
     end
-    store = require("claude_agents.agents.antigravity_store")
+    store = require("coding_agents.agents.antigravity_store")
     store._io = {
       query_summaries = function()
         return summaries
@@ -57,7 +57,7 @@ describe("Antigravity virtual transcript store", function()
         return 1763681500
       end,
     }
-    transcript = require("claude_agents.agents.transcript")
+    transcript = require("coding_agents.agents.transcript")
   end)
 
   it(
@@ -294,7 +294,7 @@ describe("Antigravity virtual transcript store", function()
   end)
 
   it("refuses deleting an active conversation and safely removes an inactive one", function()
-    local bridge = require("claude_agents.antigravity.bridge")
+    local bridge = require("coding_agents.antigravity.bridge")
     bridge.track(ROOT, { tab = 1, cwd = "/proj", conversation_id = ROOT })
     local ok_active, err_active = store.delete(store.path(ROOT))
     assert.is_false(ok_active)
@@ -470,7 +470,7 @@ describe("Antigravity virtual transcript store", function()
     expect(rows[1].dir).to_be("C:/Users/dev/project")
 
     -- Refuse delete when a child conversation is active.
-    local bridge = require("claude_agents.antigravity.bridge")
+    local bridge = require("coding_agents.antigravity.bridge")
     bridge.track(CHILD, { tab = 1, cwd = "C:/Users/dev/project", conversation_id = CHILD })
     local ok_child_active = store.delete(store.path(ROOT))
     assert.is_false(ok_child_active)
@@ -600,8 +600,8 @@ describe("Antigravity virtual transcript store", function()
 
       -- Cancelled: the conversation is idle and no result will come.
       store._reset()
-      package.loaded["claude_agents.agents.transcript"] = nil
-      transcript = require("claude_agents.agents.transcript")
+      package.loaded["coding_agents.agents.transcript"] = nil
+      transcript = require("coding_agents.agents.transcript")
       summaries = {}
       index_row(cid, { status = "CASCADE_RUN_STATUS_IDLE", step_count = 10 })
       calls = by_tool_id(fold(cid))
@@ -778,7 +778,7 @@ describe("Antigravity virtual transcript store", function()
 
       -- Opening the completed conversation 13+ hours later as live must show the
       -- finished subagent as done with a frozen runtime, not running for 13 hours.
-      local subagents = require("claude_agents.agents.subagents")
+      local subagents = require("coding_agents.agents.subagents")
       subagents.refresh(store.path(parent))
       local start_ts = transcript._iso_to_epoch("2026-11-21T12:35:49Z")
       local later = start_ts + 13 * 3600 + 39 * 60 + 51
@@ -790,7 +790,7 @@ describe("Antigravity virtual transcript store", function()
     end)
 
     it("freezes finished, cancelled, failed and resumed subagent runtimes while the parent is live", function()
-      local subagents = require("claude_agents.agents.subagents")
+      local subagents = require("coding_agents.agents.subagents")
       local now_s = 1763681500
       store._io.now = function()
         return now_s

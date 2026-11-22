@@ -4,8 +4,8 @@ describe("server: a client let in without the token", function()
   local server_module
 
   before_each(function()
-    package.loaded["claude_agents.server.init"] = nil
-    server_module = require("claude_agents.server.init")
+    package.loaded["coding_agents.server.init"] = nil
+    server_module = require("coding_agents.server.init")
   end)
 
   it("is allowed only while armed, and only one at a time", function()

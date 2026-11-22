@@ -19,8 +19,8 @@ describe("Codex rollouts", function()
   end
 
   before_each(function()
-    package.loaded["claude_agents.codex.rollouts"] = nil
-    rollouts = require("claude_agents.codex.rollouts")
+    package.loaded["coding_agents.codex.rollouts"] = nil
+    rollouts = require("coding_agents.codex.rollouts")
     tree = {
       ["/h/sessions"] = dir("2026"),
       ["/h/sessions/2026"] = dir("11"),
@@ -51,7 +51,7 @@ describe("Codex rollouts", function()
   end)
 
   after_each(function()
-    package.loaded["claude_agents.codex.rollouts"] = nil
+    package.loaded["coding_agents.codex.rollouts"] = nil
   end)
 
   it("lists plain and compressed rollouts of every day, then the archive", function()

@@ -36,8 +36,8 @@ describe("agents.confirm", function()
       vim._mock.reset()
     end
     package.loaded["snacks.win"] = nil
-    package.loaded["claude_agents.agents.confirm"] = nil
-    confirm = require("claude_agents.agents.confirm")
+    package.loaded["coding_agents.agents.confirm"] = nil
+    confirm = require("coding_agents.agents.confirm")
   end)
 
   after_each(function()

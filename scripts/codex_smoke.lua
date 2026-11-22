@@ -248,7 +248,7 @@ if mode == "fake" then
       match = "call_exec_1",
       items = function(body)
         local name = body:match("mcp__[%w_%-]+__open_files")
-          or ("mcp__" .. require("claude_agents.opencode.mcp").server_name():gsub("[^%w_]", "_") .. "__open_files")
+          or ("mcp__" .. require("coding_agents.mcp_http").server_name():gsub("[^%w_]", "_") .. "__open_files")
         return {
           {
             type = "custom_tool_call",
@@ -321,7 +321,7 @@ if mode == "fake" then
   vim.env.CODEX_HOME = home
 end
 if mode == "real" then
-  local original_home = require("claude_agents.codex").home()
+  local original_home = require("coding_agents.codex").home()
   local home = vim.fn.tempname() .. "-codex-real-home"
   vim.fn.mkdir(home, "p", 448)
   for _, name in ipairs({ "auth.json", "models_cache.json" }) do
@@ -351,7 +351,7 @@ if mode == "real" then
 end
 say("mode " .. mode .. ", model " .. model .. ", CODEX_HOME " .. (vim.env.CODEX_HOME or "~/.codex"))
 
-require("claude_agents").setup({
+require("coding_agents").setup({
   backend = "codex",
   log_level = "warn",
   session_persistence = "external",
@@ -376,7 +376,7 @@ require("claude_agents").setup({
 })
 
 local opened_by_codex = false
-local open_files = require("claude_agents.open_files")
+local open_files = require("coding_agents.open_files")
 local original_open = open_files.open
 open_files.open = function(request, asker)
   if asker and asker.backend == "codex" then
@@ -384,28 +384,28 @@ open_files.open = function(request, asker)
   end
   return original_open(request, asker)
 end
-local live_cursor = require("claude_agents.live_cursor")
+local live_cursor = require("coding_agents.live_cursor")
 local seen_diff_preview = nil
 local orig_show_diff = live_cursor.show_diff
 live_cursor.show_diff = function(file, new_text, old_text)
   seen_diff_preview = { file = file, new_text = new_text, old_text = old_text }
   return orig_show_diff(file, new_text, old_text)
 end
-local bridge = require("claude_agents.codex.bridge")
-local codex = require("claude_agents.codex")
-local cx_launch = require("claude_agents.codex.launch")
-local server = require("claude_agents.codex.server")
+local bridge = require("coding_agents.codex.bridge")
+local codex = require("coding_agents.codex")
+local cx_launch = require("coding_agents.codex.launch")
+local server = require("coding_agents.codex.server")
 -- This test explicitly asks to open its fixture. Allow only this test's MCP
 -- server, in the isolated home; production approvals remain with the TUI.
 server.contribute(function()
   return {
     args = {
       "-c",
-      "mcp_servers." .. require("claude_agents.opencode.mcp").server_name() .. '.default_tools_approval_mode="approve"',
+      "mcp_servers." .. require("coding_agents.mcp_http").server_name() .. '.default_tools_approval_mode="approve"',
     },
   }
 end)
-local terminal = require("claude_agents.terminal")
+local terminal = require("coding_agents.terminal")
 
 ---Type a prompt into a Codex terminal: the text, then Enter on its own, as a
 ---person would (the TUI reads a burst ending in Enter as a paste).
@@ -443,7 +443,7 @@ local PROFILE_SETTINGS = "low/on-request/read-only"
 -- An existing conversation must also work as the first Codex launch in a
 -- fresh Neovim: no thread/start call is available to start the server for it.
 if mode == "fake" then
-  local threads = require("claude_agents.codex.threads")
+  local threads = require("coding_agents.codex.threads")
   local create_err, existing = threads.create_sync({ cwd = project, name = "cold resume" })
   assert(existing, create_err)
   local previous_job = server.status().job
@@ -457,7 +457,7 @@ if mode == "fake" then
     vim.wait(1000)
     return start_server(argv, opts)
   end
-  local registry = require("claude_agents.agents.registry")
+  local registry = require("coding_agents.agents.registry")
   local spawn = registry._spawn
   local ready_at_spawn = false
   registry._spawn = function(cmd, opts)
@@ -642,7 +642,7 @@ local entry = bridge.get(thread)
 check("the thread is followed as the tab's", entry and entry.kind == "tab" and entry.tab == tab)
 check(
   "session persistence keeps the thread for the tab",
-  require("claude_agents.session_state").get(tab).session_id == thread
+  require("coding_agents.session_state").get(tab).session_id == thread
 )
 
 local trail = {}
@@ -656,7 +656,7 @@ end
 
 local mcp_err, mcp_status = server.request_sync(
   "mcpServerStatus/list",
-  { serverName = require("claude_agents.opencode.mcp").server_name(), threadId = thread }
+  { serverName = require("coding_agents.mcp_http").server_name(), threadId = thread }
 )
 local mcp_ready = not mcp_err
   and mcp_status
@@ -665,8 +665,7 @@ local mcp_ready = not mcp_err
   and mcp_status.data[1].tools
   and mcp_status.data[1].tools.open_files
 check("Codex discovered the open_files MCP tool", mcp_ready ~= nil and mcp_ready ~= false, mcp_err)
-local token =
-  require("claude_agents.opencode.mcp").service_config().headers[require("claude_agents.opencode.mcp").TOKEN_HEADER]
+local token = require("coding_agents.mcp_http").service_config().headers[require("coding_agents.mcp_http").TOKEN_HEADER]
 local process_args = vim.fn.system({ "ps", "-p", tostring(vim.fn.jobpid(server.status().job)), "-o", "command=" })
 check(
   "the running app-server's argv contains no MCP token",
@@ -718,7 +717,7 @@ if mode == "fake" then
     vim.inspect(seen_diff_preview)
   )
 end
-local store = require("claude_agents.agents.codex_store")
+local store = require("coding_agents.agents.codex_store")
 local listed = store.list(project)
 local found = false
 for _, row in ipairs(listed) do
@@ -728,7 +727,7 @@ for _, row in ipairs(listed) do
 end
 check("the agents store lists the tab's Codex conversation", found)
 local sum
-require("claude_agents.agents.transcript").summary(store.path(thread), function(value)
+require("coding_agents.agents.transcript").summary(store.path(thread), function(value)
   sum = value
 end)
 wait(3000, function()
@@ -753,12 +752,12 @@ check("Codex called open_files with its thread attributed", opened_by_codex)
 local child_rows = {}
 wait(5000, function()
   store._reset()
-  require("claude_agents.agents.transcript").summary(store.path(thread), function() end)
+  require("coding_agents.agents.transcript").summary(store.path(thread), function() end)
   child_rows = store.scandir("codex://" .. thread .. "/subagents") or {}
   return #child_rows >= 2
 end)
 check("the agents store exposes the Codex subagent", #child_rows >= 2)
-local tasks = require("claude_agents.agents.subagents")
+local tasks = require("coding_agents.agents.subagents")
 local task_rows = {}
 local finished_child = wait(5000, function()
   tasks.refresh(store.path(thread))
@@ -780,7 +779,7 @@ check(
 )
 if vim.env.CODEX_SMOKE_CAPTURE and vim.env.CODEX_SMOKE_CAPTURE ~= "" then
   local task_buf = vim.api.nvim_create_buf(false, true)
-  require("claude_agents.agents.render").subagents(task_buf, task_rows, { width = 70 })
+  require("coding_agents.agents.render").subagents(task_buf, task_rows, { width = 70 })
   vim.fn.writefile(vim.api.nvim_buf_get_lines(task_buf, 0, -1, false), vim.env.CODEX_SMOKE_CAPTURE .. ".tasks")
   vim.api.nvim_buf_delete(task_buf, { force = true })
 end
@@ -788,7 +787,7 @@ end
 -- A TUI rename must reach the shared sessions parser without another turn.
 type_prompt(tab_buf, "/rename Codex renamed smoke")
 local renamed = wait(6000, function()
-  require("claude_agents.agents.transcript").summary(store.path(thread), function(value)
+  require("coding_agents.agents.transcript").summary(store.path(thread), function(value)
     sum = value
   end)
   return sum and sum.title == "Codex renamed smoke"
@@ -799,7 +798,7 @@ check("a TUI rename updates the sessions title without a new turn", renamed)
 -- the rollout records a call only once it has finished.
 local function slow_calls()
   local folded
-  require("claude_agents.agents.transcript").summary(store.path(thread), function(value)
+  require("coding_agents.agents.transcript").summary(store.path(thread), function(value)
     folded = value
   end)
   local found = {}
@@ -841,7 +840,7 @@ check("a toggle keeps the tab's thread", cx_launch.tab_session(tab) == thread)
 -- 3b. The TUI moves to another thread (`/new`), and back (`/resume <id>`): the
 -- tab follows, through the thread id the launch puts in the TUI's title.
 local seen, post_state = {}, nil
-local status = require("claude_agents.status")
+local status = require("coding_agents.status")
 local ask_thread
 local before_moves = bridge._dispatch
 bridge._dispatch = function(event, source_tab, agent_key)
@@ -878,7 +877,7 @@ check(
 )
 check(
   "session persistence keeps the new thread for the tab",
-  require("claude_agents.session_state").get(tab).session_id == fresh
+  require("coding_agents.session_state").get(tab).session_id == fresh
 )
 type_prompt(tab_buf, "/resume " .. thread)
 local back = wait(15000, function()
@@ -920,7 +919,7 @@ end
 vim.cmd("tabnew")
 local ask_tab = vim.api.nvim_get_current_tabpage()
 local ask_err, ask_res = server.request_sync("thread/start", {
-  cwd = require("claude_agents.utils").realpath(project),
+  cwd = require("coding_agents.utils").realpath(project),
   approvalPolicy = "on-request",
   sandbox = "read-only",
 })
@@ -978,7 +977,7 @@ vim.cmd("tabnew")
 local agent_tab = vim.api.nvim_get_current_tabpage()
 local err, agent_thread = cx_launch.new_agent_thread({ cwd = project, name = "smoke agent" })
 check("an agent's thread was made", agent_thread ~= nil, err)
-local registry = require("claude_agents.agents.registry")
+local registry = require("coding_agents.agents.registry")
 local term, launch_err =
   registry.launch(agent_thread, { win = vim.api.nvim_get_current_win(), tab = agent_tab, cwd = project })
 check("the agent launched", term ~= nil, launch_err)
@@ -1007,7 +1006,7 @@ check(
   ok_follow == false and tostring(follow_err):find("active", 1, true) ~= nil,
   follow_err
 )
-local spare_err, spare = require("claude_agents.codex.threads").create_sync({ cwd = project, name = "smoke delete" })
+local spare_err, spare = require("coding_agents.codex.threads").create_sync({ cwd = project, name = "smoke delete" })
 local spare_rollout = spare and codex.rollout_path(spare)
 check("a thread to delete was made", spare_rollout ~= nil, spare_err)
 local holder = spare_rollout and vim.fn.jobstart({ "tail", "-f", spare_rollout }) or -1

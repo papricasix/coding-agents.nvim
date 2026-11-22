@@ -1,4 +1,4 @@
-describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
+describe("coding_agents.terminal (wrapper for Snacks.nvim)", function()
   local terminal_wrapper
   local spy
   local mock_snacks_module
@@ -223,16 +223,16 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       },
     }
 
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.terminal.snacks"] = nil
-    package.loaded["claude_agents.terminal.native"] = nil
-    package.loaded["claude_agents.server.init"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal.snacks"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    package.loaded["coding_agents.server.init"] = nil
     package.loaded["snacks"] = nil
-    package.loaded["claude_agents.config"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.config"] = nil
+    package.loaded["coding_agents.logger"] = nil
 
     -- Mock logger
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function(context, message)
         vim.notify(message, vim.log.levels.WARN)
@@ -246,7 +246,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     local mock_server_module = {
       state = { port = 12345 },
     }
-    package.loaded["claude_agents.server.init"] = mock_server_module
+    package.loaded["coding_agents.server.init"] = mock_server_module
 
     mock_claudecode_config_module = {
       apply = spy.new(function(user_conf)
@@ -257,7 +257,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
         return base_config
       end),
     }
-    package.loaded["claude_agents.config"] = mock_claudecode_config_module
+    package.loaded["coding_agents.config"] = mock_claudecode_config_module
 
     -- Mock the provider modules
     mock_snacks_provider = {
@@ -283,7 +283,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
         return last_created_mock_term_instance
       end),
     }
-    package.loaded["claude_agents.terminal.snacks"] = mock_snacks_provider
+    package.loaded["coding_agents.terminal.snacks"] = mock_snacks_provider
 
     mock_native_provider = {
       setup = spy.new(function() end),
@@ -299,7 +299,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
         return true
       end),
     }
-    package.loaded["claude_agents.terminal.native"] = mock_native_provider
+    package.loaded["coding_agents.terminal.native"] = mock_native_provider
 
     mock_snacks_terminal = {
       open = spy.new(create_mock_terminal_instance),
@@ -362,25 +362,25 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     vim.cmd = spy.new(function(_cmd_str) end)
     vim.notify = spy.new(function(_msg, _level) end)
 
-    terminal_wrapper = require("claude_agents.terminal")
+    terminal_wrapper = require("coding_agents.terminal")
     -- Don't call setup({}) here to allow custom provider tests to work
 
     -- These specs are about how a command is composed. `bash_changes` adds a
     -- `--settings` of its own to every launch; it has specs of its own below.
-    local main = require("claude_agents")
+    local main = require("coding_agents")
     saved_main_config = main.state.config
     main.state.config = { bash_changes = false }
   end)
 
   after_each(function()
-    require("claude_agents").state.config = saved_main_config
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.terminal.snacks"] = nil
-    package.loaded["claude_agents.terminal.native"] = nil
-    package.loaded["claude_agents.server.init"] = nil
+    require("coding_agents").state.config = saved_main_config
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal.snacks"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    package.loaded["coding_agents.server.init"] = nil
     package.loaded["snacks"] = nil
-    package.loaded["claude_agents.config"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.config"] = nil
+    package.loaded["coding_agents.logger"] = nil
     if _G.vim and _G.vim._mock and _G.vim._mock.reset then
       _G.vim._mock.reset()
     end
@@ -435,7 +435,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       assert.are.equal("right", config_arg.split_side)
       assert.are.equal(0.30, config_arg.split_width_percentage)
       vim.notify:was_called_with(
-        "claude_agents.terminal.setup expects a table or nil for user_term_config",
+        "coding_agents.terminal.setup expects a table or nil for user_term_config",
         vim.log.levels.WARN
       )
     end)
@@ -449,9 +449,9 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
         mock_claudecode_config_module.apply = spy.new(function()
           return { terminal_cmd = "claude" }
         end)
-        package.loaded["claude_agents.config"] = mock_claudecode_config_module
-        package.loaded["claude_agents.terminal"] = nil
-        terminal_wrapper = require("claude_agents.terminal")
+        package.loaded["coding_agents.config"] = mock_claudecode_config_module
+        package.loaded["coding_agents.terminal"] = nil
+        terminal_wrapper = require("coding_agents.terminal")
         terminal_wrapper.setup({})
 
         terminal_wrapper.open()
@@ -475,9 +475,9 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       mock_claudecode_config_module.apply = spy.new(function()
         return { terminal_cmd = "my_claude_cli" }
       end)
-      package.loaded["claude_agents.config"] = mock_claudecode_config_module
-      package.loaded["claude_agents.terminal"] = nil
-      terminal_wrapper = require("claude_agents.terminal")
+      package.loaded["coding_agents.config"] = mock_claudecode_config_module
+      package.loaded["coding_agents.terminal"] = nil
+      terminal_wrapper = require("coding_agents.terminal")
       terminal_wrapper.setup({}, "my_claude_cli")
 
       terminal_wrapper.open()
@@ -577,9 +577,9 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       mock_claudecode_config_module.apply = spy.new(function()
         return { terminal_cmd = "toggle_claude" }
       end)
-      package.loaded["claude_agents.config"] = mock_claudecode_config_module
-      package.loaded["claude_agents.terminal"] = nil
-      terminal_wrapper = require("claude_agents.terminal")
+      package.loaded["coding_agents.config"] = mock_claudecode_config_module
+      package.loaded["coding_agents.terminal"] = nil
+      terminal_wrapper = require("coding_agents.terminal")
       terminal_wrapper.setup({ split_side = "left", split_width_percentage = 0.4 }, "toggle_claude")
 
       terminal_wrapper.toggle({ split_width_percentage = 0.45 })
@@ -653,7 +653,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     end
 
     it("asks the CLI to record what Bash commands change, by default", function()
-      require("claude_agents").state.config = {}
+      require("coding_agents").state.config = {}
       terminal_wrapper.open({}, "--resume")
 
       local cmd_arg = mock_snacks_provider.open:get_call(1).refs[1]
@@ -662,7 +662,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     end)
 
     it("adds nothing with bash_changes = false", function()
-      require("claude_agents").state.config = { bash_changes = false }
+      require("coding_agents").state.config = { bash_changes = false }
       terminal_wrapper.open({}, "--resume")
 
       local cmd_arg = mock_snacks_provider.open:get_call(1).refs[1]
@@ -674,7 +674,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     local main, saved_get_instance
 
     before_each(function()
-      main = require("claude_agents")
+      main = require("coding_agents")
       saved_get_instance = main.get_instance
       main.get_instance = function()
         return { server = {}, port = 41234, auth_token = "0123456789abcdef0123456789abcdef" }
@@ -1305,8 +1305,8 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
 
     ---The value every `--settings` in a launched command carries.
     local function settings_flags(cmd)
-      local utils = require("claude_agents.utils")
-      local _, sources = require("claude_agents.launch_settings").extract(utils.shell_split(cmd))
+      local utils = require("coding_agents.utils")
+      local _, sources = require("coding_agents.launch_settings").extract(utils.shell_split(cmd))
       return sources
     end
 
@@ -1316,11 +1316,11 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       merged, files = {}, {}
       real_decode = vim.json.decode
       vim.json.decode = _G.json_decode
-      package.loaded["claude_agents.live_cursor"] = {
+      package.loaded["coding_agents.live_cursor"] = {
         build_launch_hooks = function()
           return {
             settings = { hooks = { SessionStart = { { hooks = { { type = "command", command = "plugin-hook" } } } } } },
-            env = { CLAUDECODE_NVIM_SERVER = "/tmp/nvim.sock" },
+            env = { CODING_AGENTS_NVIM_SERVER = "/tmp/nvim.sock" },
           }
         end,
         write_settings_file = function(settings)
@@ -1328,9 +1328,9 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
           return "/tmp/merged-" .. #merged .. ".json"
         end,
       }
-      package.loaded["claude_agents.launch_settings"] = nil
-      package.loaded["claude_agents.profiles"] = nil
-      local profiles = require("claude_agents.profiles")
+      package.loaded["coding_agents.launch_settings"] = nil
+      package.loaded["coding_agents.profiles"] = nil
+      local profiles = require("coding_agents.profiles")
       profiles._io = {
         read = function(path)
           return files[path]
@@ -1348,9 +1348,9 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
 
     after_each(function()
       vim.json.decode = real_decode
-      package.loaded["claude_agents.live_cursor"] = nil
-      package.loaded["claude_agents.launch_settings"] = nil
-      package.loaded["claude_agents.profiles"] = nil
+      package.loaded["coding_agents.live_cursor"] = nil
+      package.loaded["coding_agents.launch_settings"] = nil
+      package.loaded["coding_agents.profiles"] = nil
     end)
 
     it("keeps the user's own --settings, merged with the plugin's hooks into one flag", function()
@@ -1362,7 +1362,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       assert.are.same({ "/tmp/merged-1.json" }, settings_flags(cmd))
       assert.are.equal("sonnet", merged[1].model)
       assert.are.equal("plugin-hook", merged[1].hooks.SessionStart[1].hooks[1].command)
-      assert.are.equal("/tmp/nvim.sock", mock_snacks_provider.open:get_call(1).refs[2].CLAUDECODE_NVIM_SERVER)
+      assert.are.equal("/tmp/nvim.sock", mock_snacks_provider.open:get_call(1).refs[2].CODING_AGENTS_NVIM_SERVER)
     end)
 
     it("runs a launch under the profile it is given", function()
@@ -1383,7 +1383,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
 
     it("resumes a conversation under the profile it last ran under", function()
       local id = "0f9a1c3e-1111-4222-8333-444455556666"
-      require("claude_agents.profiles").remember(id, "API key")
+      require("coding_agents.profiles").remember(id, "API key")
       terminal_wrapper.open({}, "--resume " .. id)
       assert.is_truthy(merged[1].apiKeyHelper:find("api_key.lua", 1, true))
     end)
@@ -1536,7 +1536,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
     it("acts on the selected agent when typed in the agents view's tab", function()
       -- That tab has no Claude of its own; opening one there would split the view.
       local asked = {}
-      package.loaded["claude_agents.agents_view"] = {
+      package.loaded["coding_agents.agents_view"] = {
         is_view_tab = function()
           return true
         end,
@@ -1550,14 +1550,14 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       terminal_wrapper.setup({})
       terminal_wrapper.launch_profile("API key")
       terminal_wrapper.choose_profile()
-      package.loaded["claude_agents.agents_view"] = nil
+      package.loaded["coding_agents.agents_view"] = nil
       assert.are.same({ "resume API key", "menu" }, asked)
       mock_snacks_provider.open:was_called(0)
     end)
 
     it("opens the tab profile menu with backend-neutral titles", function()
       local titles = {}
-      package.loaded["claude_agents.profile_menu"] = {
+      package.loaded["coding_agents.profile_menu"] = {
         open = function(opts)
           titles[#titles + 1] = opts.title
           return true
@@ -1578,7 +1578,7 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       started = true
       terminal_wrapper.choose_profile()
       vim.fn.jobwait = real_jobwait
-      package.loaded["claude_agents.profile_menu"] = nil
+      package.loaded["coding_agents.profile_menu"] = nil
       assert.are.same({ "Start agent as", "Switch this agent to" }, titles)
     end)
 
@@ -1593,11 +1593,11 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       end)
       terminal_wrapper.setup({})
       terminal_wrapper.open({}, nil, { profile = "API key" })
-      assert.are.equal("API key", require("claude_agents.profiles").of_tab())
+      assert.are.equal("API key", require("coding_agents.profiles").of_tab())
     end)
 
     it("applies one-shot model and effort overrides on Claude launches over a profile's model", function()
-      require("claude_agents.profiles").setup({
+      require("coding_agents.profiles").setup({
         profiles = {
           list = {
             { name = "sub-opus", key = "o", auth = "subscription", model = "opus" },

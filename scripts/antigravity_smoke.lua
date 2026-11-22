@@ -66,13 +66,13 @@ local function cleanup()
     end
   end)
   pcall(function()
-    require("claude_agents.opencode.mcp").stop()
+    require("coding_agents.mcp_http").stop()
   end)
   pcall(function()
-    require("claude_agents.antigravity.launch").cleanup()
+    require("coding_agents.antigravity.launch").cleanup()
   end)
   vim.env.HOME = saved_home
-  vim.env.CLAUDECODE_ANTIGRAVITY_HOME = nil
+  vim.env.CODING_AGENTS_ANTIGRAVITY_HOME = nil
   pcall(vim.fn.delete, tmp_base, "rf")
 end
 
@@ -214,7 +214,7 @@ end)
 -- Isolate HOME and point the CLI at the endpoint, so the real ~/.gemini/ is
 -- never touched.
 vim.env.HOME = fake_home
-vim.env.CLAUDECODE_ANTIGRAVITY_HOME = fake_home .. "/.gemini/antigravity-cli"
+vim.env.CODING_AGENTS_ANTIGRAVITY_HOME = fake_home .. "/.gemini/antigravity-cli"
 vim.env.GEMINI_API_KEY = "smoke-fake-key-123"
 vim.env.GOOGLE_GEMINI_BASE_URL = "http://127.0.0.1:" .. tostring(fake_port)
 
@@ -234,8 +234,8 @@ vim.fn.writefile({
 local rpc_addr = vim.fn.serverstart(tmp_base .. "/nvim.sock")
 assert_ok(type(rpc_addr) == "string" and rpc_addr ~= "", "serverstart failed")
 
-local claude_agents = require("claude_agents")
-claude_agents.setup({
+local coding_agents = require("coding_agents")
+coding_agents.setup({
   backend = "antigravity",
   auto_start = false,
   status = { enabled = true },
@@ -245,13 +245,13 @@ claude_agents.setup({
   agents = { enabled = true },
 })
 
-local agy = require("claude_agents.antigravity")
-local agy_bridge = require("claude_agents.antigravity.bridge")
-local agy_launch = require("claude_agents.antigravity.launch")
-local agy_plugin = require("claude_agents.antigravity.plugin")
-local agy_store = require("claude_agents.agents.antigravity_store")
-local status = require("claude_agents.status")
-local transcript = require("claude_agents.agents.transcript")
+local agy = require("coding_agents.antigravity")
+local agy_bridge = require("coding_agents.antigravity.bridge")
+local agy_launch = require("coding_agents.antigravity.launch")
+local agy_plugin = require("coding_agents.antigravity.plugin")
+local agy_store = require("coding_agents.agents.antigravity_store")
+local status = require("coding_agents.status")
+local transcript = require("coding_agents.agents.transcript")
 
 -- Everything the bridge reports, and every interrupt it notes.
 local events, interrupts = {}, 0
@@ -309,11 +309,11 @@ local cmd, launch_env = agy_launch.build('--dangerously-skip-permissions -p "SMO
   cwd = workspace,
   instance = { id = "tab:" .. tostring(tab) },
 })
-local launch_id = launch_env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
-assert_ok(type(launch_id) == "string" and launch_id ~= "", "missing CLAUDECODE_ANTIGRAVITY_LAUNCH_ID")
+local launch_id = launch_env.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID
+assert_ok(type(launch_id) == "string" and launch_id ~= "", "missing CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID")
 assert_ok(
-  type(launch_env.CLAUDECODE_ANTIGRAVITY_MCP_URL) == "string" and launch_env.CLAUDECODE_ANTIGRAVITY_MCP_URL ~= "",
-  "missing CLAUDECODE_ANTIGRAVITY_MCP_URL"
+  type(launch_env.CODING_AGENTS_ANTIGRAVITY_MCP_URL) == "string" and launch_env.CODING_AGENTS_ANTIGRAVITY_MCP_URL ~= "",
+  "missing CODING_AGENTS_ANTIGRAVITY_MCP_URL"
 )
 agy_launch.tab_started(tab, nil)
 step("Launch builder produced session-only --settings and MCP env credentials")
@@ -448,7 +448,7 @@ end
 if listed_row(child_id) then
   die("the subagent was listed as a conversation of its own")
 end
-local subagents = require("claude_agents.agents.subagents")
+local subagents = require("coding_agents.agents.subagents")
 local child_summary = fold(agy_store.child_path(cid, child_id))
 if not child_summary then
   die("child subagent transcript did not fold")
@@ -516,7 +516,7 @@ local tui_cmd, tui_env = agy_launch.build("--settings " .. extra_settings, {
   cwd = workspace,
   instance = { id = "tab:" .. tostring(tab) },
 })
-local tui_launch = tui_env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID
+local tui_launch = tui_env.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID
 agy_launch.tab_started(tab, nil)
 
 local title_reports = 0
@@ -755,7 +755,7 @@ local function agent_tui(args, extra, key)
     ctx[field] = value
   end
   local cmd, env = agy_launch.build(args, ctx)
-  local t = { lid = env.CLAUDECODE_ANTIGRAVITY_LAUNCH_ID, screen = {}, exited = false }
+  local t = { lid = env.CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID, screen = {}, exited = false }
   agy_launch.started(t.lid, { agent_key = key })
   t.job = vim.fn.jobstart({ "sh", "-c", cmd }, {
     cwd = workspace,

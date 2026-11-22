@@ -30,22 +30,22 @@ describe("none terminal provider", function()
     end
 
     -- Minimal logger + server mocks
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function() end,
       error = function() end,
       info = function() end,
       setup = function() end,
     }
-    package.loaded["claude_agents.server.init"] = { state = { port = 12345 } }
+    package.loaded["coding_agents.server.init"] = { state = { port = 12345 } }
 
     -- Ensure fresh terminal module load
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.terminal.none"] = nil
-    package.loaded["claude_agents.terminal.native"] = nil
-    package.loaded["claude_agents.terminal.snacks"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal.none"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    package.loaded["coding_agents.terminal.snacks"] = nil
 
-    terminal = require("claude_agents.terminal")
+    terminal = require("coding_agents.terminal")
     terminal.setup({ provider = "none" }, nil, {})
   end)
 

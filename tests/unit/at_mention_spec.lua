@@ -7,20 +7,20 @@ describe("At Mention Functionality", function()
   local mock_vim
 
   local function setup_mocks()
-    package.loaded["claude_agents.init"] = nil
-    package.loaded["claude_agents.integrations"] = nil
-    package.loaded["claude_agents.logger"] = nil
-    package.loaded["claude_agents.config"] = nil
+    package.loaded["coding_agents.init"] = nil
+    package.loaded["coding_agents.integrations"] = nil
+    package.loaded["coding_agents.logger"] = nil
+    package.loaded["coding_agents.config"] = nil
 
     -- Mock logger
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function() end,
       error = function() end,
     }
 
     -- Mock config
-    package.loaded["claude_agents.config"] = {
+    package.loaded["coding_agents.config"] = {
       get = function()
         return {
           debounce_ms = 100,
@@ -72,8 +72,8 @@ describe("At Mention Functionality", function()
 
   describe("file at mention from neo-tree", function()
     before_each(function()
-      integrations = require("claude_agents.integrations")
-      init_module = require("claude_agents.init")
+      integrations = require("coding_agents.integrations")
+      init_module = require("coding_agents.init")
     end)
 
     it("should format single file path correctly", function()
@@ -148,8 +148,8 @@ describe("At Mention Functionality", function()
 
   describe("file at mention from nvim-tree", function()
     before_each(function()
-      integrations = require("claude_agents.integrations")
-      init_module = require("claude_agents.init")
+      integrations = require("coding_agents.integrations")
+      init_module = require("coding_agents.init")
     end)
 
     it("should get selected file from nvim-tree", function()
@@ -243,7 +243,7 @@ describe("At Mention Functionality", function()
 
   describe("at mention error handling", function()
     before_each(function()
-      integrations = require("claude_agents.integrations")
+      integrations = require("coding_agents.integrations")
     end)
 
     it("should handle unsupported buffer types", function()
@@ -300,8 +300,8 @@ describe("At Mention Functionality", function()
 
   describe("integration with main module", function()
     before_each(function()
-      integrations = require("claude_agents.integrations")
-      init_module = require("claude_agents.init")
+      integrations = require("coding_agents.integrations")
+      init_module = require("coding_agents.init")
     end)
 
     it("should send files to Claude via at mention", function()

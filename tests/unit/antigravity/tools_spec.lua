@@ -7,8 +7,8 @@ describe("Antigravity tool normalization", function()
   before_each(function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.antigravity.tools"] = nil
-    tools = require("claude_agents.antigravity.tools")
+    package.loaded["coding_agents.antigravity.tools"] = nil
+    tools = require("coding_agents.antigravity.tools")
   end)
 
   it("maps core Antigravity tools into Claude's names and input fields", function()
@@ -51,7 +51,7 @@ describe("Antigravity tool normalization", function()
     expect(call.name).to_be("mcp__claude-agents_nvim__open_files")
     expect(call.input.files[1]).to_be("/proj/a.lua")
 
-    local label = require("claude_agents.agents.tools").label(call.name, call.input)
+    local label = require("coding_agents.agents.tools").label(call.name, call.input)
     assert_contains(label, "a.lua")
   end)
 

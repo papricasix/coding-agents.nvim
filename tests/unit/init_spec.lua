@@ -1,7 +1,7 @@
 require("tests.busted_setup")
 require("tests.mocks.vim")
 
-describe("claude_agents.init", function()
+describe("coding_agents.init", function()
   ---@class AutocmdOptions
   ---@field group string|number|nil
   ---@field pattern string|string[]|nil
@@ -231,11 +231,11 @@ describe("claude_agents.init", function()
     mock_lockfile.remove = SpyObject.new(mock_lockfile.remove)
 
     _G.require = function(mod)
-      if mod == "claude_agents.server.init" then
+      if mod == "coding_agents.server.init" then
         return mock_server
-      elseif mod == "claude_agents.lockfile" then
+      elseif mod == "coding_agents.claude.lockfile" then
         return mock_lockfile
-      elseif mod == "claude_agents.selection" then
+      elseif mod == "coding_agents.selection" then
         return mock_selection
       else
         return saved_require(mod)
@@ -257,7 +257,7 @@ describe("claude_agents.init", function()
 
   describe("setup", function()
     it("should register VimLeavePre autocmd for auto-shutdown", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup()
 
       assert(#vim.api.nvim_create_augroup.calls > 0, "nvim_create_augroup was not called")
@@ -269,7 +269,7 @@ describe("claude_agents.init", function()
 
   describe("auto-shutdown", function()
     it("shuts Codex down before another instance's cleanup can fail", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
       claudecode.instances.failing = {
         id = "failing",
@@ -280,9 +280,9 @@ describe("claude_agents.init", function()
           end,
         },
       }
-      local saved = package.loaded["claude_agents.codex.server"]
+      local saved = package.loaded["coding_agents.codex.server"]
       local stopped = false
-      package.loaded["claude_agents.codex.server"] = {
+      package.loaded["coding_agents.codex.server"] = {
         shutdown = function()
           stopped = claudecode.state.shutting_down
         end,
@@ -295,13 +295,13 @@ describe("claude_agents.init", function()
       end
       local ok = pcall(callback)
       claudecode.instances.failing = nil
-      package.loaded["claude_agents.codex.server"] = saved
+      package.loaded["coding_agents.codex.server"] = saved
       assert.is_false(ok)
       assert.is_true(stopped)
     end)
 
     it("should stop the server and remove lockfile when Neovim exits", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup()
       claudecode.start()
 
@@ -329,7 +329,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should do nothing if the server is not running", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local opts = vim.api.nvim_create_autocmd.calls[1].vals[2]
@@ -363,13 +363,13 @@ describe("claude_agents.init", function()
 
       local original_require = _G.require
       _G.require = function(mod)
-        if mod == "claude_agents.terminal" then
+        if mod == "coding_agents.terminal" then
           return mock_terminal
-        elseif mod == "claude_agents.server.init" then
+        elseif mod == "coding_agents.server.init" then
           return mock_server
-        elseif mod == "claude_agents.lockfile" then
+        elseif mod == "coding_agents.claude.lockfile" then
           return mock_lockfile
-        elseif mod == "claude_agents.selection" then
+        elseif mod == "coding_agents.selection" then
           return mock_selection
         else
           return original_require(mod)
@@ -378,7 +378,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should register ClaudeCode command with nargs='*'", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_found = false
@@ -395,7 +395,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should register ClaudeCodeOpen command with nargs='*'", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_found = false
@@ -415,7 +415,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should parse and pass arguments to terminal.toggle for ClaudeCode command", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       -- Find and call the ClaudeCode command handler
@@ -438,7 +438,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should parse and pass arguments to terminal.open for ClaudeCodeOpen command", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       -- Find and call the ClaudeCodeOpen command handler
@@ -461,7 +461,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should handle empty arguments gracefully", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_handler
@@ -480,7 +480,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should handle nil arguments gracefully", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_handler
@@ -499,7 +499,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should maintain backward compatibility when no arguments provided", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_handler
@@ -547,13 +547,13 @@ describe("claude_agents.init", function()
 
       local original_require = _G.require
       _G.require = function(mod)
-        if mod == "claude_agents.terminal" then
+        if mod == "coding_agents.terminal" then
           return mock_terminal
-        elseif mod == "claude_agents.server.init" then
+        elseif mod == "coding_agents.server.init" then
           return mock_server
-        elseif mod == "claude_agents.lockfile" then
+        elseif mod == "coding_agents.claude.lockfile" then
           return mock_lockfile
-        elseif mod == "claude_agents.selection" then
+        elseif mod == "coding_agents.selection" then
           return mock_selection
         else
           return original_require(mod)
@@ -562,7 +562,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should register ClaudeCodeSelectModel command with correct configuration", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       local command_found = false
@@ -582,7 +582,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should call ClaudeCode command with model arg when no additional args provided", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       -- Find and call the ClaudeCodeSelectModel command handler
@@ -608,7 +608,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should call ClaudeCode command with model and additional args", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       -- Find and call the ClaudeCodeSelectModel command handler
@@ -638,7 +638,7 @@ describe("claude_agents.init", function()
     end)
 
     it("should handle user cancellation gracefully", function()
-      local claudecode = require("claude_agents")
+      local claudecode = require("coding_agents")
       claudecode.setup({ auto_start = false })
 
       -- Mock vim.ui.select to simulate user cancellation

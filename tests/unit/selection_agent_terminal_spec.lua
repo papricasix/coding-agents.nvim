@@ -12,10 +12,10 @@ describe("Selection in an agent terminal", function()
   local FILE_BUF, TERMINAL_BUF = 3, 9
 
   local MODULES = {
-    "claude_agents",
-    "claude_agents.logger",
-    "claude_agents.selection",
-    "claude_agents.terminal",
+    "coding_agents",
+    "coding_agents.logger",
+    "coding_agents.selection",
+    "coding_agents.terminal",
   }
   local saved_modules = {}
   local real_get_current_buf, real_get_mode
@@ -26,19 +26,19 @@ describe("Selection in an agent terminal", function()
     end
     vim._mock.reset()
 
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       error = function() end,
       info = function() end,
       warn = function() end,
     }
-    package.loaded["claude_agents.terminal"] = {
+    package.loaded["coding_agents.terminal"] = {
       get_active_terminal_bufnr = function()
         return nil
       end,
     }
-    package.loaded["claude_agents.selection"] = nil
-    selection = require("claude_agents.selection")
+    package.loaded["coding_agents.selection"] = nil
+    selection = require("coding_agents.selection")
 
     sent = {}
     selection.send_selection_update = function(sel)

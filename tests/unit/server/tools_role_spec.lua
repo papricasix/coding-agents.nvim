@@ -25,8 +25,8 @@ describe("server: the tool server connection", function()
   local handshake
 
   before_each(function()
-    package.loaded["claude_agents.server.handshake"] = nil
-    handshake = require("claude_agents.server.handshake")
+    package.loaded["coding_agents.server.handshake"] = nil
+    handshake = require("coding_agents.server.handshake")
   end)
 
   describe("role_of_path", function()
@@ -76,12 +76,12 @@ describe("server: the tool server connection", function()
     local server_module
 
     before_each(function()
-      package.loaded["claude_agents.server.init"] = nil
-      package.loaded["claude_agents.tools.init"] = nil
-      package.loaded["claude_agents.tools.open_files"] = nil
-      package.loaded["claude_agents.open_files"] = nil
-      server_module = require("claude_agents.server.init")
-      require("claude_agents.tools.init").register_all()
+      package.loaded["coding_agents.server.init"] = nil
+      package.loaded["coding_agents.tools.init"] = nil
+      package.loaded["coding_agents.tools.open_files"] = nil
+      package.loaded["coding_agents.open_files"] = nil
+      server_module = require("coding_agents.server.init")
+      require("coding_agents.tools.init").register_all()
     end)
 
     local function names(list)
@@ -162,8 +162,8 @@ describe("server: the tool server connection", function()
 
   describe("broadcast", function()
     it("skips the tool server", function()
-      local client_module = require("claude_agents.server.client")
-      local tcp = require("claude_agents.server.tcp")
+      local client_module = require("coding_agents.server.client")
+      local tcp = require("coding_agents.server.tcp")
       local original = client_module.send_message
       local sent = {}
       client_module.send_message = function(client, message)
@@ -185,12 +185,12 @@ describe("open_files.mcp_config", function()
   local open_files
 
   before_each(function()
-    package.loaded["claude_agents.open_files"] = nil
-    open_files = require("claude_agents.open_files")
+    package.loaded["coding_agents.open_files"] = nil
+    open_files = require("coding_agents.open_files")
   end)
 
   after_each(function()
-    package.loaded["claude_agents"] = nil
+    package.loaded["coding_agents"] = nil
   end)
 
   it("points the CLI at this instance's port, on the tool path, with its token", function()
@@ -207,24 +207,24 @@ describe("open_files.mcp_config", function()
   end)
 
   it("takes its name from the config, and adds nothing when switched off or without a server", function()
-    package.loaded["claude_agents"] = { state = { config = { open_files = { server_name = "editor" } } } }
+    package.loaded["coding_agents"] = { state = { config = { open_files = { server_name = "editor" } } } }
     local config = open_files.mcp_config({ port = 1, auth_token = "tok" })
     expect(config.mcpServers.editor).to_be_table()
 
     expect(open_files.mcp_config({ port = nil, auth_token = "tok" })).to_be_nil()
-    package.loaded["claude_agents"] = { state = { config = { open_files = { enabled = false } } } }
+    package.loaded["coding_agents"] = { state = { config = { open_files = { enabled = false } } } }
     expect(open_files.mcp_config({ port = 1, auth_token = "tok" })).to_be_nil()
   end)
 
   it("mentions notes in the server's instructions only while they are on", function()
     expect(open_files.instructions():find("notes", 1, true) ~= nil).to_be_true()
 
-    package.loaded["claude_agents"] = { state = { config = { open_files = { notes = { enabled = false } } } } }
+    package.loaded["coding_agents"] = { state = { config = { open_files = { notes = { enabled = false } } } } }
     local text = open_files.instructions()
     expect(text:find("open_files", 1, true) ~= nil).to_be_true()
     expect(text:find("notes", 1, true)).to_be_nil()
 
-    package.loaded["claude_agents"] = { state = { config = { open_files = { enabled = false } } } }
+    package.loaded["coding_agents"] = { state = { config = { open_files = { enabled = false } } } }
     expect(open_files.instructions()).to_be_nil()
   end)
 end)

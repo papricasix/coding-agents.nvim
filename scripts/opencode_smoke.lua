@@ -33,7 +33,7 @@ vim.fn.system({ "git", "-C", project, "init", "-q" })
 vim.cmd.cd(project)
 
 local events_seen = {}
-require("claude_agents").setup({
+require("coding_agents").setup({
   backend = "opencode",
   log_level = "warn",
   terminal = { provider = "native" },
@@ -42,10 +42,10 @@ require("claude_agents").setup({
   profiles = { list = { { name = "smoke", backend = "opencode", model = model } }, default = "smoke" },
 })
 
-local api = require("claude_agents.opencode.api")
-local oc_launch = require("claude_agents.opencode.launch")
-local status = require("claude_agents.status")
-local unsub = require("claude_agents.opencode.events").subscribe(function(event)
+local api = require("coding_agents.opencode.api")
+local oc_launch = require("coding_agents.opencode.launch")
+local status = require("coding_agents.status")
+local unsub = require("coding_agents.opencode.events").subscribe(function(event)
   events_seen[#events_seen + 1] = event.type
 end)
 
@@ -62,7 +62,7 @@ vim.api.nvim_create_autocmd("User", {
 })
 
 -- 1. Launch.
-require("claude_agents.terminal").open()
+require("coding_agents.terminal").open()
 local tab = vim.api.nvim_get_current_tabpage()
 local session_id = oc_launch.tab_session(tab)
 check("a session id was chosen for the tab", session_id ~= nil and session_id:match("^ses_") ~= nil, session_id)
@@ -80,14 +80,14 @@ for _, rule in ipairs(info and info.permissions or {}) do
   end
 end
 check("edits are set to ask (review)", has_ask)
-check("the session is followed", require("claude_agents.opencode.bridge").get(session_id) ~= nil)
+check("the session is followed", require("coding_agents.opencode.bridge").get(session_id) ~= nil)
 
 -- 2. Editor connection: OpenCode's TUI connects back without a token.
 local connected = wait(20000, function()
-  return require("claude_agents").is_claude_connected()
+  return require("coding_agents").is_claude_connected()
 end)
 check("OpenCode's TUI connected to the editor server", connected)
-local inst = require("claude_agents").get_instance(tab)
+local inst = require("coding_agents").get_instance(tab)
 local tokenless = false
 for _, client in pairs(inst.server and inst.server.state.server and inst.server.state.server.clients or {}) do
   if client.tokenless then
@@ -160,7 +160,7 @@ local content = vim.fn.readfile(project .. "/a.txt")
 check("rejecting kept the file as it was", content[1] == "goodbye", content[1])
 
 -- 5. The agents view's source lists and folds the session.
-local transcript = require("claude_agents.agents.transcript")
+local transcript = require("coding_agents.agents.transcript")
 local listed = nil
 wait(10000, function()
   for _, row in ipairs(transcript.list(project)) do
@@ -185,7 +185,7 @@ check("its transcript folds", summary ~= nil)
 -- SMOKE_DUMP=<file>: keep the transcript as written and the fold, to look at.
 local dump = os.getenv("SMOKE_DUMP")
 if dump and listed then
-  local store = require("claude_agents.agents.opencode_store")
+  local store = require("coding_agents.agents.opencode_store")
   vim.fn.writefile(vim.split(store.content(listed.path), "\n"), dump)
   vim.fn.writefile(
     vim.split(vim.inspect(summary and { files = summary.files, events = summary.events }), "\n"),
@@ -195,7 +195,7 @@ end
 if summary then
   -- Keyed as OpenCode spells the session's directory (symlinks resolved).
   local file = summary.files[project .. "/a.txt"]
-    or summary.files[require("claude_agents.opencode").canonical(project) .. "/a.txt"]
+    or summary.files[require("coding_agents.opencode").canonical(project) .. "/a.txt"]
   -- One edit counted: the rejected one changed nothing (and, as for Claude, a
   -- declined file tool leaves no row of its own).
   check(
@@ -208,9 +208,9 @@ end
 
 -- 6. The agents view: an OpenCode agent started there, its edit in a float.
 vim.fn.writefile({ "one" }, project .. "/b.txt")
-local agents_view = require("claude_agents.agents_view")
-local model_mod = require("claude_agents.agents.model")
-local registry = require("claude_agents.agents.registry")
+local agents_view = require("coding_agents.agents_view")
+local model_mod = require("coding_agents.agents.model")
+local registry = require("coding_agents.agents.registry")
 local agent_id = nil
 local opened_view = pcall(vim.cmd, "ClaudeCodeAgents")
 check("the agents view opens", opened_view and agents_view.is_open())
@@ -221,10 +221,10 @@ if agents_view.is_open() then
   check("its terminal runs", agent_id ~= nil and registry.is_live(agent_id))
   check(
     "the agent's session is followed",
-    agent_id ~= nil and require("claude_agents.opencode.bridge").get(agent_id) ~= nil
+    agent_id ~= nil and require("coding_agents.opencode.bridge").get(agent_id) ~= nil
   )
   local agent_connected = wait(20000, function()
-    local inst = agent_id and require("claude_agents").instance_for_session(agent_id)
+    local inst = agent_id and require("coding_agents").instance_for_session(agent_id)
     local clients = inst and inst.server and inst.server.state.server and inst.server.state.server.clients or {}
     for _, client in pairs(clients) do
       if client.handshake_complete and client.tokenless then

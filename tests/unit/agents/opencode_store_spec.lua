@@ -208,10 +208,10 @@ describe("agents.opencode_store", function()
   before_each(function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.agents.opencode_store"] = nil
-    package.loaded["claude_agents.agents.transcript"] = nil
-    store = require("claude_agents.agents.opencode_store")
-    transcript = require("claude_agents.agents.transcript")
+    package.loaded["coding_agents.agents.opencode_store"] = nil
+    package.loaded["coding_agents.agents.transcript"] = nil
+    store = require("coding_agents.agents.opencode_store")
+    transcript = require("coding_agents.agents.transcript")
     store._api = function()
       return fake_api
     end
@@ -390,8 +390,8 @@ describe("agents.opencode_store", function()
     local child = "opencode://ses_root/subagents/agent-ses_child.jsonl"
 
     before_each(function()
-      package.loaded["claude_agents.agents.subagents"] = nil
-      subagents = require("claude_agents.agents.subagents")
+      package.loaded["coding_agents.agents.subagents"] = nil
+      subagents = require("coding_agents.agents.subagents")
       messages.ses_root = a_background_subagent()
       messages.ses_child = a_child_turn()
       fold(root)
@@ -540,7 +540,7 @@ describe("agents.opencode_store", function()
     local marked, forgotten
 
     before_each(function()
-      opencode = require("claude_agents.opencode")
+      opencode = require("coding_agents.opencode")
       opencode.setup({})
       real_available = opencode.available
       opencode.available = function()

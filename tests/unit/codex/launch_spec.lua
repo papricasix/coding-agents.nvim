@@ -12,7 +12,7 @@ describe("launching Codex", function()
 
   local THREAD = "01a1da5a-a624-7512-81aa-170b29a20124"
   local NEW = "01a1da79-8890-7bd1-9b27-ef0bde9f6e0c"
-  local SOCKET = "/run/nvim/claude_agents-codex-123.sock"
+  local SOCKET = "/run/nvim/coding_agents-codex-123.sock"
 
   local function ctx(overrides)
     local out = { instance = { id = "i" }, for_tab = false, cwd = "/proj", user_env = { FROM_CONFIG = "1" } }
@@ -24,21 +24,21 @@ describe("launching Codex", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.codex",
-      "claude_agents.codex.launch",
-      "claude_agents.codex.threads",
-      "claude_agents.codex.bridge",
-      "claude_agents.codex.server",
-      "claude_agents.profiles",
-      "claude_agents.session_state",
-      "claude_agents.backend",
+      "coding_agents.codex",
+      "coding_agents.codex.launch",
+      "coding_agents.codex.threads",
+      "coding_agents.codex.bridge",
+      "coding_agents.codex.server",
+      "coding_agents.profiles",
+      "coding_agents.session_state",
+      "coding_agents.backend",
     }) do
       package.loaded[name] = nil
     end
-    codex = require("claude_agents.codex")
+    codex = require("coding_agents.codex")
     codex.setup({})
     server_ready, server_error, model_requests = false, nil, {}
-    package.loaded["claude_agents.codex.server"] = {
+    package.loaded["coding_agents.codex.server"] = {
       ensure_sync = function()
         if server_error then
           return server_error
@@ -58,7 +58,7 @@ describe("launching Codex", function()
       end,
     }
     created, forked, closed = {}, {}, {}
-    threads = require("claude_agents.codex.threads")
+    threads = require("coding_agents.codex.threads")
     threads.create_sync = function(opts)
       created[#created + 1] = opts
       return nil, NEW
@@ -70,7 +70,7 @@ describe("launching Codex", function()
     threads.closed = function(id)
       closed[#closed + 1] = id
     end
-    profiles = require("claude_agents.profiles")
+    profiles = require("coding_agents.profiles")
     profiles._io = {
       read = function() end,
       write = function()
@@ -105,11 +105,11 @@ describe("launching Codex", function()
         },
       },
     })
-    session_state = require("claude_agents.session_state")
+    session_state = require("coding_agents.session_state")
     session_state.reset()
     session_state.setup({ session_persistence = "off" })
-    bridge = require("claude_agents.codex.bridge")
-    launch = require("claude_agents.codex.launch")
+    bridge = require("coding_agents.codex.bridge")
+    launch = require("coding_agents.codex.launch")
     launch._threads = threads
   end)
 
@@ -157,7 +157,7 @@ describe("launching Codex", function()
           .. " --remote unix://"
           .. SOCKET
           .. " -c "
-          .. require("claude_agents.utils").shell_word('tui.terminal_title=["thread-name","project-name","thread-id"]')
+          .. require("coding_agents.utils").shell_word('tui.terminal_title=["thread-name","project-name","thread-id"]')
       )
       expect(created[1].cwd).to_be("/proj")
       expect(created[1].name).to_be("plan-2")
@@ -166,7 +166,7 @@ describe("launching Codex", function()
 
     it("puts the thread id last in the TUI's title, keeping the user's own items", function()
       -- How a terminal is followed onto another thread (`/new`, `/resume`, …).
-      local utils = require("claude_agents.utils")
+      local utils = require("coding_agents.utils")
       launch._title_items = function()
         return { "project-name", "git-branch" }
       end
@@ -239,7 +239,7 @@ describe("launching Codex", function()
     end)
 
     describe("a profile's effort, approval and sandbox", function()
-      local utils = require("claude_agents.utils")
+      local utils = require("coding_agents.utils")
       local EFFORT = "-c " .. utils.shell_word('model_reasoning_effort="low"')
 
       it("go on the new thread; the effort also on the TUI, for the threads it makes itself", function()
@@ -431,7 +431,7 @@ describe("launching Codex", function()
       -- An agent's terminal: the registry's record of it (0.10 hands the sequence alone).
       local agent_buf = vim.api.nvim_create_buf(false, true)
       vim.b[agent_buf].claudecode_backend = "codex"
-      package.loaded["claude_agents.agents.registry"] = {
+      package.loaded["coding_agents.agents.registry"] = {
         session_for_buf = function(buf)
           return buf == agent_buf and NEW or nil
         end,
@@ -440,7 +440,7 @@ describe("launching Codex", function()
         end,
       }
       launch._on_term_request(agent_buf, "\27]2;0-proj | 01a1da79-8890-7bd1-9b27-ef0bd...")
-      package.loaded["claude_agents.agents.registry"] = nil
+      package.loaded["coding_agents.agents.registry"] = nil
       expect(seen[2].launch_id).to_be(NEW)
       -- Another CLI's terminal, or a sequence that is no title: nothing.
       local other = vim.api.nvim_create_buf(false, true)
@@ -491,8 +491,8 @@ describe("launching Codex", function()
     local requests, server
 
     before_each(function()
-      package.loaded["claude_agents.codex.threads"] = nil
-      threads = require("claude_agents.codex.threads")
+      package.loaded["coding_agents.codex.threads"] = nil
+      threads = require("coding_agents.codex.threads")
       requests = {}
       server = {
         answers = {},

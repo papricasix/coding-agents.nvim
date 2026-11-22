@@ -39,8 +39,8 @@ describe("opencode.rules", function()
   end
 
   before_each(function()
-    package.loaded["claude_agents.opencode.rules"] = nil
-    rules = require("claude_agents.opencode.rules")
+    package.loaded["coding_agents.opencode.rules"] = nil
+    rules = require("coding_agents.opencode.rules")
   end)
 
   it("matches whole values with * and ?", function()

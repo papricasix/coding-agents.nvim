@@ -7,8 +7,8 @@ describe("Diff Module", function()
   local original_vim_functions = {}
 
   local function setup()
-    package.loaded["claude_agents.diff"] = nil
-    package.loaded["claude_agents.config"] = nil
+    package.loaded["coding_agents.diff"] = nil
+    package.loaded["coding_agents.config"] = nil
 
     assert(_G.vim, "Global vim mock not initialized by busted_setup.lua")
     assert(_G.vim.fn, "Global vim.fn mock not initialized")
@@ -16,7 +16,7 @@ describe("Diff Module", function()
     -- For this spec, the global mock (which now includes stdpath) should be largely sufficient.
     -- The local mock_vim that was missing stdpath is removed.
 
-    diff = require("claude_agents.diff")
+    diff = require("coding_agents.diff")
   end
 
   local function teardown()
@@ -41,11 +41,14 @@ describe("Diff Module", function()
     -- _G.vim itself is managed by busted_setup.lua
   end
 
+  local real_io_open = io.open
+
   before_each(function()
     setup()
   end)
 
   after_each(function()
+    rawset(io, "open", real_io_open)
     teardown()
   end)
 
@@ -94,7 +97,7 @@ describe("Diff Module", function()
       expect(result).to_be_table()
       expect(result.success).to_be_true()
       expect(result.temp_file).to_be_string()
-      expect(result.temp_file:find("claudecode_diff", 1, true)).not_to_be_nil()
+      expect(result.temp_file:find("coding_agents_diff", 1, true)).not_to_be_nil()
       local expected_suffix = vim.fn.fnamemodify(new_file_path, ":t") .. ".new"
       expect(result.temp_file:find(expected_suffix, 1, true)).not_to_be_nil()
 
@@ -544,8 +547,8 @@ describe("diff content_to_lines (CRLF normalization)", function()
   local diff
 
   before_each(function()
-    package.loaded["claude_agents.diff"] = nil
-    diff = require("claude_agents.diff")
+    package.loaded["coding_agents.diff"] = nil
+    diff = require("coding_agents.diff")
   end)
 
   it("splits unix content and reports unix fileformat", function()

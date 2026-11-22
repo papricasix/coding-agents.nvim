@@ -11,17 +11,17 @@ describe("backend descriptors", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.backend",
-      "claude_agents.config",
-      "claude_agents.opencode",
-      "claude_agents.codex",
-      "claude_agents.antigravity",
+      "coding_agents.backend",
+      "coding_agents.config",
+      "coding_agents.opencode",
+      "coding_agents.codex",
+      "coding_agents.antigravity",
     }) do
       package.loaded[name] = nil
     end
-    backend = require("claude_agents.backend")
-    config = require("claude_agents.config")
-    require("claude_agents.antigravity")._exists = function()
+    backend = require("coding_agents.backend")
+    config = require("coding_agents.config")
+    require("coding_agents.antigravity")._exists = function()
       return false
     end
   end)
@@ -31,8 +31,8 @@ describe("backend descriptors", function()
     local others = {}
     for _, desc in ipairs(backend.others()) do
       others[#others + 1] = desc.name
-      expect(desc.module).to_be("claude_agents." .. desc.name)
-      expect(desc.launch).to_be("claude_agents." .. desc.name .. ".launch")
+      expect(desc.module).to_be("coding_agents." .. desc.name)
+      expect(desc.launch).to_be("coding_agents." .. desc.name .. ".launch")
       expect(desc.icons_key).to_be(desc.name .. "_icons")
     end
     expect(table.concat(others, ",")).to_be("opencode,codex,antigravity")
@@ -48,7 +48,7 @@ describe("backend descriptors", function()
     expect(backend.of(CODEX_ID)).to_be("codex")
     expect(backend.of(OPENCODE_ID)).to_be("opencode")
     expect(backend.of("agy_pending_3")).to_be("antigravity")
-    local agy = require("claude_agents.antigravity")
+    local agy = require("coding_agents.antigravity")
     agy._exists = function(path)
       return path:find(CLAUDE_ID, 1, true) ~= nil
     end
@@ -73,12 +73,12 @@ describe("backend descriptors", function()
   end)
 
   it("runs exit steps only for modules already loaded", function()
-    local saved = package.loaded["claude_agents.codex.server"]
-    package.loaded["claude_agents.codex.server"] = nil
+    local saved = package.loaded["coding_agents.codex.server"]
+    package.loaded["coding_agents.codex.server"] = nil
     backend.exit("first")
-    expect(package.loaded["claude_agents.codex.server"]).to_be_nil()
+    expect(package.loaded["coding_agents.codex.server"]).to_be_nil()
     local stopped = 0
-    package.loaded["claude_agents.codex.server"] = {
+    package.loaded["coding_agents.codex.server"] = {
       shutdown = function()
         stopped = stopped + 1
         error("stop failed")
@@ -87,7 +87,7 @@ describe("backend descriptors", function()
     backend.exit("first")
     backend.exit("last")
     expect(stopped).to_be(1)
-    package.loaded["claude_agents.codex.server"] = saved
+    package.loaded["coding_agents.codex.server"] = saved
   end)
 
   it("gives every CLI module the same config base", function()
@@ -117,7 +117,7 @@ describe("backend descriptors", function()
   end)
 
   it("hands a profile's fields on in its CLI's form", function()
-    local profiles = require("claude_agents.profiles")
+    local profiles = require("coding_agents.profiles")
     local parts = profiles.launch_parts(
       { name = "oc", backend = "opencode", model = "anthropic/haiku", agent = "build" },
       {}

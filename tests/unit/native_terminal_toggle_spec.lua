@@ -1,4 +1,4 @@
-describe("claude_agents.terminal.native toggle behavior", function()
+describe("coding_agents.terminal.native toggle behavior", function()
   local native_provider
   local mock_vim
   local logger_spy
@@ -8,8 +8,8 @@ describe("claude_agents.terminal.native toggle behavior", function()
     package.path = "./lua/?.lua;" .. package.path
 
     -- Clean up any loaded modules
-    package.loaded["claude_agents.terminal.native"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    package.loaded["coding_agents.logger"] = nil
 
     -- Mock state for more realistic testing
     local mock_state = {
@@ -202,10 +202,10 @@ describe("claude_agents.terminal.native toggle behavior", function()
         -- Track error calls
       end,
     }
-    package.loaded["claude_agents.logger"] = logger_spy
+    package.loaded["coding_agents.logger"] = logger_spy
 
     -- Load the native provider
-    native_provider = require("claude_agents.terminal.native")
+    native_provider = require("coding_agents.terminal.native")
     native_provider.setup({})
 
     -- Helper function to get mock state for verification
@@ -216,8 +216,8 @@ describe("claude_agents.terminal.native toggle behavior", function()
 
   after_each(function()
     _G.vim = nil
-    package.loaded["claude_agents.terminal.native"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    package.loaded["coding_agents.logger"] = nil
   end)
 
   describe("toggle with no existing terminal", function()
@@ -433,8 +433,8 @@ describe("claude_agents.terminal.native toggle behavior", function()
 
     it("still finds a terminal by the agent CLI in its name", function()
       for _, name in ipairs({ "term://~/project//4242:claude", "term://~/project//4242:opencode" }) do
-        package.loaded["claude_agents.terminal.native"] = nil
-        native_provider = require("claude_agents.terminal.native")
+        package.loaded["coding_agents.terminal.native"] = nil
+        native_provider = require("coding_agents.terminal.native")
         native_provider.setup({})
         local opened = show_terminal(name)
 

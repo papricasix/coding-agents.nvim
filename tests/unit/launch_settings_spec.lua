@@ -31,12 +31,12 @@ describe("launch_settings", function()
   before_each(function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.launch_settings"] = nil
-    launch_settings = require("claude_agents.launch_settings")
-    utils = require("claude_agents.utils")
+    package.loaded["coding_agents.launch_settings"] = nil
+    launch_settings = require("coding_agents.launch_settings")
+    utils = require("coding_agents.utils")
     written = {}
     errors = {}
-    local logger = require("claude_agents.logger")
+    local logger = require("coding_agents.logger")
     real_error = logger.error
     logger.error = function(_, msg)
       errors[#errors + 1] = msg
@@ -45,7 +45,7 @@ describe("launch_settings", function()
 
   after_each(function()
     vim.json.decode = real_decode
-    require("claude_agents.logger").error = real_error
+    require("coding_agents.logger").error = real_error
   end)
 
   describe("extract", function()

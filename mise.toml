@@ -1,4 +1,4 @@
-# mise — development environment for claudecode.nvim
+# mise — development environment for coding-agents.nvim
 #
 # Replaces the former Nix flake devShell. Quick start:
 #

@@ -9,18 +9,18 @@ describe("agents.live_panel", function()
       vim._mock.reset()
     end
     for _, name in ipairs({
-      "claude_agents.agents.live_panel",
-      "claude_agents.agents.live_output",
-      "claude_agents.agents.ansi",
+      "coding_agents.agents.live_panel",
+      "coding_agents.agents.live_output",
+      "coding_agents.agents.ansi",
     }) do
       package.loaded[name] = nil
     end
-    live = require("claude_agents.agents.live_output")
+    live = require("coding_agents.agents.live_output")
     live._defer = function(fn)
       fn()
     end
     live.setup({ agents = { enabled = true } })
-    panel = require("claude_agents.agents.live_panel")
+    panel = require("coding_agents.agents.live_panel")
   end)
 
   local function out(fields)

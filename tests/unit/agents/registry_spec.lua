@@ -13,7 +13,7 @@ describe("agents.registry", function()
     spawned, instances, stopped_instances, retagged_floats = {}, {}, {}, {}
 
     local next_port = 5000
-    package.loaded["claude_agents"] = {
+    package.loaded["coding_agents"] = {
       start_agent_instance = function(session_id, tab)
         if instances[session_id] then
           return instances[session_id]
@@ -35,7 +35,7 @@ describe("agents.registry", function()
       end,
     }
 
-    package.loaded["claude_agents.float"] = {
+    package.loaded["coding_agents.float"] = {
       retag = function(previous, session_id)
         retagged_floats[#retagged_floats + 1] = { previous, session_id }
         return 1
@@ -43,13 +43,13 @@ describe("agents.registry", function()
     }
 
     remembered = {}
-    package.loaded["claude_agents.profiles"] = {
+    package.loaded["coding_agents.profiles"] = {
       remember = function(session_id, name)
         remembered[session_id] = name
       end,
     }
 
-    package.loaded["claude_agents.terminal"] = {
+    package.loaded["coding_agents.terminal"] = {
       build_launch = function(cmd_args, opts)
         local port = opts and opts.instance and opts.instance.port
         return "claude " .. (cmd_args or ""),
@@ -71,8 +71,8 @@ describe("agents.registry", function()
     end
     stub_dependencies()
 
-    package.loaded["claude_agents.agents.registry"] = nil
-    registry = require("claude_agents.agents.registry")
+    package.loaded["coding_agents.agents.registry"] = nil
+    registry = require("coding_agents.agents.registry")
     registry._spawn = function(cmd, opts)
       spawned[#spawned + 1] = { cmd = cmd, opts = opts }
       return 100 + #spawned
@@ -89,10 +89,10 @@ describe("agents.registry", function()
   end)
 
   after_each(function()
-    package.loaded["claude_agents"] = nil
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.float"] = nil
-    package.loaded["claude_agents.profiles"] = nil
+    package.loaded["coding_agents"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.float"] = nil
+    package.loaded["coding_agents.profiles"] = nil
   end)
 
   describe("launch profiles", function()
@@ -104,7 +104,7 @@ describe("agents.registry", function()
 
     it("forwards one-shot model and effort overrides to terminal.build_launch", function()
       local seen
-      package.loaded["claude_agents.terminal"].build_launch = function(cmd_args, opts)
+      package.loaded["coding_agents.terminal"].build_launch = function(cmd_args, opts)
         seen = opts
         return "claude " .. (cmd_args or ""), {}, { cwd = opts and opts.cwd }, opts and opts.profile
       end
@@ -145,7 +145,7 @@ describe("agents.registry", function()
     it("marks an agent being restarted, so its ending is not taken for the user's", function()
       registry.launch("abc", { win = 1000, tab = 1 })
       local seen
-      package.loaded["claude_agents.terminal"]._stop_and_wait = function(_, done)
+      package.loaded["coding_agents.terminal"]._stop_and_wait = function(_, done)
         seen = registry.get("abc").relaunching
         done()
       end
@@ -318,7 +318,7 @@ describe("agents.registry", function()
 
     it("hands the hook a launch key that is not the conversation id", function()
       registry.launch("abc", { win = 1000, tab = 1 })
-      local key = spawned[1].opts.env.CLAUDECODE_AGENT_ID
+      local key = spawned[1].opts.env.CODING_AGENTS_AGENT_ID
       expect(type(key)).to_be("string")
       expect(key ~= "abc").to_be_true()
       expect(key:find("abc", 1, true) ~= nil).to_be_true()
@@ -498,7 +498,7 @@ describe("agents.registry", function()
 
   describe("resume_mode = fork", function()
     before_each(function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
     end)
 
     it("forks a Claude conversation with --resume and --fork-session together", function()
@@ -522,7 +522,7 @@ describe("agents.registry", function()
 
     before_each(function()
       started = {}
-      package.loaded["claude_agents.opencode.launch"] = {
+      package.loaded["coding_agents.opencode.launch"] = {
         started = function(session_id, opts)
           started[#started + 1] = { session_id = session_id, opts = opts }
         end,
@@ -531,8 +531,8 @@ describe("agents.registry", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.opencode.launch"] = nil
-      package.loaded["claude_agents.opencode.api"] = nil
+      package.loaded["coding_agents.opencode.launch"] = nil
+      package.loaded["coding_agents.opencode.api"] = nil
     end)
 
     it("opens one with --session, and names a new one through the launch", function()
@@ -547,8 +547,8 @@ describe("agents.registry", function()
     end)
 
     it("forks through the service, opening the copy", function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      package.loaded["claude_agents.opencode.api"] = {
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      package.loaded["coding_agents.opencode.api"] = {
         call_sync = function(method, path)
           expect(method).to_be("POST")
           expect(path).to_be("/api/session/ses_abc/fork")
@@ -562,8 +562,8 @@ describe("agents.registry", function()
     end)
 
     it("refuses to start when the fork fails, and lets its server go", function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      package.loaded["claude_agents.opencode.api"] = {
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      package.loaded["coding_agents.opencode.api"] = {
         call_sync = function()
           return "HTTP 500", nil
         end,
@@ -582,7 +582,7 @@ describe("agents.registry", function()
 
     before_each(function()
       started, ended = {}, {}
-      package.loaded["claude_agents.codex.launch"] = {
+      package.loaded["coding_agents.codex.launch"] = {
         started = function(id, opts)
           started[#started + 1] = { id = id, opts = opts }
         end,
@@ -593,8 +593,8 @@ describe("agents.registry", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.codex.launch"] = nil
-      package.loaded["claude_agents.codex.threads"] = nil
+      package.loaded["coding_agents.codex.launch"] = nil
+      package.loaded["coding_agents.codex.threads"] = nil
     end)
 
     it("opens its thread by id, without Claude's naming flags, and follows it", function()
@@ -609,8 +609,8 @@ describe("agents.registry", function()
     end)
 
     it("forks on the Codex server, opening the copy", function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      package.loaded["claude_agents.codex.threads"] = {
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      package.loaded["coding_agents.codex.threads"] = {
         fork_sync = function(id)
           expect(id).to_be(THREAD)
           return nil, "01a1da5f-3fd4-74b1-b8de-80e3868cf7a3"
@@ -636,13 +636,13 @@ describe("agents.registry", function()
 
     before_each(function()
       started, ended = {}, {}
-      package.loaded["claude_agents.antigravity"] = nil
-      antigravity = require("claude_agents.antigravity")
+      package.loaded["coding_agents.antigravity"] = nil
+      antigravity = require("coding_agents.antigravity")
       antigravity._exists = function()
         return false
       end
       antigravity.remember_id(AGY_ID)
-      package.loaded["claude_agents.antigravity.launch"] = {
+      package.loaded["coding_agents.antigravity.launch"] = {
         started = function(id, opts)
           started[#started + 1] = { id = id, opts = opts }
         end,
@@ -653,8 +653,8 @@ describe("agents.registry", function()
     end)
 
     after_each(function()
-      package.loaded["claude_agents.antigravity.launch"] = nil
-      package.loaded["claude_agents.antigravity"] = nil
+      package.loaded["coding_agents.antigravity.launch"] = nil
+      package.loaded["coding_agents.antigravity"] = nil
     end)
 
     it("launches a fresh Antigravity agent without --conversation or Claude flags", function()
@@ -678,8 +678,8 @@ describe("agents.registry", function()
     end)
 
     it("resumes and hands fork mode to the launch, which forks inside the TUI", function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      local terminal = package.loaded["claude_agents.terminal"]
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      local terminal = package.loaded["coding_agents.terminal"]
       local build, built = terminal.build_launch, {}
       terminal.build_launch = function(cmd_args, opts)
         built[#built + 1] = opts
@@ -694,8 +694,8 @@ describe("agents.registry", function()
     end)
 
     it("hands a new agent's name to the launch and never forks it", function()
-      package.loaded["claude_agents"].state = { config = { agents = { resume_mode = "fork" } } }
-      local terminal = package.loaded["claude_agents.terminal"]
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      local terminal = package.loaded["coding_agents.terminal"]
       local build, built = terminal.build_launch, {}
       terminal.build_launch = function(cmd_args, opts)
         built[#built + 1] = opts

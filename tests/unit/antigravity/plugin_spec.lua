@@ -7,15 +7,15 @@ describe("Antigravity bundled plugin manager", function()
   before_each(function()
     vim.json.encode = _G.json_encode
     vim.json.decode = _G.json_decode
-    for _, name in ipairs({ "claude_agents.antigravity", "claude_agents.antigravity.plugin" }) do
+    for _, name in ipairs({ "coding_agents.antigravity", "coding_agents.antigravity.plugin" }) do
       package.loaded[name] = nil
     end
-    antigravity = require("claude_agents.antigravity")
+    antigravity = require("coding_agents.antigravity")
     antigravity.setup({})
     antigravity.available = function()
       return true
     end
-    plugin = require("claude_agents.antigravity.plugin")
+    plugin = require("coding_agents.antigravity.plugin")
     ran, notifications = {}, {}
     plugin._run = function(argv)
       ran[#ran + 1] = argv
@@ -32,10 +32,10 @@ describe("Antigravity bundled plugin manager", function()
       return 0,
         vim.json.encode({
           {
-            name = "claude-agents",
+            name = "coding-agents",
             enabled = true,
             version = "1.0.0",
-            path = "/home/.gemini/config/plugins/claude-agents",
+            path = "/home/.gemini/config/plugins/coding-agents",
           },
         })
     end
@@ -51,7 +51,7 @@ describe("Antigravity bundled plugin manager", function()
     expect(type(shipped)).to_be("string")
     local installed = "0.0.1"
     plugin._run = function()
-      return 0, vim.json.encode({ { name = "claude-agents", enabled = true, version = installed } })
+      return 0, vim.json.encode({ { name = "coding-agents", enabled = true, version = installed } })
     end
     local st = plugin.status()
     expect(st.bundled).to_be(shipped)
@@ -71,7 +71,7 @@ describe("Antigravity bundled plugin manager", function()
 
     local ok_un = plugin.uninstall()
     assert.is_true(ok_un)
-    expect(table.concat(ran[2], " ")).to_be("agy plugin uninstall claude-agents")
+    expect(table.concat(ran[2], " ")).to_be("agy plugin uninstall coding-agents")
   end)
 
   it("reports an error cleanly when agy is missing or the command fails", function()

@@ -7,10 +7,10 @@ describe("shared hunks and launch arguments", function()
   local hunks, base
 
   before_each(function()
-    package.loaded["claude_agents.hunks"] = nil
-    package.loaded["claude_agents.backend.launch"] = nil
-    hunks = require("claude_agents.hunks")
-    base = require("claude_agents.backend.launch")
+    package.loaded["coding_agents.hunks"] = nil
+    package.loaded["coding_agents.backend.launch"] = nil
+    hunks = require("coding_agents.hunks")
+    base = require("coding_agents.backend.launch")
   end)
 
   it("reads a created file back from the diff written for it", function()

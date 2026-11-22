@@ -49,7 +49,7 @@ uv.fs_chmod(gen, 493) -- 0755
 local spew = dir .. "/bin/spew"
 vim.fn.writefile({ "#!/bin/sh", "while :; do echo y; done" }, spew)
 uv.fs_chmod(spew, 493)
-local live = require("claude_agents.agents.live_output")
+local live = require("coding_agents.agents.live_output")
 local yes_lua = dir .. "/yes.lua"
 vim.fn.writefile({
   "local uv = vim.uv or vim.loop",
@@ -183,7 +183,7 @@ local function run(shell, command, opts)
     detach = not windows,
     env = {
       PATH = dir .. "/bin" .. (windows and ";" or ":") .. (vim.env.PATH or ""),
-      CLAUDECODE_NVIM_SERVER = server,
+      CODING_AGENTS_NVIM_SERVER = server,
       CLAUDE_CODE_SESSION_ID = session,
     },
     stdout_buffered = true,
@@ -330,9 +330,9 @@ end
 --------------------------------------------------------------------------------
 
 vim.o.columns, vim.o.lines = 160, 50
-require("claude_agents.agents.float").setup({ agents = { enabled = true } })
-local shell_view = require("claude_agents.agents.shell_view")
-local tool_view = require("claude_agents.agents.tool_view")
+require("coding_agents.agents.float").setup({ agents = { enabled = true } })
+local shell_view = require("coding_agents.agents.shell_view")
+local tool_view = require("coding_agents.agents.tool_view")
 
 local function buf_lines(win)
   return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
@@ -454,7 +454,7 @@ pcall(vim.api.nvim_win_close, twin, true)
 
 -- A subagent's transcript: virtual lines under its running command, and none
 -- once the call has its result.
-local subagent_view = require("claude_agents.agents.subagent_view")
+local subagent_view = require("coding_agents.agents.subagent_view")
 local sess = dir .. "/sess.jsonl"
 vim.fn.writefile({}, sess)
 vim.fn.mkdir(dir .. "/sess/subagents", "p")

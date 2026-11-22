@@ -12,7 +12,7 @@ vim.o.columns = 120
 vim.o.lines = 50
 vim.o.swapfile = false
 
-local subagent_view = require("claude_agents.agents.subagent_view")
+local subagent_view = require("coding_agents.agents.subagent_view")
 
 local checks = 0
 local function check(cond, what)

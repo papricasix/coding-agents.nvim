@@ -39,7 +39,7 @@ agy_home = assert(uv.fs_realpath(agy_home))
 workspace = assert(uv.fs_realpath(workspace))
 
 local function cleanup()
-  vim.env.CLAUDECODE_ANTIGRAVITY_HOME = nil
+  vim.env.CODING_AGENTS_ANTIGRAVITY_HOME = nil
   pcall(vim.fn.delete, tmp_base, "rf")
 end
 
@@ -48,13 +48,13 @@ local function die(msg)
   fail(msg)
 end
 
-vim.env.CLAUDECODE_ANTIGRAVITY_HOME = agy_home
+vim.env.CODING_AGENTS_ANTIGRAVITY_HOME = agy_home
 
-local antigravity = require("claude_agents.antigravity")
-local backend = require("claude_agents.backend")
-local bridge = require("claude_agents.antigravity.bridge")
-local store = require("claude_agents.agents.antigravity_store")
-local transcript = require("claude_agents.agents.transcript")
+local antigravity = require("coding_agents.antigravity")
+local backend = require("coding_agents.backend")
+local bridge = require("coding_agents.antigravity.bridge")
+local store = require("coding_agents.agents.antigravity_store")
+local transcript = require("coding_agents.agents.transcript")
 
 -- 1. Fast-context purity check for `backend.of` inside a real libuv timer callback.
 local fast_done = false
@@ -118,9 +118,9 @@ local title_job = vim.fn.jobstart({
   repo_root .. "/scripts/antigravity_title.lua",
 }, {
   env = {
-    CLAUDECODE_NVIM_SERVER = rpc_addr,
-    CLAUDECODE_NVIM_TAB = "1",
-    CLAUDECODE_ANTIGRAVITY_LAUNCH_ID = "agy_check_1",
+    CODING_AGENTS_NVIM_SERVER = rpc_addr,
+    CODING_AGENTS_NVIM_TAB = "1",
+    CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID = "agy_check_1",
   },
   stdout_buffered = true,
   stderr_buffered = true,
@@ -294,7 +294,7 @@ if vim.fn.executable("sqlite3") == 1 then
 
   -- Completed subagent must show as done with frozen 3s runtime even when the
   -- parent is opened live many hours later.
-  local subagents = require("claude_agents.agents.subagents")
+  local subagents = require("coding_agents.agents.subagents")
   local child_vpath = store.child_path(root_id, child_id)
   local child_folded = nil
   transcript.summary(child_vpath, function(s)
@@ -331,7 +331,7 @@ end
 --    the bridge into the real per-tab status: a prompt is `waiting`, its answer
 --    `busy` again, a turn the user cancelled `idle` — on real timers.
 do
-  require("claude_agents").setup({
+  require("coding_agents").setup({
     backend = "antigravity",
     auto_start = false,
     status = { enabled = true },
@@ -339,11 +339,11 @@ do
     plan = { enabled = false },
     agents = { enabled = false },
   })
-  local status = require("claude_agents.status")
+  local status = require("coding_agents.status")
   local data =
     vim.json.decode(table.concat(vim.fn.readfile(repo_root .. "/tests/fixtures/antigravity/tui-prompts.json"), "\n"))
   bridge._dispatch = function(event, tab, agent_key)
-    require("claude_agents.live_cursor").dispatch(event, tab, agent_key)
+    require("coding_agents.live_cursor").dispatch(event, tab, agent_key)
   end
   local tab = vim.api.nvim_get_current_tabpage()
   bridge.track("agy_check_4", { tab = tab, cwd = "/work/project", kind = "tab" })

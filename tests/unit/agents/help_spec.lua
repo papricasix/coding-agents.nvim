@@ -31,8 +31,8 @@ describe("agents.help", function()
       vim._mock.reset()
     end
     package.loaded["snacks.win"] = nil
-    package.loaded["claude_agents.agents.help"] = nil
-    help = require("claude_agents.agents.help")
+    package.loaded["coding_agents.agents.help"] = nil
+    help = require("coding_agents.agents.help")
   end)
 
   after_each(function()
@@ -60,9 +60,9 @@ describe("agents.help", function()
       local _, marks = help.render(ENTRIES)
       -- Two headings and three keys.
       expect(#marks).to_be(5)
-      expect(marks[1].hl).to_be("ClaudeCodeAgentsHelpHeader")
+      expect(marks[1].hl).to_be("CodingAgentsAgentsHelpHeader")
       expect(marks[1].row).to_be(0)
-      expect(marks[2].hl).to_be("ClaudeCodeAgentsKey")
+      expect(marks[2].hl).to_be("CodingAgentsAgentsKey")
       expect(marks[2].col).to_be(2)
       expect(marks[2].end_col).to_be(6) -- "<CR>"
     end)

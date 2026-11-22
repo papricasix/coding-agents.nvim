@@ -158,8 +158,8 @@ describe("agents.transcript", function()
       return real_decode(str)
     end
 
-    package.loaded["claude_agents.agents.transcript"] = nil
-    transcript = require("claude_agents.agents.transcript")
+    package.loaded["coding_agents.agents.transcript"] = nil
+    transcript = require("coding_agents.agents.transcript")
     transcript.reset()
     install_io()
   end)
@@ -1897,7 +1897,7 @@ describe("agents.transcript", function()
         local hist = merged({ SESSION, RUN }, "/proj/x.lua")
         expect(hist.steps[1].before).to_be("a\n")
         -- And the record rebuilds the file across both transcripts.
-        local states = require("claude_agents.agents.patch").reconstruct(hist.steps, hist.read_anchor)
+        local states = require("coding_agents.agents.patch").reconstruct(hist.steps, hist.read_anchor)
         expect(table.concat(states[2], "|")).to_be("c")
       end)
 
@@ -2173,7 +2173,7 @@ describe("agents.transcript", function()
       expect(#hist.steps).to_be(1)
       expect(hist.steps[1].kind).to_be("bash")
       expect(hist.steps[1].tool_id).to_be("toolu_b")
-      local before = require("claude_agents.agents.patch").reverse_apply({ "\tX = 1", "plain" }, hist.hunks)
+      local before = require("coding_agents.agents.patch").reverse_apply({ "\tX = 1", "plain" }, hist.hunks)
       assert.same({ "\tx = 1", "plain" }, before)
     end)
 

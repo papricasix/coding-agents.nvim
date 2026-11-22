@@ -1,15 +1,15 @@
 -- Stdio MCP bridge for Antigravity CLI -> claude-agents.nvim Streamable HTTP /mcp.
 --
--- When Antigravity is started outside Neovim (`CLAUDECODE_ANTIGRAVITY_MCP_URL`
+-- When Antigravity is started outside Neovim (`CODING_AGENTS_ANTIGRAVITY_MCP_URL`
 -- unset), this server advertises zero tools so standalone sessions stay clean.
 -- When started by Neovim, it forwards JSON-RPC requests over loopback HTTP POST
--- with `x-claude-code-ide-authorization` and attaches `claude_agents/launch_id`
+-- with `x-claude-code-ide-authorization` and attaches `coding_agents/launch_id`
 -- alongside Antigravity's `_meta["antigravity.google/*"]` attribution keys.
 
 local uv = vim.uv or vim.loop
-local mcp_url = os.getenv("CLAUDECODE_ANTIGRAVITY_MCP_URL") or ""
-local mcp_token = os.getenv("CLAUDECODE_ANTIGRAVITY_MCP_TOKEN") or ""
-local launch_id = os.getenv("CLAUDECODE_ANTIGRAVITY_LAUNCH_ID") or ""
+local mcp_url = os.getenv("CODING_AGENTS_ANTIGRAVITY_MCP_URL") or ""
+local mcp_token = os.getenv("CODING_AGENTS_ANTIGRAVITY_MCP_TOKEN") or ""
+local launch_id = os.getenv("CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID") or ""
 
 local host, port, path = mcp_url:match("^http://([^:/]+):(%d+)(/.*)$")
 port = tonumber(port)
@@ -125,7 +125,7 @@ while true do
       else
         if method == "tools/call" and type(msg.params) == "table" and launch_id ~= "" then
           msg.params._meta = type(msg.params._meta) == "table" and msg.params._meta or {}
-          msg.params._meta["claude_agents/launch_id"] = launch_id
+          msg.params._meta["coding_agents/launch_id"] = launch_id
         end
         local reply, ferr = forward_http(vim.json.encode(msg))
         if id ~= nil then

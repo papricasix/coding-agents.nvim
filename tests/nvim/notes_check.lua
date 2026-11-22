@@ -12,8 +12,8 @@ vim.o.columns = 200
 vim.o.lines = 60
 vim.o.swapfile = false
 
-local notes = require("claude_agents.notes")
-local open_files = require("claude_agents.open_files")
+local notes = require("coding_agents.notes")
+local open_files = require("coding_agents.open_files")
 
 local dir = vim.fn.tempname()
 vim.fn.mkdir(dir, "p")
@@ -38,7 +38,7 @@ end
 
 ---Notes switched by a stand-in for the plugin's applied config.
 local function configure(notes_opts)
-  package.loaded["claude_agents"] = notes_opts and { state = { config = { open_files = { notes = notes_opts } } } }
+  package.loaded["coding_agents"] = notes_opts and { state = { config = { open_files = { notes = notes_opts } } } }
     or nil
 end
 

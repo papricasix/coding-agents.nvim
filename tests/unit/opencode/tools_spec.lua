@@ -8,8 +8,8 @@ describe("opencode.tools", function()
     "Index: a.txt\n===================================================================\n--- a.txt\n+++ a.txt\n@@ -1,1 +1,1 @@\n-hello\n+goodbye\n"
 
   before_each(function()
-    package.loaded["claude_agents.opencode.tools"] = nil
-    tools = require("claude_agents.opencode.tools")
+    package.loaded["coding_agents.opencode.tools"] = nil
+    tools = require("coding_agents.opencode.tools")
   end)
 
   it("names OpenCode's tools the way Claude does", function()
@@ -86,7 +86,7 @@ describe("opencode.tools", function()
 
   it("parses hunks the fold counts added and removed lines of", function()
     local files = tools.parse_patch(PATCH)
-    local added, removed = require("claude_agents.agents.transcript")._count_patch(files["a.txt"])
+    local added, removed = require("coding_agents.agents.transcript")._count_patch(files["a.txt"])
     expect(added).to_be(1)
     expect(removed).to_be(1)
   end)

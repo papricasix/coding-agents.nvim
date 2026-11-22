@@ -5,9 +5,9 @@ describe("launch_picker", function()
   local picker
   local saved
   local modules = {
-    "claude_agents.launch_picker",
-    "claude_agents.model_catalog",
-    "claude_agents.backend",
+    "coding_agents.launch_picker",
+    "coding_agents.model_catalog",
+    "coding_agents.backend",
   }
 
   local function press(buf, mode, lhs)
@@ -25,7 +25,7 @@ describe("launch_picker", function()
       saved[name] = package.loaded[name]
       package.loaded[name] = nil
     end
-    picker = require("claude_agents.launch_picker")
+    picker = require("coding_agents.launch_picker")
   end)
 
   after_each(function()
@@ -101,7 +101,7 @@ describe("launch_picker", function()
     it("opens for Antigravity, steps effort and model, and launches on <CR>", function()
       local fetch_cb
       local cancelled = false
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return {
             { value = "low", label = "low" },
@@ -119,8 +119,8 @@ describe("launch_picker", function()
           end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local accepted
       expect(picker.open({
@@ -179,7 +179,7 @@ describe("launch_picker", function()
     end)
 
     it("dynamically syncs and clamps Codex per-model effort when switching models", function()
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return nil
         end,
@@ -219,8 +219,8 @@ describe("launch_picker", function()
           return function() end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local accepted
       picker.open({
@@ -250,7 +250,7 @@ describe("launch_picker", function()
     end)
 
     it("hides the effort bar for backends without effort support and supports <S-Tab> back", function()
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return nil
         end,
@@ -266,8 +266,8 @@ describe("launch_picker", function()
           return function() end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local backed = false
       picker.open({
@@ -294,7 +294,7 @@ describe("launch_picker", function()
 
     it("allows immediate launch with effort while models are still loading and cancels the fetch", function()
       local cancelled = false
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return {
             { value = "low", label = "low" },
@@ -310,8 +310,8 @@ describe("launch_picker", function()
           end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local accepted
       picker.open({
@@ -334,7 +334,7 @@ describe("launch_picker", function()
     end)
 
     it("pre-selects a profile's configured effort and keeps nil when left unchanged", function()
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return {
             { value = "low", label = "low" },
@@ -358,8 +358,8 @@ describe("launch_picker", function()
           return function() end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local accepted
       picker.open({
@@ -382,7 +382,7 @@ describe("launch_picker", function()
     end)
 
     it("filters live via set_query, renders load_err, and invokes on_cancel on q", function()
-      package.loaded["claude_agents.model_catalog"] = {
+      package.loaded["coding_agents.model_catalog"] = {
         static_efforts = function()
           return nil
         end,
@@ -394,8 +394,8 @@ describe("launch_picker", function()
           return function() end
         end,
       }
-      package.loaded["claude_agents.launch_picker"] = nil
-      picker = require("claude_agents.launch_picker")
+      package.loaded["coding_agents.launch_picker"] = nil
+      picker = require("coding_agents.launch_picker")
 
       local cancelled = false
       picker.open({

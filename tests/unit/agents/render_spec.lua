@@ -13,8 +13,8 @@ describe("agents.render", function()
     if vim and vim._mock and vim._mock.reset then
       vim._mock.reset()
     end
-    package.loaded["claude_agents.agents.render"] = nil
-    render = require("claude_agents.agents.render")
+    package.loaded["coding_agents.agents.render"] = nil
+    render = require("coding_agents.agents.render")
     render.setup({ agents = { enabled = true } })
     render.reset()
     buf = render.create_buf("sessions")
@@ -193,15 +193,15 @@ describe("agents.render", function()
       -- Without EndOfBuffer the area under the last line of output keeps the
       -- editor background and the pane looks half-painted.
       local wh = render.terminal_winhighlight()
-      expect(wh:find("Normal:ClaudeCodeAgentsNormal", 1, true) ~= nil).to_be_true()
-      expect(wh:find("NormalNC:ClaudeCodeAgentsNormalNC", 1, true) ~= nil).to_be_true()
-      expect(wh:find("EndOfBuffer:ClaudeCodeAgentsNormal", 1, true) ~= nil).to_be_true()
+      expect(wh:find("Normal:CodingAgentsAgentsNormal", 1, true) ~= nil).to_be_true()
+      expect(wh:find("NormalNC:CodingAgentsAgentsNormalNC", 1, true) ~= nil).to_be_true()
+      expect(wh:find("EndOfBuffer:CodingAgentsAgentsNormal", 1, true) ~= nil).to_be_true()
     end)
 
     it("falls back to NormalFloat when snacks is absent", function()
       -- Which is what SnacksNormal resolves to anyway, so the fallback looks the
       -- same rather than merely being safe.
-      local defined = (vim._highlights or {})["ClaudeCodeAgentsNormal"]
+      local defined = (vim._highlights or {})["CodingAgentsAgentsNormal"]
       expect(defined).not_to_be_nil()
       expect(defined.link).to_be("NormalFloat")
       expect(defined.default).to_be_true() -- a colorscheme still gets the last word
@@ -250,9 +250,9 @@ describe("agents.render", function()
 
     describe("fitting a path into a narrow pane", function()
       -- A tail cut throws away the one part the row is read for: it turned
-      -- `lua/claude_agents/agents/render.lua` into `lua/claudecod…`, so every file
+      -- `lua/coding_agents/agents/render.lua` into `lua/claudecod…`, so every file
       -- in a directory looked alike.
-      local path = "lua/claude_agents/agents/render.lua"
+      local path = "lua/coding_agents/agents/render.lua"
 
       it("leaves a path that fits alone", function()
         expect(render.shorten_path(path, 40)).to_be(path)
@@ -328,7 +328,7 @@ describe("agents.render", function()
         added = 90,
         removed = 5,
         icon = "✳",
-        hl = "ClaudeCodeStatusBusy",
+        hl = "CodingAgentsStatusBusy",
         selected = true,
       },
       {
@@ -388,9 +388,9 @@ describe("agents.render", function()
         expect(render.payload_at(buf, 2).session_id).to_be("aaaa1111")
         expect(render.payload_at(buf, 3).session_id).to_be("bbbb2222")
         -- The selected row's band moved down with it.
-        expect(marks_on(1).ClaudeCodeAgentsSelected).not_to_be_nil()
-        expect(marks_on(0).ClaudeCodeAgentsService).not_to_be_nil()
-        local key = marks_on(0).ClaudeCodeAgentsKey
+        expect(marks_on(1).CodingAgentsAgentsSelected).not_to_be_nil()
+        expect(marks_on(0).CodingAgentsAgentsService).not_to_be_nil()
+        local key = marks_on(0).CodingAgentsAgentsKey
         expect(key.col).to_be(#" ◇ OpenCode stopped · ")
       end)
 
@@ -404,17 +404,17 @@ describe("agents.render", function()
       it("keeps the key in sight in a narrow pane, giving up words first", function()
         render.sessions(buf, {}, { width = 26, service_hint = stopped })
         expect(lines_of(buf)[1]).to_be(" ◇ OpenCode stopped · gO")
-        expect(marks_on(0).ClaudeCodeAgentsKey.col).to_be(#" ◇ OpenCode stopped · ")
+        expect(marks_on(0).CodingAgentsAgentsKey.col).to_be(#" ◇ OpenCode stopped · ")
 
         render.sessions(buf, {}, { width = 16, service_hint = stopped })
         local line = lines_of(buf)[1]
         expect(vim.fn.strdisplaywidth(line)).to_be(16)
         expect(line:sub(1, #" ◇ gO · ")).to_be(" ◇ gO · ")
         expect(line:sub(-#"…")).to_be("…")
-        expect(marks_on(0).ClaudeCodeAgentsKey.col).to_be(#" ◇ ")
+        expect(marks_on(0).CodingAgentsAgentsKey.col).to_be(#" ◇ ")
 
         render.sessions(buf, {}, { width = 4, service_hint = stopped })
-        expect(marks_on(0).ClaudeCodeAgentsKey).to_be_nil()
+        expect(marks_on(0).CodingAgentsAgentsKey).to_be_nil()
       end)
 
       it("names no key when none would help", function()
@@ -427,7 +427,7 @@ describe("agents.render", function()
       render.sessions(buf, rows, { width = 40 })
       local band = nil
       for _, mark in ipairs(vim._extmarks or {}) do
-        if mark.bufnr == buf and mark.opts and mark.opts.hl_group == "ClaudeCodeAgentsSelected" then
+        if mark.bufnr == buf and mark.opts and mark.opts.hl_group == "CodingAgentsAgentsSelected" then
           band = mark
         end
       end
@@ -449,9 +449,11 @@ describe("agents.render", function()
       local band, count_spans = nil, {}
       for _, mark in ipairs(vim._extmarks or {}) do
         if mark.bufnr == buf and mark.row == 0 and mark.opts then
-          if mark.opts.hl_group == "ClaudeCodeAgentsSelected" then
+          if mark.opts.hl_group == "CodingAgentsAgentsSelected" then
             band = mark
-          elseif mark.opts.hl_group == "ClaudeCodeAgentsAdded" or mark.opts.hl_group == "ClaudeCodeAgentsRemoved" then
+          elseif
+            mark.opts.hl_group == "CodingAgentsAgentsAdded" or mark.opts.hl_group == "CodingAgentsAgentsRemoved"
+          then
             count_spans[#count_spans + 1] = mark
           end
         end
@@ -506,10 +508,10 @@ describe("agents.render", function()
         expect(lines[1]:find("○ " .. render.FLAG_MARK .. " Port upstream", 1, true) ~= nil).to_be_true()
         expect(lines[2]:find(render.FLAG_MARK, 1, true)).to_be(nil)
 
-        local mark = mark_in(0, "ClaudeCodeAgentsFlagged")
+        local mark = mark_in(0, "CodingAgentsAgentsFlagged")
         expect(mark).not_to_be_nil()
         expect(lines[1]:sub(mark.col + 1, mark.opts.end_col)).to_be(render.FLAG_MARK)
-        expect(mark_in(1, "ClaudeCodeAgentsFlagged")).to_be(nil)
+        expect(mark_in(1, "CodingAgentsAgentsFlagged")).to_be(nil)
       end)
 
       it("still begins with the blank cell", function()
@@ -534,7 +536,7 @@ describe("agents.render", function()
         local line = lines_of(buf)[1]
         expect(line:find("Port upstream · check CI", 1, true) ~= nil).to_be_true()
 
-        local note = mark_in(0, "ClaudeCodeAgentsFlagNote")
+        local note = mark_in(0, "CodingAgentsAgentsFlagNote")
         expect(note).not_to_be_nil()
         expect(line:sub(note.col + 1, note.opts.end_col)).to_be(" · check CI")
       end)
@@ -542,7 +544,7 @@ describe("agents.render", function()
       it("draws no note for a flag that has none", function()
         render.sessions(buf, flagged(nil), { width = 60 })
         expect(lines_of(buf)[1]:find("·", 1, true)).to_be(nil)
-        expect(mark_in(0, "ClaudeCodeAgentsFlagNote")).to_be(nil)
+        expect(mark_in(0, "CodingAgentsAgentsFlagNote")).to_be(nil)
       end)
     end)
 
@@ -579,10 +581,10 @@ describe("agents.render", function()
         expect(lines[1]:find("○ " .. render.WORKTREE_MARK .. " Port upstream", 1, true) ~= nil).to_be_true()
         expect(lines[2]:find(render.WORKTREE_MARK, 1, true)).to_be(nil)
 
-        local mark = mark_in(0, "ClaudeCodeAgentsWorktree")
+        local mark = mark_in(0, "CodingAgentsAgentsWorktree")
         expect(mark).not_to_be_nil()
         expect(lines[1]:sub(mark.col + 1, mark.opts.end_col)).to_be(render.WORKTREE_MARK)
-        expect(mark_in(1, "ClaudeCodeAgentsWorktree")).to_be(nil)
+        expect(mark_in(1, "CodingAgentsAgentsWorktree")).to_be(nil)
         -- One cell wide, like the flag: a wider glyph would move the title.
         expect(vim.fn.strdisplaywidth(render.WORKTREE_MARK)).to_be(1)
       end)
@@ -593,12 +595,12 @@ describe("agents.render", function()
         local both = "○ " .. render.FLAG_MARK .. " " .. render.WORKTREE_MARK .. " Port upstream · check CI"
         expect(line:find(both, 1, true) ~= nil).to_be_true()
 
-        local flag = mark_in(0, "ClaudeCodeAgentsFlagged")
-        local worktree = mark_in(0, "ClaudeCodeAgentsWorktree")
+        local flag = mark_in(0, "CodingAgentsAgentsFlagged")
+        local worktree = mark_in(0, "CodingAgentsAgentsWorktree")
         expect(line:sub(flag.col + 1, flag.opts.end_col)).to_be(render.FLAG_MARK)
         expect(line:sub(worktree.col + 1, worktree.opts.end_col)).to_be(render.WORKTREE_MARK)
         -- The title's own span starts after both, so neither mark takes its colour.
-        local title = mark_in(0, "ClaudeCodeAgentsTitle")
+        local title = mark_in(0, "CodingAgentsAgentsTitle")
         expect(line:sub(title.col + 1, title.opts.end_col)).to_be("Port upstream")
       end)
 
@@ -619,9 +621,9 @@ describe("agents.render", function()
         local all = "○ " .. render.FLAG_MARK .. " " .. render.WORKTREE_MARK .. " $ Port upstream"
         expect(lines[1]:find(all, 1, true) ~= nil).to_be_true()
         expect(lines[2]:find("○ $ Refactor fade", 1, true) ~= nil).to_be_true()
-        local mark = mark_in(0, "ClaudeCodeProfileMark")
+        local mark = mark_in(0, "CodingAgentsProfileMark")
         expect(lines[1]:sub(mark.col + 1, mark.opts.end_col)).to_be("$")
-        local title = mark_in(0, "ClaudeCodeAgentsTitle")
+        local title = mark_in(0, "CodingAgentsAgentsTitle")
         expect(lines[1]:sub(title.col + 1, title.opts.end_col)).to_be("Port upstream")
         expect(vim.fn.strdisplaywidth(lines[1])).to_be(60)
       end)
@@ -705,8 +707,8 @@ describe("agents.render", function()
           groups[line:sub(mark.col + 1, mark.opts.end_col)] = mark.opts.hl_group
         end
       end
-      expect(groups["read"]).to_be("ClaudeCodeAgentsKind")
-      expect(groups["a.lua"]).to_be("ClaudeCodeAgentsPath")
+      expect(groups["read"]).to_be("CodingAgentsAgentsKind")
+      expect(groups["a.lua"]).to_be("CodingAgentsAgentsPath")
     end)
 
     it("records the file each row refers to", function()
@@ -769,7 +771,7 @@ describe("agents.render", function()
           groups[#groups + 1] = mark.opts.hl_group
         end
       end
-      expect(groups[1]).to_be("ClaudeCodeAgentsRewind")
+      expect(groups[1]).to_be("CodingAgentsAgentsRewind")
     end)
 
     it("draws a tool call as the tool and what the call was for", function()
@@ -947,8 +949,8 @@ describe("agents.render", function()
       -- Keyed by the text each mark actually covers, so adding a column cannot
       -- make this pass by coincidence: the gutter would shift every span by one
       -- and none of these three would match.
-      expect(painted["b.lua"]).to_be("ClaudeCodeAgentsPath")
-      expect(painted["edit"]).to_be("ClaudeCodeAgentsKind")
+      expect(painted["b.lua"]).to_be("CodingAgentsAgentsPath")
+      expect(painted["edit"]).to_be("CodingAgentsAgentsKind")
       local clock_painted = false
       for text, _ in pairs(painted) do
         if text:match("^%d%d:%d%d$") then
@@ -993,7 +995,7 @@ describe("agents.render", function()
           mark_hl = mark.opts.hl_group
         end
       end
-      expect(mark_hl).to_be("ClaudeCodeAgentsWorktree")
+      expect(mark_hl).to_be("CodingAgentsAgentsWorktree")
     end)
 
     it("keys a worktree's rule by era, so the cursor holds on the right one", function()
@@ -1039,7 +1041,7 @@ describe("agents.render", function()
       -- One span from the path to the end of the counts, and nothing else: no
       -- path colour, no count blocks, and the letter left alone.
       expect(#groups).to_be(1)
-      expect(groups[1].hl).to_be("ClaudeCodeAgentsDeleted")
+      expect(groups[1].hl).to_be("CodingAgentsAgentsDeleted")
       expect(groups[1].text:find("gone.lua", 1, true)).to_be(1)
       expect(groups[1].text:find("+40", 1, true) ~= nil).to_be_true()
       expect(groups[1].text:find("D", 1, true)).to_be_nil()
@@ -1083,13 +1085,13 @@ describe("agents.render", function()
       }, { width = 60, cwd = "/proj" })
       local by_row = spans(changes)
 
-      expect(group_of(by_row[1], "a.lua")).to_be("ClaudeCodeAgentsPath")
+      expect(group_of(by_row[1], "a.lua")).to_be("CodingAgentsAgentsPath")
       expect(group_of(by_row[2], "probe.lua")).to_be(tool_group)
       -- Its counts are still drawn as blocks: a span of their own beyond the path.
       expect(#by_row[2] > 1).to_be_true()
       -- Gone is gone, scratchpad or not: grey wins.
       expect(#by_row[3]).to_be(1)
-      expect(by_row[3][1].hl).to_be("ClaudeCodeAgentsDeleted")
+      expect(by_row[3][1].hl).to_be("CodingAgentsAgentsDeleted")
     end)
 
     it("marks a shell command's change that may not be its own, without moving a column", function()
@@ -1105,7 +1107,7 @@ describe("agents.render", function()
       expect(vim.fn.strdisplaywidth(lines[1])).to_be(vim.fn.strdisplaywidth(lines[2]))
       local marked = false
       for _, mark in ipairs(vim._extmarks or {}) do
-        if mark.bufnr == changes and mark.row == 1 and mark.opts.hl_group == "ClaudeCodeAgentsUncertain" then
+        if mark.bufnr == changes and mark.row == 1 and mark.opts.hl_group == "CodingAgentsAgentsUncertain" then
           marked = lines[2]:sub(mark.col + 1, mark.opts.end_col) == render.UNCERTAIN_MARK
         end
       end
@@ -1154,7 +1156,7 @@ describe("agents.render", function()
           group = mark.opts.hl_group
         end
       end
-      expect(group).to_be("ClaudeCodeAgentsCheckpoint")
+      expect(group).to_be("CodingAgentsAgentsCheckpoint")
       -- Two rows of one file, each its own row to the cursor and to `<CR>`.
       expect(render.payload_at(changes, 1).key ~= render.payload_at(changes, 3).key).to_be_true()
       expect(render.payload_at(changes, 1).era.from).to_be(ts)
@@ -1224,7 +1226,7 @@ describe("agents.render", function()
 
       local found = nil
       for _, mark in ipairs(vim._extmarks or {}) do
-        if mark.bufnr == pane and mark.row == 0 and mark.opts.hl_group == "ClaudeCodeAgentsWorktree" then
+        if mark.bufnr == pane and mark.row == 0 and mark.opts.hl_group == "CodingAgentsAgentsWorktree" then
           found = mark
         end
       end

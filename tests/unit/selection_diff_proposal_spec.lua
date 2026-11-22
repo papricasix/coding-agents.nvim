@@ -15,11 +15,11 @@ describe("Selection in a review diff's proposal", function()
   local PROPOSAL_BUF, TERMINAL_BUF = 7, 9
 
   local MODULES = {
-    "claude_agents",
-    "claude_agents.diff",
-    "claude_agents.logger",
-    "claude_agents.selection",
-    "claude_agents.terminal",
+    "coding_agents",
+    "coding_agents.diff",
+    "coding_agents.logger",
+    "coding_agents.selection",
+    "coding_agents.terminal",
   }
   local saved_modules = {}
   local real_get_current_buf, real_get_mode
@@ -31,22 +31,22 @@ describe("Selection in a review diff's proposal", function()
     end
     vim._mock.reset()
 
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       error = function() end,
       info = function() end,
       warn = function() end,
     }
     terminal_bufnr = nil
-    package.loaded["claude_agents.terminal"] = {
+    package.loaded["coding_agents.terminal"] = {
       get_active_terminal_bufnr = function()
         return terminal_bufnr
       end,
     }
-    package.loaded["claude_agents.diff"] = nil
-    package.loaded["claude_agents.selection"] = nil
-    diff = require("claude_agents.diff")
-    selection = require("claude_agents.selection")
+    package.loaded["coding_agents.diff"] = nil
+    package.loaded["coding_agents.selection"] = nil
+    diff = require("coding_agents.diff")
+    selection = require("coding_agents.selection")
 
     sent = {}
     selection.send_selection_update = function(sel)
@@ -109,7 +109,7 @@ describe("Selection in a review diff's proposal", function()
 
   it("sends a range selected in the proposal as an at-mention of the file", function()
     local mention
-    package.loaded["claude_agents"] = {
+    package.loaded["coding_agents"] = {
       get_instance = function()
         return { server = {} }
       end,

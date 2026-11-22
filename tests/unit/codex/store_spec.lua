@@ -25,10 +25,10 @@ describe("Codex rollout store", function()
   before_each(function()
     decode = vim.json.decode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.agents.codex_store"] = nil
-    package.loaded["claude_agents.agents.transcript"] = nil
-    store = require("claude_agents.agents.codex_store")
-    transcript = require("claude_agents.agents.transcript")
+    package.loaded["coding_agents.agents.codex_store"] = nil
+    package.loaded["coding_agents.agents.transcript"] = nil
+    store = require("coding_agents.agents.codex_store")
+    transcript = require("coding_agents.agents.transcript")
     files, now = {}, 100
     for _, name in ipairs({
       "rollout-2026-11-14T14-55-01-" .. root,
@@ -61,8 +61,8 @@ describe("Codex rollout store", function()
   end)
   after_each(function()
     vim.json.decode = decode
-    package.loaded["claude_agents.agents.codex_store"] = nil
-    package.loaded["claude_agents.agents.transcript"] = nil
+    package.loaded["coding_agents.agents.codex_store"] = nil
+    package.loaded["coding_agents.agents.transcript"] = nil
   end)
   it("lists roots and folds actual rollout edits through the shared parser", function()
     assert.equals(2, #store.list("/proj"))
@@ -78,7 +78,7 @@ describe("Codex rollout store", function()
       pending("zstd is not installed")
       return
     end
-    local rollouts = require("claude_agents.codex.rollouts")
+    local rollouts = require("coding_agents.codex.rollouts")
     rollouts._reset()
     local dir = os.tmpname()
     os.remove(dir)
@@ -126,7 +126,7 @@ describe("Codex rollout store", function()
     assert.equals(1, sum.removed)
   end)
   it("leaves compressed rollouts out without zstd", function()
-    local rollouts = require("claude_agents.codex.rollouts")
+    local rollouts = require("coding_agents.codex.rollouts")
     local saved = rollouts._io.has_zstd
     rollouts._io.has_zstd = function()
       return false
@@ -179,8 +179,8 @@ describe("Codex rollout store", function()
     assert.equals("rejected", status["late:cmd_no"])
   end)
   it("names a live call as its rollout record does, so an edit reported live is counted once", function()
-    package.loaded["claude_agents.codex.bridge"] = nil
-    local bridge = require("claude_agents.codex.bridge")
+    package.loaded["coding_agents.codex.bridge"] = nil
+    local bridge = require("coding_agents.codex.bridge")
     local edit
     bridge._server = function()
       return {
@@ -202,7 +202,7 @@ describe("Codex rollout store", function()
     end
     file:close()
     bridge._reset()
-    package.loaded["claude_agents.codex.bridge"] = nil
+    package.loaded["coding_agents.codex.bridge"] = nil
     local path = store.path(root)
     -- Reported live before the rollout was read: held until the rollout has it.
     assert.is_true(transcript.provisional(path, edit))
@@ -263,13 +263,13 @@ describe("Codex rollout store", function()
   end)
   describe("delete", function()
     local requests, followed, saved
-    local stubbed = { "claude_agents.codex.server", "claude_agents.codex.bridge", "claude_agents.agents.registry" }
+    local stubbed = { "coding_agents.codex.server", "coding_agents.codex.bridge", "coding_agents.agents.registry" }
     before_each(function()
       requests, followed, saved = {}, {}, {}
       for _, name in ipairs(stubbed) do
         saved[name] = package.loaded[name]
       end
-      package.loaded["claude_agents.codex.server"] = {
+      package.loaded["coding_agents.codex.server"] = {
         pid = function()
           return 999
         end,
@@ -277,12 +277,12 @@ describe("Codex rollout store", function()
           requests[#requests + 1] = { method, params }
         end,
       }
-      package.loaded["claude_agents.codex.bridge"] = {
+      package.loaded["coding_agents.codex.bridge"] = {
         get = function(id)
           return followed[id]
         end,
       }
-      package.loaded["claude_agents.agents.registry"] = {
+      package.loaded["coding_agents.agents.registry"] = {
         is_live = function()
           return false
         end,
@@ -325,7 +325,7 @@ describe("Codex rollout store", function()
     end)
   end)
   it("shows persisted Codex names instead of the first prompt", function()
-    local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
+    local index = require("coding_agents.codex").home() .. "/session_index.jsonl"
     files[index] = vim.json.encode({ id = root, thread_name = "Renamed conversation" }) .. "\n"
     assert.equals("Renamed conversation", summary(root).title)
   end)
@@ -333,7 +333,7 @@ describe("Codex rollout store", function()
     local path = store.path(root)
     local before = summary(root)
     local added, removed = before.added, before.removed
-    local index = require("claude_agents.codex").home() .. "/session_index.jsonl"
+    local index = require("coding_agents.codex").home() .. "/session_index.jsonl"
     files[index] = vim.json.encode({ id = root, thread_name = "First name" }) .. "\n"
     now = now + 3
     assert.is_true(transcript.stale(path))
@@ -425,12 +425,12 @@ describe("Codex rollout store", function()
     end
     before_each(function()
       files = {}
-      package.loaded["claude_agents.agents.subagents"] = nil
-      tasks = require("claude_agents.agents.subagents")
+      package.loaded["coding_agents.agents.subagents"] = nil
+      tasks = require("coding_agents.agents.subagents")
       rollout(root, { timestamp = iso(start), history_mode = "paginated", thread_source = "user" })
     end)
     after_each(function()
-      package.loaded["claude_agents.agents.subagents"] = nil
+      package.loaded["coding_agents.agents.subagents"] = nil
     end)
 
     it("excludes internal approval reviews from Tasks and Sessions", function()

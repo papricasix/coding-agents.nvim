@@ -5,10 +5,10 @@ describe("Configuration", function()
   local config
 
   local function setup()
-    package.loaded["claude_agents.config"] = nil
-    package.loaded["claude_agents.terminal"] = nil
+    package.loaded["coding_agents.config"] = nil
+    package.loaded["coding_agents.terminal"] = nil
 
-    config = require("claude_agents.config")
+    config = require("coding_agents.config")
   end
 
   local function teardown()

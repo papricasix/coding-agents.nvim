@@ -8,8 +8,8 @@ describe("terminal_links", function()
     if vim and vim._mock and vim._mock.reset then
       vim._mock.reset()
     end
-    package.loaded["claude_agents.terminal_links"] = nil
-    tl = require("claude_agents.terminal_links")
+    package.loaded["coding_agents.terminal_links"] = nil
+    tl = require("coding_agents.terminal_links")
   end)
 
   --------------------------------------------------------------------------------
@@ -225,8 +225,8 @@ describe("terminal_links", function()
     end
 
     before_each(function()
-      package.loaded["claude_agents.config"] = nil
-      config = require("claude_agents.config")
+      package.loaded["coding_agents.config"] = nil
+      config = require("coding_agents.config")
     end)
 
     it("accepts a fully specified terminal_links block", function()

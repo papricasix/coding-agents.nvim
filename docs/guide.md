@@ -1,6 +1,6 @@
-# claude-agents.nvim guide
+# coding-agents.nvim guide
 
-Everything the [README](../README.md) leaves out except the agents view, which has [its own guide](agents.md). Every option and its default is in [`lua/claude_agents/config.lua`](../lua/claude_agents/config.lua), and the terminal's in [`lua/claude_agents/terminal.lua`](../lua/claude_agents/terminal.lua); this page names the ones worth knowing.
+Everything the [README](../README.md) leaves out except the agents view, which has [its own guide](agents.md). Every option and its default is in [`lua/coding_agents/config.lua`](../lua/coding_agents/config.lua), and the terminal's in [`lua/coding_agents/terminal.lua`](../lua/coding_agents/terminal.lua); this page names the ones worth knowing.
 
 ## Commands
 
@@ -24,7 +24,7 @@ Everything the [README](../README.md) leaves out except the agents view, which h
 :ClaudeCodeStatus               " this tab's server and port; with those features on, conversation id and status
 :ClaudeCodeStart / :ClaudeCodeStop   " the integration for the current tab
 :ClaudeCodeToggleFileTracking   " stop or resume sending your file and selection
-:checkhealth claude_agents      " prerequisites, and every running instance's port and clients
+:checkhealth coding_agents      " prerequisites, and every running instance's port and clients
 ```
 
 The agents commands are in the [agents guide](agents.md). The plugin binds `<leader>aF` to `:ClaudeCodeToggleFileTracking` itself, and `<leader>aA` / `<leader>aR` when the agents view or session persistence are on.
@@ -56,7 +56,7 @@ Two profiles exist out of the box, `subscription` and `API key`. The key lives i
 - Linux: `secret-tool store --label='claudecode.nvim API key (default)' service claudecode.nvim account default`
 - Windows: `cmdkey /generic:claudecode.nvim/default /user:claudecode.nvim /pass` (not yet tested on Windows)
 
-`:checkhealth claude_agents` says whether it is there. Create the key in a Console workspace with a monthly spend limit, so a leaked key costs at most that. A key that belongs to the whole organisation rather than one workspace needs `workspace = "wrkspc_…"` on its profile.
+`:checkhealth coding_agents` says whether it is there. Create the key in a Console workspace with a monthly spend limit, so a leaked key costs at most that. A key that belongs to the whole organisation rather than one workspace needs `workspace = "wrkspc_…"` on its profile.
 
 ```lua
 profiles = {
@@ -70,14 +70,14 @@ profiles = {
 }
 ```
 
-`keychain` names the entry (the `default` in the commands above). `api_key_cmd` is any command that prints the key. A profile can also carry `args` and `env`. Sessions run on an API key are marked `$` in the agents view, and `require("claude_agents.profiles").of_tab()` names the current tab's profile for a tabline. While a Claude runs on an API key, Claude Code switches off your claude.ai connectors.
+`keychain` names the entry (the `default` in the commands above). `api_key_cmd` is any command that prints the key. A profile can also carry `args` and `env`. Sessions run on an API key are marked `$` in the agents view, and `require("coding_agents.profiles").of_tab()` names the current tab's profile for a tabline. While a Claude runs on an API key, Claude Code switches off your claude.ai connectors.
 
 ## Codex
 
 **Beta** — tested with `codex-cli 0.171` (initial integration with `0.169.0`). Codex can run beside Claude Code, OpenCode and Antigravity. With Codex on PATH, pick the built-in `Codex` profile (`:ClaudeCodeProfile Codex`, or `ga` in the agents view). To make it the default:
 
 ```lua
-require("claude_agents").setup({
+require("coding_agents").setup({
   backend = "codex",
   codex = {
     cmd = "codex",
@@ -108,14 +108,14 @@ Tasks lists spawned subagents using their task paths or names. Internal Codex ap
 
 A conversation already open in another Codex process may be read-only when resumed here: Codex allows only one writer. Close the original session before resuming it in Neovim, or use `agents = { resume_mode = "fork" }` to continue a separate copy. Restarting Neovim does not stop the original Codex process.
 
-**Known gaps:** approvals are answered in the Codex TUI, and edits follow Codex's sandbox and approval configuration or the profile's `sandbox` and `approval`. Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, per-profile API keys / separate `CODEX_HOME`, clickable file paths in the terminal (Codex emits OSC 8 links only for URLs and a few artifacts), shell-command file-change tracking (`bashEditDiff`), and live output before a pipe are not implemented. A thread created inside a running TUI (`/new`, `/clear`) takes only the profile's `effort` (model, approval and sandbox come from your Codex config), and calls show as running only for threads followed in this Neovim. Codex has not been tested under this plugin on native Windows. `:checkhealth claude_agents` reports the executable, owned server, `zstd`, and history location.
+**Known gaps:** approvals are answered in the Codex TUI, and edits follow Codex's sandbox and approval configuration or the profile's `sandbox` and `approval`. Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, per-profile API keys / separate `CODEX_HOME`, clickable file paths in the terminal (Codex emits OSC 8 links only for URLs and a few artifacts), shell-command file-change tracking (`bashEditDiff`), and live output before a pipe are not implemented. A thread created inside a running TUI (`/new`, `/clear`) takes only the profile's `effort` (model, approval and sandbox come from your Codex config), and calls show as running only for threads followed in this Neovim. Codex has not been tested under this plugin on native Windows. `:checkhealth coding_agents` reports the executable, owned server, `zstd`, and history location.
 
 ## Antigravity
 
 **Beta** — tested with Google Antigravity CLI (`agy`) `1.5.13`. Antigravity can run beside Claude Code, OpenCode, and Codex. With `agy` on PATH, pick the built-in `Antigravity` profile (`:ClaudeCodeProfile Antigravity` or key `g`, and `ga` in the agents view). To make it the default:
 
 ```lua
-require("claude_agents").setup({
+require("coding_agents").setup({
   backend = "antigravity",
   antigravity = {
     cmd = "agy",
@@ -134,11 +134,11 @@ Profiles support `model`, `effort` (`low`, `medium`, `high`, `xhigh`, `max`), `m
 
 The plugin writes nothing to `~/.gemini/`. Each launch gets a settings file of its own (`--settings`, for that session only) that adds a `title` command to your settings, and through it Antigravity tells Neovim which conversation the terminal is in and what it is doing. So the tab's status follows it: busy during a turn, **waiting while a permission prompt or a question is up** or an artifact asks for your review, idle when a turn ends or you cancel it. `/new`, `/fork` and `/resume` inside the TUI are followed. The command still sets your terminal's title: to the conversation's title, or to whatever the `title.command` in your own settings prints. The live cursor and the plan view follow the conversation's transcript. `status.antigravity_icons` sets its status icons apart. `:ClaudeCodeSelectModel` lists `agy models` and restarts the tab's Antigravity on the one you pick, in the same conversation.
 
-For `open_files` (with notes signed `✦ Antigravity`), run `:ClaudeCodeAntigravityInstall` once. It installs the small Antigravity plugin that ships in `antigravity-plugin/` (`agy plugin install`); `:ClaudeCodeAntigravityUninstall` removes it. The plugin also reports each tool call the moment it starts, where the transcript shows a call that needs no permission only once it has run, and it reports a subagent's calls as they happen. In an Antigravity you start outside Neovim it does nothing. Antigravity keeps a copy of the plugin, so after updating this plugin `:checkhealth claude_agents` tells you when to run the install command again.
+For `open_files` (with notes signed `✦ Antigravity`), run `:ClaudeCodeAntigravityInstall` once. It installs the small Antigravity plugin that ships in `antigravity-plugin/` (`agy plugin install`); `:ClaudeCodeAntigravityUninstall` removes it. The plugin also reports each tool call the moment it starts, where the transcript shows a call that needs no permission only once it has run, and it reports a subagent's calls as they happen. In an Antigravity you start outside Neovim it does nothing. Antigravity keeps a copy of the plugin, so after updating this plugin `:checkhealth coding_agents` tells you when to run the install command again.
 
 Antigravity conversations appear in the agents view with `✦`, read from Antigravity's own store under `~/.gemini/antigravity-cli/` (this needs the `sqlite3` command; `:checkhealth` says when it is missing), including the ones you had outside Neovim. Changes, Activity, Tasks (subagents and background commands), search, checkpoints, flags and resume work as for Claude. A call you refused is drawn as declined, and one you cancelled as stopped. `dd` deletes a conversation with its subagents; Antigravity has no command for that, so the plugin removes its files and index entries itself, and refuses while an Antigravity has the conversation open, in this Neovim or outside it (other processes are found with `lsof`). Antigravity takes neither a name nor a fork on its command line, so the plugin types them into the TUI: a new agent's name as `/rename <name>` once its first turn is done, and with `agents = { resume_mode = "fork" }` a resumed conversation's `/fork` as soon as it is up (the centre says "Forking…" until the agent is on the copy, and says so if no copy came). Anything you type at that moment mixes with it. A `/fork` of your own is followed as well.
 
-**Known gaps:** approvals and edit review stay in the Antigravity TUI. Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, clickable file paths in the terminal (no OSC 8 links), shell-command file-change tracking (`bashEditDiff`), and live output before a pipe are not implemented. `open_files` and instant call-start reporting require installing the optional bundled plugin (`:ClaudeCodeAntigravityInstall`). New agent names (`/rename`) and fork mode (`/fork`) are typed into the TUI and mix with keys typed at that moment. The Antigravity plugin's scripts and chaining your own `title.command` need a POSIX shell, so on native Windows they work only where one is available (Git Bash, WSL); Antigravity itself has not been tested under this plugin on native Windows. `:checkhealth claude_agents` reports the executable, `sqlite3`, where the history is, and the Antigravity plugin's state.
+**Known gaps:** approvals and edit review stay in the Antigravity TUI. Neovim diff review, live editor selection, `:ClaudeCodeSend` / `Add` / `TreeAdd`, clickable file paths in the terminal (no OSC 8 links), shell-command file-change tracking (`bashEditDiff`), and live output before a pipe are not implemented. `open_files` and instant call-start reporting require installing the optional bundled plugin (`:ClaudeCodeAntigravityInstall`). New agent names (`/rename`) and fork mode (`/fork`) are typed into the TUI and mix with keys typed at that moment. The Antigravity plugin's scripts and chaining your own `title.command` need a POSIX shell, so on native Windows they work only where one is available (Git Bash, WSL); Antigravity itself has not been tested under this plugin on native Windows. `:checkhealth coding_agents` reports the executable, `sqlite3`, where the history is, and the Antigravity plugin's state.
 
 ## OpenCode
 
@@ -179,7 +179,7 @@ What is different:
 - **Of the plugin's own tools, only [opening files](#opening-files) is offered to OpenCode**; diagnostics are not, OpenCode has its own.
 - **Known gaps:** shell-command file-change tracking (`bashEditDiff`) and live output before a pipe are not implemented; reverting a turn may leave that turn's subagent listed in Tasks; OpenCode has not been tested under this plugin on native Windows.
 
-OpenCode runs a background service that every OpenCode client shares; the plugin talks to it too, and the agents view lists OpenCode's conversations only while it runs. An OpenCode launch starts it (`opencode service start`), and so does the agents view when it opens in a directory the plugin has launched OpenCode in, so they are listed after a login too. With `opencode.start_service = "launch"` only a launch does, and the view says `◇ OpenCode stopped · gO starts it` instead; `gO`, or `:ClaudeCodeOpencodeStart`, starts it anywhere. A service you switched off (`opencode service set disabled true`) is never started: OpenCode's terminals then run on private servers the plugin cannot reach, and the view and `:checkhealth claude_agents` say how to switch it back on.
+OpenCode runs a background service that every OpenCode client shares; the plugin talks to it too, and the agents view lists OpenCode's conversations only while it runs. An OpenCode launch starts it (`opencode service start`), and so does the agents view when it opens in a directory the plugin has launched OpenCode in, so they are listed after a login too. With `opencode.start_service = "launch"` only a launch does, and the view says `◇ OpenCode stopped · gO starts it` instead; `gO`, or `:ClaudeCodeOpencodeStart`, starts it anywhere. A service you switched off (`opencode service set disabled true`) is never started: OpenCode's terminals then run on private servers the plugin cannot reach, and the view and `:checkhealth coding_agents` say how to switch it back on.
 
 OpenCode's terminal connects back to Neovim without the token Claude Code sends (it only sends one when it finds the editor by scanning lock files). The plugin lets exactly one such connection in for each OpenCode it launches, on the loopback interface, never from a web page (browsers announce themselves with an `Origin` header), and offers it nothing but your selection and @ mentions.
 
@@ -209,7 +209,7 @@ Edits Claude makes with shell commands (`sed -i`, a script) never pass through a
 - `"native"`: a plain `:terminal` split, `terminal.split_side` and `terminal.split_width_percentage` wide.
 - `"external"`: another terminal application, with `terminal.provider_opts.external_terminal_cmd = "alacritty -e %s"` (or `"... --working-directory %s -e %s"` for cwd and command, or a function that is handed the claude command and returns the whole command line, as a string or a list).
 - `"none"`: nothing is opened. Start `claude` yourself and connect it with `/ide`.
-- A table of your own functions; [`lua/claude_agents/terminal/native.lua`](../lua/claude_agents/terminal/native.lua) shows what it must provide.
+- A table of your own functions; [`lua/coding_agents/terminal/native.lua`](../lua/coding_agents/terminal/native.lua) shows what it must provide.
 
 With snacks, `terminal.snacks_win_opts` is handed to `Snacks.terminal.open()`, so a floating Claude is:
 
@@ -270,7 +270,7 @@ Notes stay while you read, scroll and edit, and follow their code when Claude re
 On by default. For one Claude per tab: each tab is `busy`, `waiting` (for you: a permission prompt, a question, a plan), `done` (finished, not looked at yet), `idle` or `none`, ready for your tabline.
 
 ```lua
-local status = require("claude_agents.status")
+local status = require("coding_agents.status")
 status.get_state(tab) -- "busy" | "waiting" | "done" | "idle" | "none"
 status.icon(tab), status.hl_group(tab) -- the glyph and highlight for that state
 ```
@@ -282,15 +282,15 @@ Every change fires `User ClaudeCodeStatusChanged`. `icons = { busy = status.SPIN
 Restoring a Neovim session resumes each tab's conversation, the next time you open that tab's Claude. `:ClaudeCodeSessionRestore!` (`<leader>aR`) reopens all of them at once. Conversations you ended yourself stay ended, and a tab whose Claude you never spoke to opens a fresh one.
 
 - `session_persistence = "global"` works with `:mksession`, persistence.nvim and mini.sessions, once `vim.opt.sessionoptions:append("globals")` is set.
-- `session_persistence = "external"` leaves storage to your session manager. For resession.nvim: `require("resession").setup({ extensions = { claudecode = {} } })`. For auto-session, return `require("claude_agents.session_state").encode()` from `save_extra_data` and hand it back to `.restore(data)` in `restore_extra_data`.
+- `session_persistence = "external"` leaves storage to your session manager. For resession.nvim: `require("resession").setup({ extensions = { claudecode = {} } })`. For auto-session, return `require("coding_agents.session_state").encode()` from `save_extra_data` and hand it back to `.restore(data)` in `restore_extra_data`.
 
-With the agents view, also call `require("claude_agents.session_state").prepare_save()` from your session manager's pre-save hook (auto-session's `pre_save_cmds`, resession's `pre_save` hook, persistence.nvim's `User PersistenceSavePre`). Otherwise a view still open when you quit is saved with the session, agents' terminals included, and reopening the session starts them again.
+With the agents view, also call `require("coding_agents.session_state").prepare_save()` from your session manager's pre-save hook (auto-session's `pre_save_cmds`, resession's `pre_save` hook, persistence.nvim's `User PersistenceSavePre`). Otherwise a view still open when you quit is saved with the session, agents' terminals included, and reopening the session starts them again.
 
 ## Troubleshooting
 
-- **Claude does not connect:** `:checkhealth claude_agents`, then `:ClaudeCodeStatus`. The lock file it connects through is in `~/.claude/ide/` (or `$CLAUDE_CONFIG_DIR/ide/`).
+- **Claude does not connect:** `:checkhealth coding_agents`, then `:ClaudeCodeStatus`. The lock file it connects through is in `~/.claude/ide/` (or `$CLAUDE_CONFIG_DIR/ide/`).
 - **`claude` not found:** set `terminal_cmd` to the path `which claude` prints.
-- **OpenCode shows no status or diffs:** `:checkhealth claude_agents` reports its service; `opencode service restart` restarts it. Only an OpenCode the plugin launched is followed.
+- **OpenCode shows no status or diffs:** `:checkhealth coding_agents` reports its service; `opencode service restart` restarts it. Only an OpenCode the plugin launched is followed.
 - **OpenCode's conversations are missing from the agents view:** its service is not running; `gO` in the Sessions pane (or `:ClaudeCodeOpencodeStart`) starts it. The view starts it by itself only in a directory the plugin has launched OpenCode in.
 - **Terminal misbehaves with snacks:** try `terminal.provider = "native"`.
 - **Anything else:** `log_level = "debug"` and read `:messages`.

@@ -104,10 +104,10 @@ describe("agents.subagents", function()
     end
     fs, dirs = {}, {}
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.agents.transcript"] = nil
-    package.loaded["claude_agents.agents.subagents"] = nil
-    transcript = require("claude_agents.agents.transcript")
-    subagents = require("claude_agents.agents.subagents")
+    package.loaded["coding_agents.agents.transcript"] = nil
+    package.loaded["coding_agents.agents.subagents"] = nil
+    transcript = require("coding_agents.agents.transcript")
+    subagents = require("coding_agents.agents.subagents")
     transcript.reset()
     subagents.reset()
     transcript._io = {

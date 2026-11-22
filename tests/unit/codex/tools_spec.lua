@@ -1,5 +1,5 @@
 require("tests.busted_setup")
-local tools = require("claude_agents.codex.tools")
+local tools = require("coding_agents.codex.tools")
 describe("Codex tool normalization", function()
   it("attributes live and persisted moves to the destination", function()
     for _, changes in ipairs({

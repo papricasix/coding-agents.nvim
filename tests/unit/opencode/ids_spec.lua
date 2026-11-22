@@ -4,8 +4,8 @@ describe("opencode.ids", function()
   local ids
 
   before_each(function()
-    package.loaded["claude_agents.opencode.ids"] = nil
-    ids = require("claude_agents.opencode.ids")
+    package.loaded["coding_agents.opencode.ids"] = nil
+    ids = require("coding_agents.opencode.ids")
   end)
 
   it("builds the time part the way OpenCode does", function()

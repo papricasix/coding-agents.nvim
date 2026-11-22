@@ -211,9 +211,9 @@ describe("Server module", function()
 
   setup(function()
     -- Reset the module
-    package.loaded["claude_agents.server.init"] = nil -- Also update package.loaded key
+    package.loaded["coding_agents.server.init"] = nil -- Also update package.loaded key
 
-    server = require("claude_agents.server.init")
+    server = require("coding_agents.server.init")
   end)
 
   teardown(function()

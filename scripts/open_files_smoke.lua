@@ -103,9 +103,9 @@ local function check_opened()
     vim.api.nvim_buf_get_name(buf)
   )
   check("the cursor is on line 2", vim.api.nvim_win_get_cursor(win)[1] == 2, vim.api.nvim_win_get_cursor(win)[1])
-  local marks = vim.api.nvim_buf_get_extmarks(buf, require("claude_agents.open_files")._ns, 0, -1, {})
+  local marks = vim.api.nvim_buf_get_extmarks(buf, require("coding_agents.open_files")._ns, 0, -1, {})
   check("lines 2-3 are highlighted", #marks == 2, #marks)
-  local notes = require("claude_agents.notes").items(buf)
+  local notes = require("coding_agents.notes").items(buf)
   check("a note is drawn above line 2", #notes == 1 and notes[1].line == 2, vim.inspect(notes))
 end
 
@@ -118,22 +118,22 @@ if part == "claude" then
     finish()
     return
   end
-  require("claude_agents").setup({ log_level = "warn", status = { enabled = false } })
+  require("coding_agents").setup({ log_level = "warn", status = { enabled = false } })
   local args = ("-p %s --model haiku --permission-mode default --no-session-persistence --allowedTools %s"):format(
     vim.fn.shellescape(PROMPT),
     "mcp__nvim__open_files"
   )
-  local cmd, env = require("claude_agents.terminal").build_launch(args, { cwd = project })
+  local cmd, env = require("coding_agents.terminal").build_launch(args, { cwd = project })
   check("the launch registers the tool server", cmd:find("--mcp-config", 1, true) ~= nil)
   local roles = {}
-  local tools = require("claude_agents.tools.init")
+  local tools = require("coding_agents.tools.init")
   local invoke = tools.handle_invoke
   tools.handle_invoke = function(client, params, model)
     roles[#roles + 1] = tostring(client and client.role)
     return invoke(client, params, model)
   end
   local done = false
-  vim.fn.jobstart(require("claude_agents.utils").parse_command(cmd), {
+  vim.fn.jobstart(require("coding_agents.utils").parse_command(cmd), {
     env = env,
     cwd = project,
     on_exit = function()
@@ -147,9 +147,9 @@ if part == "claude" then
   end, 200)
   -- No session is saved, but the CLI still makes the project's store directory
   -- with an empty `memory/` in it. Only empty directories are removed.
-  local store = require("claude_agents.utils").claude_config_dir()
+  local store = require("coding_agents.utils").claude_config_dir()
     .. "/projects/"
-    .. require("claude_agents.agents.transcript").slugify(vim.loop.fs_realpath(project) or project)
+    .. require("coding_agents.agents.transcript").slugify(vim.loop.fs_realpath(project) or project)
   vim.fn.delete(store .. "/memory", "d")
   vim.fn.delete(store, "d")
 elseif part == "opencode" then
@@ -159,18 +159,18 @@ elseif part == "opencode" then
     return
   end
   local model = vim.env.OPENCODE_SMOKE_MODEL or "anthropic/claude-haiku-4-5"
-  require("claude_agents").setup({
+  require("coding_agents").setup({
     backend = "opencode",
     log_level = "warn",
     terminal = { provider = "native" },
     diff_opts = { provider = "native" },
     profiles = { list = { { name = "smoke", backend = "opencode", model = model } }, default = "smoke" },
   })
-  local api = require("claude_agents.opencode.api")
-  local mcp = require("claude_agents.opencode.mcp")
-  require("claude_agents.terminal").open()
-  local session_id = require("claude_agents.opencode.launch").tab_session(vim.api.nvim_get_current_tabpage())
-  local dir = require("claude_agents.opencode").canonical(project)
+  local api = require("coding_agents.opencode.api")
+  local mcp = require("coding_agents.opencode.mcp")
+  require("coding_agents.terminal").open()
+  local session_id = require("coding_agents.opencode.launch").tab_session(vim.api.nvim_get_current_tabpage())
+  local dir = require("coding_agents.opencode").canonical(project)
   check(
     "the server was added for the directory",
     vim.wait(20000, function()

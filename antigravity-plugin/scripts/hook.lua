@@ -5,7 +5,7 @@
 -- orders the hooks as they were sent; it goes along so the receiver can put
 -- reports that arrive out of order back in place.
 
-local server = os.getenv("CLAUDECODE_NVIM_SERVER")
+local server = os.getenv("CODING_AGENTS_NVIM_SERVER")
 if not server or server == "" then
   os.exit(0)
 end
@@ -31,9 +31,9 @@ if not data or data == "" then
   os.exit(0)
 end
 
-local tab = tonumber((os.getenv("CLAUDECODE_NVIM_TAB") or ""):match("%d+") or "0") or 0
-local agent = os.getenv("CLAUDECODE_AGENT_ID") or ""
-local launch_id = os.getenv("CLAUDECODE_ANTIGRAVITY_LAUNCH_ID") or ""
+local tab = tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0
+local agent = os.getenv("CODING_AGENTS_AGENT_ID") or ""
+local launch_id = os.getenv("CODING_AGENTS_ANTIGRAVITY_LAUNCH_ID") or ""
 local kind = server:match("^%d[%d%.]*:%d+$") and "tcp" or "pipe"
 
 local ok, chan = pcall(vim.fn.sockconnect, kind, server, { rpc = true })
@@ -45,7 +45,7 @@ if ok and type(chan) == "number" and chan > 0 then
     [[
       local json, source_tab, agent_key, launch_id, emitted = ...
       vim.schedule(function()
-        require("claude_agents.antigravity.bridge").ingest_hook(json, source_tab, agent_key, launch_id, emitted)
+        require("coding_agents.antigravity.bridge").ingest_hook(json, source_tab, agent_key, launch_id, emitted)
       end)
       return true
     ]],

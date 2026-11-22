@@ -3,17 +3,17 @@ require("tests.busted_setup")
 describe("Codex model picker", function()
   local main, saved, old_select, requests, opened, session, choices
   local modules =
-    { "claude_agents", "claude_agents.codex.server", "claude_agents.codex.launch", "claude_agents.terminal" }
+    { "coding_agents", "coding_agents.codex.server", "coding_agents.codex.launch", "coding_agents.terminal" }
   before_each(function()
     saved = {}
     for _, name in ipairs(modules) do
       saved[name] = package.loaded[name]
       package.loaded[name] = nil
     end
-    main = require("claude_agents")
+    main = require("coding_agents")
     requests, opened, choices = {}, {}, nil
     session = nil
-    package.loaded["claude_agents.codex.server"] = {
+    package.loaded["coding_agents.codex.server"] = {
       request = function(method, params, cb)
         requests[#requests + 1] = { method = method, params = params }
         if method == "model/list" then
@@ -30,12 +30,12 @@ describe("Codex model picker", function()
         end
       end,
     }
-    package.loaded["claude_agents.codex.launch"] = {
+    package.loaded["coding_agents.codex.launch"] = {
       tab_session = function()
         return session
       end,
     }
-    package.loaded["claude_agents.terminal"] = {
+    package.loaded["coding_agents.terminal"] = {
       open = function(_, args, opts)
         opened[#opened + 1] = { args = args, opts = opts }
       end,

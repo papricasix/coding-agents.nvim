@@ -15,20 +15,20 @@ describe("choosing Codex", function()
 
   before_each(function()
     for _, name in ipairs({
-      "claude_agents.config",
-      "claude_agents.profiles",
-      "claude_agents.backend",
-      "claude_agents.opencode",
-      "claude_agents.codex",
-      "claude_agents.session_state",
-      "claude_agents.status",
+      "coding_agents.config",
+      "coding_agents.profiles",
+      "coding_agents.backend",
+      "coding_agents.opencode",
+      "coding_agents.codex",
+      "coding_agents.session_state",
+      "coding_agents.status",
     }) do
       package.loaded[name] = nil
     end
-    config = require("claude_agents.config")
-    profiles = require("claude_agents.profiles")
-    backend = require("claude_agents.backend")
-    codex = require("claude_agents.codex")
+    config = require("coding_agents.config")
+    profiles = require("coding_agents.profiles")
+    backend = require("coding_agents.backend")
+    codex = require("coding_agents.codex")
     profiles._io = {
       read = function() end,
       write = function()
@@ -141,8 +141,8 @@ describe("choosing Codex", function()
     end)
 
     it("finds a thread's rollout under Codex's home", function()
-      package.loaded["claude_agents.codex.rollouts"] = nil
-      local rollouts = require("claude_agents.codex.rollouts")
+      package.loaded["coding_agents.codex.rollouts"] = nil
+      local rollouts = require("coding_agents.codex.rollouts")
       local tree = {
         ["/cx/sessions"] = { { name = "2026", type = "directory" } },
         ["/cx/sessions/2026"] = { { name = "11", type = "directory" } },
@@ -167,7 +167,7 @@ describe("choosing Codex", function()
       local path = codex.rollout_path(CODEX_ID)
       local none = codex.rollout_path(CLAUDE_ID)
       os.getenv = real_getenv -- luacheck: ignore 122
-      package.loaded["claude_agents.codex.rollouts"] = nil
+      package.loaded["coding_agents.codex.rollouts"] = nil
       expect(path).to_be("/cx/sessions/2026/11/14/rollout-2026-11-14T14-58-56-" .. CODEX_ID .. ".jsonl")
       expect(none).to_be_nil()
     end)
@@ -268,7 +268,7 @@ describe("choosing Codex", function()
     local session_state
 
     before_each(function()
-      session_state = require("claude_agents.session_state")
+      session_state = require("coding_agents.session_state")
       session_state.reset()
       session_state.setup({ session_persistence = "external" })
       codex.rollout_path = function(id)
@@ -288,7 +288,7 @@ describe("choosing Codex", function()
 
   describe("status icons", function()
     it("draws a busy Codex conversation with Codex's own spinner", function()
-      local status = require("claude_agents.status")
+      local status = require("coding_agents.status")
       status.setup({ status = { icons = { busy = "●" } } })
       expect(status.icon_for_state("busy", CLAUDE_ID)).to_be("●")
       local is_frame = false

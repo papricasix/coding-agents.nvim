@@ -23,21 +23,21 @@ Everything in the view comes from Claude Code's own transcripts, from OpenCode's
 
 The top right lists this project's conversations from the last two weeks, each with its title, how long ago it ran, and the lines it added and removed. The order holds still while agents work, so the row you are reaching for stays where it is; `gs` re-sorts it (recent, name, changes, status) and sets how far back it reaches. A running, selected or flagged session is always listed, however old.
 
-| Key               | What it does                                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `<C-n>` / `<C-p>` | Select the next or previous session, from any pane, even inside the terminal. A session that is not running is shown, not started |
-| `<CR>`            | Show the session under the cursor in the centre, resuming it if it is not running                                                 |
-| `i`               | Go into the selected session's terminal, starting it if needed                                                                    |
-| `a` / `o`         | Start a new agent                                                                                                                 |
+| Key               | What it does                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<C-n>` / `<C-p>` | Select the next or previous session, from any pane, even inside the terminal. A session that is not running is shown, not started                |
+| `<CR>`            | Show the session under the cursor in the centre, resuming it if it is not running                                                                |
+| `i`               | Go into the selected session's terminal, starting it if needed                                                                                   |
+| `a` / `o`         | Start a new agent                                                                                                                                |
 | `ga`              | Start a new agent under a profile you pick from a menu (press `<Tab>` on a profile to choose a one-shot model and effort level before launching) |
-| `gi`              | Resume the session under a profile you pick; a running one is restarted under it, its conversation carried on                     |
-| `A`               | Start a new agent named after this session, numbered on (`plan` → `plan-2`), with a fresh context                                 |
-| `x`               | Stop the agent under the cursor                                                                                                   |
-| `dd`              | Delete the conversation for good, after asking (from OpenCode's service for an OpenCode one). Takes a count or a visual selection |
-| `m`, `M`          | Flag or unflag the session, or flag it with a note                                                                                |
-| `gf`              | Search the conversations                                                                                                          |
-| `gO`              | Start OpenCode's background service, so its conversations are listed (with OpenCode installed)                                    |
-| `q`               | Close the view, after asking. The agents keep running                                                                             |
+| `gi`              | Resume the session under a profile you pick; a running one is restarted under it, its conversation carried on                                    |
+| `A`               | Start a new agent named after this session, numbered on (`plan` → `plan-2`), with a fresh context                                                |
+| `x`               | Stop the agent under the cursor                                                                                                                  |
+| `dd`              | Delete the conversation for good, after asking (from OpenCode's service for an OpenCode one). Takes a count or a visual selection                |
+| `m`, `M`          | Flag or unflag the session, or flag it with a note                                                                                               |
+| `gf`              | Search the conversations                                                                                                                         |
+| `gO`              | Start OpenCode's background service, so its conversations are listed (with OpenCode installed)                                                   |
+| `q`               | Close the view, after asking. The agents keep running                                                                                            |
 
 Switching to another agent leaves the one you were in running: start three, come back to whichever finishes first. A session working in a git worktree is marked `⎇`: one Claude made (resuming puts it back there), or one made with `git worktree add` that it changes files in, until that worktree is removed. A session run on an API key is marked `$`, and resuming it with `i` goes back to the same key; the [guide](guide.md#subscription-or-api-key) explains the profiles behind `ga` and `gi`.
 
@@ -88,7 +88,7 @@ Each agent has its own connection to Neovim, so a diff goes to the agent that as
 
 ## Configuration
 
-Every option is in the `agents` block of [`lua/claude_agents/config.lua`](../lua/claude_agents/config.lua), except the fade animation's, which [`agents/fade.lua`](../lua/claude_agents/agents/fade.lua) owns, and the live output's, which [`agents/live_output.lua`](../lua/claude_agents/agents/live_output.lua) owns. The ones people change:
+Every option is in the `agents` block of [`lua/coding_agents/config.lua`](../lua/coding_agents/config.lua), except the fade animation's, which [`agents/fade.lua`](../lua/coding_agents/agents/fade.lua) owns, and the live output's, which [`agents/live_output.lua`](../lua/coding_agents/agents/live_output.lua) owns. The ones people change:
 
 ```lua
 agents = {

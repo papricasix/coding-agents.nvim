@@ -8,12 +8,12 @@ describe("terminal no_proxy handling", function()
   local terminal
 
   before_each(function()
-    package.loaded["claude_agents.terminal"] = nil
-    terminal = require("claude_agents.terminal")
+    package.loaded["coding_agents.terminal"] = nil
+    terminal = require("coding_agents.terminal")
   end)
 
   after_each(function()
-    package.loaded["claude_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal"] = nil
   end)
 
   local function entries(value)

@@ -11,7 +11,7 @@ vim.o.columns = 200
 vim.o.lines = 60
 vim.o.swapfile = false
 
-local open_files = require("claude_agents.open_files")
+local open_files = require("coding_agents.open_files")
 
 local dir = vim.fn.tempname()
 vim.fn.mkdir(dir, "p")

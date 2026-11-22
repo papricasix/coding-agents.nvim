@@ -12,7 +12,7 @@ describe("New file diff: reject then reopen", function()
     end
 
     -- Minimal logger stub
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       error = function() end,
       info = function() end,
@@ -20,8 +20,8 @@ describe("New file diff: reject then reopen", function()
     }
 
     -- Reload diff module cleanly
-    package.loaded["claude_agents.diff"] = nil
-    diff = require("claude_agents.diff")
+    package.loaded["coding_agents.diff"] = nil
+    diff = require("coding_agents.diff")
 
     -- Setup config on diff
     diff.setup({

@@ -151,10 +151,10 @@ end
 --------------------------------------------------------------------------------
 
 local chan
-local CODE = "local m = ... ; return require('claude_agents.agents.live_output').ingest(m)"
+local CODE = "local m = ... ; return require('coding_agents.agents.live_output').ingest(m)"
 
 local function connect()
-  local server = os.getenv("CLAUDECODE_NVIM_SERVER")
+  local server = os.getenv("CODING_AGENTS_NVIM_SERVER")
   if not server or server == "" then
     return
   end
@@ -285,8 +285,8 @@ notify({
   args = args,
   stream = stream,
   session = os.getenv("CLAUDE_CODE_SESSION_ID") or "",
-  agent = os.getenv("CLAUDECODE_AGENT_ID") or "",
-  tab = tonumber((os.getenv("CLAUDECODE_NVIM_TAB") or ""):match("%d+") or "0") or 0,
+  agent = os.getenv("CODING_AGENTS_AGENT_ID") or "",
+  tab = tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0,
   cwd = cwd,
   at = now(),
   pid = uv.os_getpid(),

@@ -4,8 +4,8 @@ describe("Codex live events", function()
   local bridge, events, requests
   local root = "01a1da57-0f6e-75a3-a0af-ac1df41a8799"
   before_each(function()
-    package.loaded["claude_agents.codex.bridge"] = nil
-    bridge = require("claude_agents.codex.bridge")
+    package.loaded["coding_agents.codex.bridge"] = nil
+    bridge = require("coding_agents.codex.bridge")
     events, requests = {}, {}
     bridge._server = function()
       return {
@@ -75,8 +75,8 @@ describe("Codex live events", function()
   it("names the call a prompt is about, so its result ends the prompt however fast it was answered", function()
     local thread = "01a1da54-0016-7401-ac61-b9492b21029c"
     bridge.track(thread, { tab = 5, kind = "tab", cwd = "/proj" })
-    package.loaded["claude_agents.status"] = nil
-    local status = require("claude_agents.status")
+    package.loaded["coding_agents.status"] = nil
+    local status = require("coding_agents.status")
     local record, now = nil, 0
     bridge._dispatch = function(event)
       events[#events + 1] = event
@@ -115,12 +115,12 @@ describe("Codex live events", function()
       },
     })
     assert.equals("busy", record.state)
-    package.loaded["claude_agents.status"] = nil
+    package.loaded["coding_agents.status"] = nil
   end)
 
   it("shows a plan-mode plan, never the task checklist", function()
     local shown = {}
-    package.loaded["claude_agents.plan_view"] = {
+    package.loaded["coding_agents.plan_view"] = {
       show = function(markdown)
         shown[#shown + 1] = markdown
       end,
@@ -129,7 +129,7 @@ describe("Codex live events", function()
     assert.equals(0, #shown)
     bridge.handle("item/completed", { threadId = root, item = { type = "plan", id = "p", text = "# The plan" } })
     assert.same({ "# The plan" }, shown)
-    package.loaded["claude_agents.plan_view"] = nil
+    package.loaded["coding_agents.plan_view"] = nil
   end)
 
   it("follows children under the root and forgets them with their launch", function()
@@ -146,11 +146,11 @@ describe("Codex live events", function()
   end)
 
   it("resubscribes after a server restart and ignores unrelated threads", function()
-    bridge.handle("claude_agents/connected", {})
+    bridge.handle("coding_agents/connected", {})
     assert.equals(2, #requests)
     bridge.handle("turn/started", { threadId = "unrelated" })
     assert.equals(1, #events)
-    bridge.handle("claude_agents/closed", {})
+    bridge.handle("coding_agents/closed", {})
     assert.equals("StopFailure", events[#events].hook_event_name)
   end)
 

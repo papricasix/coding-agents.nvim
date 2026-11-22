@@ -136,13 +136,13 @@ describe("ClaudeCode command arguments integration", function()
 
     original_require = _G.require
     _G.require = function(mod)
-      if mod == "claude_agents.server.init" then
+      if mod == "coding_agents.server.init" then
         return mock_server
-      elseif mod == "claude_agents.lockfile" then
+      elseif mod == "coding_agents.claude.lockfile" then
         return mock_lockfile
-      elseif mod == "claude_agents.selection" then
+      elseif mod == "coding_agents.selection" then
         return mock_selection
-      elseif mod == "claude_agents.config" then
+      elseif mod == "coding_agents.config" then
         return {
           apply = function(opts)
             return vim.tbl_deep_extend("force", {
@@ -160,11 +160,11 @@ describe("ClaudeCode command arguments integration", function()
             }, opts or {})
           end,
         }
-      elseif mod == "claude_agents.diff" then
+      elseif mod == "coding_agents.diff" then
         return {
           setup = function() end,
         }
-      elseif mod == "claude_agents.logger" then
+      elseif mod == "coding_agents.logger" then
         return {
           setup = function() end,
           debug = function() end,
@@ -177,11 +177,11 @@ describe("ClaudeCode command arguments integration", function()
     end
 
     -- Clear package cache to ensure fresh requires
-    package.loaded["claude_agents"] = nil
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.terminal.snacks"] = nil
-    package.loaded["claude_agents.terminal.native"] = nil
-    claudecode = require("claude_agents")
+    package.loaded["coding_agents"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal.snacks"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
+    claudecode = require("coding_agents")
   end)
 
   after_each(function()
@@ -193,7 +193,7 @@ describe("ClaudeCode command arguments integration", function()
       end
 
       -- Stop the server and selection tracking explicitly
-      local selection_ok, selection = pcall(require, "claude_agents.selection")
+      local selection_ok, selection = pcall(require, "coding_agents.selection")
       if selection_ok and selection.disable then
         selection.disable()
       end
@@ -204,10 +204,10 @@ describe("ClaudeCode command arguments integration", function()
     end
 
     _G.require = original_require
-    package.loaded["claude_agents"] = nil
-    package.loaded["claude_agents.terminal"] = nil
-    package.loaded["claude_agents.terminal.snacks"] = nil
-    package.loaded["claude_agents.terminal.native"] = nil
+    package.loaded["coding_agents"] = nil
+    package.loaded["coding_agents.terminal"] = nil
+    package.loaded["coding_agents.terminal.snacks"] = nil
+    package.loaded["coding_agents.terminal.native"] = nil
   end)
 
   describe("with native terminal provider", function()

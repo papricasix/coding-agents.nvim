@@ -5,11 +5,11 @@ describe("model_catalog", function()
   local catalog_mod
   local saved
   local modules = {
-    "claude_agents",
-    "claude_agents.model_catalog",
-    "claude_agents.opencode.api",
-    "claude_agents.codex.server",
-    "claude_agents.antigravity.models",
+    "coding_agents",
+    "coding_agents.model_catalog",
+    "coding_agents.opencode.api",
+    "coding_agents.codex.server",
+    "coding_agents.antigravity.models",
   }
 
   before_each(function()
@@ -18,7 +18,7 @@ describe("model_catalog", function()
       saved[name] = package.loaded[name]
       package.loaded[name] = nil
     end
-    catalog_mod = require("claude_agents.model_catalog")
+    catalog_mod = require("coding_agents.model_catalog")
   end)
 
   after_each(function()
@@ -29,7 +29,7 @@ describe("model_catalog", function()
 
   describe("Claude", function()
     it("reads models from plugin config and exposes Claude effort levels", function()
-      package.loaded["claude_agents"] = {
+      package.loaded["coding_agents"] = {
         state = {
           config = {
             models = {
@@ -58,7 +58,7 @@ describe("model_catalog", function()
 
   describe("OpenCode", function()
     it("filters disabled models, sorts by provider/id, and extracts model variants", function()
-      package.loaded["claude_agents.opencode.api"] = {
+      package.loaded["coding_agents.opencode.api"] = {
         models = function(_, cb)
           cb(nil, {
             { providerID = "openai", id = "gpt-5", name = "GPT 5", enabled = true },
@@ -92,7 +92,7 @@ describe("model_catalog", function()
 
     it("cancels an in-flight OpenCode fetch before its callback lands", function()
       local pending_cb
-      package.loaded["claude_agents.opencode.api"] = {
+      package.loaded["coding_agents.opencode.api"] = {
         models = function(_, cb)
           pending_cb = cb
         end,
@@ -110,7 +110,7 @@ describe("model_catalog", function()
   describe("Codex", function()
     it("paginates model/list, skips hidden models, and extracts per-model efforts", function()
       local requests = {}
-      package.loaded["claude_agents.codex.server"] = {
+      package.loaded["coding_agents.codex.server"] = {
         request = function(method, params, cb)
           requests[#requests + 1] = { method = method, params = params }
           if not params.cursor then
@@ -179,7 +179,7 @@ describe("model_catalog", function()
       expect(static[1].value).to_be("low")
       expect(static[5].value).to_be("max")
 
-      package.loaded["claude_agents.antigravity.models"] = {
+      package.loaded["coding_agents.antigravity.models"] = {
         list = function(cb)
           cb(nil, {
             { id = "gemini-4-neon-high", name = "Gemini 4 Neon (High)" },
@@ -208,7 +208,7 @@ describe("model_catalog", function()
     end)
 
     it("preserves Antigravity efforts even when model listing errors", function()
-      package.loaded["claude_agents.antigravity.models"] = {
+      package.loaded["coding_agents.antigravity.models"] = {
         list = function(cb)
           cb("timed out", nil)
         end,

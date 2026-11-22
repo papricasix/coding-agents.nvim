@@ -32,7 +32,7 @@ describe("opencode.service", function()
   before_each(function()
     real_decode = vim.json.decode
     vim.json.decode = _G.json_decode
-    package.loaded["claude_agents.opencode"] = {
+    package.loaded["coding_agents.opencode"] = {
       cmd_argv = function()
         return { "opencode" }
       end,
@@ -40,8 +40,8 @@ describe("opencode.service", function()
         return { service_timeout_ms = 1000 }
       end,
     }
-    package.loaded["claude_agents.opencode.service"] = nil
-    service = require("claude_agents.opencode.service")
+    package.loaded["coding_agents.opencode.service"] = nil
+    service = require("coding_agents.opencode.service")
     STANDARD = service.standard_state_dir()
     ELSEWHERE = "/srv/state/opencode"
     files, alive, spawned = {}, {}, {}
@@ -84,8 +84,8 @@ describe("opencode.service", function()
   after_each(function()
     vim.json.decode = real_decode
     service._reset()
-    package.loaded["claude_agents.opencode"] = nil
-    package.loaded["claude_agents.opencode.service"] = nil
+    package.loaded["coding_agents.opencode"] = nil
+    package.loaded["coding_agents.opencode.service"] = nil
   end)
 
   it("connects to a live registration at the standard place without running anything", function()

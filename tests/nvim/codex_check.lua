@@ -38,8 +38,8 @@ end
 local LAUNCH = "01a1da57-0f6e-75a3-a0af-ac1df41a8799"
 local NEW = "01a200a1-70e7-7ec2-945d-572240000001"
 
-local bridge = require("claude_agents.codex.bridge")
-local launch = require("claude_agents.codex.launch")
+local bridge = require("coding_agents.codex.bridge")
+local launch = require("coding_agents.codex.launch")
 local requests, events = {}, {}
 bridge._server = function()
   return {

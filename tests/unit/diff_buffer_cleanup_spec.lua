@@ -6,11 +6,11 @@ describe("Diff Buffer Cleanup Edge Cases", function()
   local mock_vim
 
   local function setup_mocks()
-    package.loaded["claude_agents.diff"] = nil
-    package.loaded["claude_agents.logger"] = nil
+    package.loaded["coding_agents.diff"] = nil
+    package.loaded["coding_agents.logger"] = nil
 
     -- Mock logger
-    package.loaded["claude_agents.logger"] = {
+    package.loaded["coding_agents.logger"] = {
       debug = function() end,
       warn = function() end,
       error = function() end,
@@ -126,7 +126,7 @@ describe("Diff Buffer Cleanup Edge Cases", function()
 
   before_each(function()
     setup_mocks()
-    diff_module = require("claude_agents.diff")
+    diff_module = require("coding_agents.diff")
   end)
 
   describe("buffer creation failure handling", function()
