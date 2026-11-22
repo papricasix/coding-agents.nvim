@@ -327,8 +327,13 @@ function M.untrack(launch_id, opts)
   end
   entry.generation = (entry.generation or 0) + 1
   by_launch[entry.launch_id] = nil
-  if entry.conversation_id and by_conversation[entry.conversation_id] == entry then
-    by_conversation[entry.conversation_id] = nil
+  if entry.conversation_id then
+    pcall(function()
+      require("claude_agents.agents.antigravity_store").clear_pending_name(entry.conversation_id)
+    end)
+    if by_conversation[entry.conversation_id] == entry then
+      by_conversation[entry.conversation_id] = nil
+    end
   end
 end
 
@@ -374,7 +379,18 @@ local function ensure_conversation(entry, cid, in_turn)
   if type(cid) ~= "string" or cid == "" or cid == entry.conversation_id then
     return
   end
-  local had_previous = entry.conversation_id ~= nil
+  local previous = entry.conversation_id
+  local had_previous = previous ~= nil
+  if had_previous then
+    entry.rename = nil
+    pcall(function()
+      require("claude_agents.agents.antigravity_store").clear_pending_name(previous)
+    end)
+  elseif entry.rename and not entry.renamed then
+    pcall(function()
+      require("claude_agents.agents.antigravity_store").note_pending_name(cid, entry.rename)
+    end)
+  end
   M.rekey(entry.launch_id, cid, in_turn)
   entry.busy = false
   if entry.kind == "tab" and entry.tab then
@@ -878,7 +894,13 @@ function M.ingest_title(json_text, source_tab, agent_key, launch_id, emitted_us)
   if nonempty(payload.cwd) and not nonempty(entry.cwd) then
     entry.cwd = payload.cwd
   end
-  entry.title = nonempty(payload.conversation_title) or entry.title
+  local title_text = nonempty(payload.conversation_title)
+  entry.title = title_text or entry.title
+  if cid and title_text then
+    pcall(function()
+      require("claude_agents.agents.antigravity_store").note_title(cid, title_text)
+    end)
+  end
 
   local state = payload.agent_state
   local in_turn = state == "working" or state == "tool_use"
@@ -903,9 +925,14 @@ function M.ingest_title(json_text, source_tab, agent_key, launch_id, emitted_us)
     ask(entry)
   elseif state == "reviewing" then
     review(entry)
+    if cid then
+      type_pending(entry)
+    end
   elseif state == "idle" then
     finish_turn(entry)
-    type_pending(entry)
+    if cid then
+      type_pending(entry)
+    end
   elseif state == "error" then
     if entry.busy or entry.question ~= nil then
       entry.busy = false

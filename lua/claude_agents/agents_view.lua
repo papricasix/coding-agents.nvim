@@ -4387,6 +4387,7 @@ function M.note(event, source_tab, agent_id)
     M.note_session_switch(agent_id, event.session_id, {
       reclaim = started,
       cleared = started and event.source == "clear",
+      startup = started and event.source == "startup",
     })
   end
   -- Only a launch that reports how a state ends may set one. With status off the
@@ -4427,7 +4428,7 @@ end
 ---the one it had.
 ---@param agent_id string|nil
 ---@param session_id string|nil
----@param switch_opts { reclaim: boolean?, cleared: boolean? }|nil `cleared`: the CLI said the new conversation came from `/clear`.
+---@param switch_opts { reclaim: boolean?, cleared: boolean?, startup: boolean? }|nil `cleared`: the CLI said the new conversation came from `/clear`; `startup`: a placeholder launch binding to its first real conversation id.
 ---@return boolean moved
 function M.note_session_switch(agent_id, session_id, switch_opts)
   local previous = registry.rekey(agent_id, session_id, switch_opts)
@@ -4439,7 +4440,7 @@ function M.note_session_switch(agent_id, session_id, switch_opts)
     if known then
       registry.set_name(session_id, name)
     end
-  else
+  elseif not (switch_opts and switch_opts.startup) then
     registry.set_name(session_id, nil)
   end
   local follow = model.note_session_change(previous, session_id)

@@ -981,5 +981,56 @@ describe("Antigravity virtual transcript store", function()
       expect(by_id[failed_id].state).to_be("failed")
       expect(by_id[failed_id].runtime_s).to_be(42)
     end)
+
+    it("holds a launch's pending name over first prompt and AI title, and outdated() detects renames", function()
+      local CID = "55555555-5555-4555-8555-555555555555"
+      local t0 = "2026-11-22T15:00:00Z"
+      local now_s = 1000
+      store._io.now = function()
+        return now_s
+      end
+      serve(CID, {
+        {
+          step_index = 0,
+          type = "USER_INPUT",
+          status = "DONE",
+          created_at = t0,
+          content = "First sentence of my prompt for testing rename",
+        },
+      })
+      summaries = {}
+      index_row(CID, { title = "", status = "CASCADE_RUN_STATUS_RUNNING", step_count = 1 })
+
+      -- Launch's pending name beats the first prompt while the first turn runs.
+      store.note_pending_name(CID, "My Work Session-2")
+      local sum = fold(CID)
+      expect(sum.title).to_be("My Work Session-2")
+
+      -- An interim AI-generated title arriving mid-turn must not overwrite the pending name.
+      now_s = now_s + 5
+      summaries[1].title = "Generated Title From Model"
+      sum = fold(CID)
+      expect(sum.title).to_be("My Work Session-2")
+
+      -- Once /rename lands in SQLite (matching the pending name), the pending hold clears.
+      now_s = now_s + 5
+      summaries[1].title = "My Work Session-2"
+      sum = fold(CID)
+      expect(sum.title).to_be("My Work Session-2")
+
+      -- A later manual /rename updates SQLite without growing the transcript: outdated() notices.
+      now_s = now_s + 5
+      summaries[1].title = "Manually Renamed"
+      assert.is_true(store.outdated(store.path(CID)))
+      sum = fold(CID)
+      expect(sum.title).to_be("Manually Renamed")
+      assert.is_false(store.outdated(store.path(CID)))
+
+      -- A live title report from the bridge updates outdated() immediately without waiting for scan().
+      store.note_title(CID, "Renamed Again")
+      assert.is_true(store.outdated(store.path(CID)))
+      sum = fold(CID)
+      expect(sum.title).to_be("Renamed Again")
+    end)
   end)
 end)

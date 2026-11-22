@@ -2970,6 +2970,13 @@ describe("agents_view", function()
         expect(#named).to_be(0)
       end)
 
+      it("keeps the launch's own name when SessionStart binds a new conversation at startup", function()
+        -- Antigravity starts under a placeholder id and mints its UUID on the
+        -- first prompt (`source = "startup"`): the launch's name belongs to it.
+        agents_view.note({ hook_event_name = "SessionStart", source = "startup", session_id = "new" }, 1, "1:old")
+        expect(#named).to_be(0)
+      end)
+
       it("forgets the name on any other switch", function()
         -- A resume from inside the CLI is onto a conversation with a name of its
         -- own, or none; the one the launch had describes neither.

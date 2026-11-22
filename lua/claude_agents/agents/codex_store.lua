@@ -485,6 +485,10 @@ function M.outdated(path)
   if not store or not loc or stamp(store.st) ~= stamp(rollout_stat(loc.path)) then
     return true
   end
+  scan()
+  if titles[id] and titles[id] ~= store.title then
+    return true
+  end
   for _, call_id in ipairs(running[id] and running[id].order or {}) do
     if not store.started[call_id] then
       return true

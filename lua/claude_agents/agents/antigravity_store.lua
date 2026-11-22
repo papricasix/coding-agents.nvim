@@ -16,6 +16,10 @@ local tools = require("claude_agents.antigravity.tools")
 local M = { PREFIX = "antigravity://" }
 
 local stores, locations, children = {}, {}, {}
+-- Launch-assigned names awaiting `/rename` in the TUI, and live titles reported
+-- by the title command ahead of SQLite's next scan. Kept outside `stores` so a
+-- rebuild preserves them.
+local pending_names, live_titles = {}, {}
 local scanned_at = nil
 
 local decode, stamp = base.decode, base.stamp
@@ -247,6 +251,10 @@ local function scan(force)
       if mtime == 0 and tf_st then
         mtime = tf_st.mtime or 0
       end
+      local title = (type(row.title) == "string" and row.title ~= "") and row.title or nil
+      if locations[id] and locations[id].title ~= title then
+        live_titles[id] = nil
+      end
       found[id] = {
         id = id,
         path = tf_path,
@@ -254,7 +262,7 @@ local function scan(force)
         st = tf_st,
         cwd = workspaces[1],
         workspaces = workspaces,
-        title = (type(row.title) == "string" and row.title ~= "") and row.title or nil,
+        title = title,
         preview = (type(row.preview) == "string" and row.preview ~= "") and row.preview or nil,
         status = row.status,
         agent_name = (type(row.agent_name) == "string" and row.agent_name ~= "") and row.agent_name or nil,
@@ -597,8 +605,17 @@ function M.refresh(id, cb)
     closed_pending = true
   end
 
-  if loc and loc.title and loc.title ~= store.title then
-    store.title = loc.title
+  if loc and loc.title then
+    if pending_names[id] == loc.title then
+      pending_names[id] = nil
+    end
+    if live_titles[id] == loc.title then
+      live_titles[id] = nil
+    end
+  end
+  local effective_title = pending_names[id] or live_titles[id] or (loc and loc.title) or nil
+  if effective_title and effective_title ~= store.title then
+    store.title = effective_title
     write_rec(store, { type = "ai-title", aiTitle = store.title, sessionId = id })
   end
 
@@ -667,14 +684,49 @@ function M.outdated(path)
   if stamp(store.st) ~= stamp(M._io.stat(store.path)) then
     return true
   end
+  scan()
+  local loc = locations[id]
+  local effective_title = pending_names[id] or live_titles[id] or (loc and loc.title) or nil
+  if effective_title and effective_title ~= store.title then
+    return true
+  end
   if (store.is_child and store.child_finished_step ~= store.last_step) or next(store.pending_by_step) ~= nil then
-    scan()
-    local loc = locations[id]
     if loc and (loc.status ~= store.loc_status or (loc.step_count or 0) ~= (store.loc_step_count or 0)) then
       return true
     end
   end
   return false
+end
+
+---Hold a launch's intended name (e.g. Shift-A follow-up) over the first prompt
+---and interim AI title until `/rename` lands in the index.
+---@param id string
+---@param name string|nil
+function M.note_pending_name(id, name)
+  if type(id) == "string" and id ~= "" and type(name) == "string" and name ~= "" then
+    pending_names[id] = name
+  end
+end
+
+---Drop any pending launch name for `id` (launch ended or switched away).
+---@param id string|nil
+function M.clear_pending_name(id)
+  if type(id) == "string" and id ~= "" then
+    pending_names[id] = nil
+  end
+end
+
+---Record a live title reported by the title command ahead of SQLite's next scan.
+---@param id string
+---@param title string|nil
+function M.note_title(id, title)
+  if type(id) ~= "string" or id == "" or type(title) ~= "string" or title == "" then
+    return
+  end
+  if pending_names[id] == title then
+    pending_names[id] = nil
+  end
+  live_titles[id] = title
 end
 
 ---Collect `id` plus all descendant conversation ids whose parent chain leads to `id`.
@@ -754,6 +806,7 @@ function M.delete(path)
 
       agy.forget_id(target_id)
       stores[target_id], locations[target_id], children[target_id] = nil, nil, nil
+      pending_names[target_id], live_titles[target_id] = nil, nil
     end
   end
   scanned_at = nil
@@ -762,6 +815,7 @@ end
 
 function M._reset()
   stores, locations, children = {}, {}, {}
+  pending_names, live_titles = {}, {}
   scanned_at = nil
 end
 

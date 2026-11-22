@@ -640,5 +640,43 @@ describe("Antigravity live event bridge", function()
       run_timers()
       expect(#typed).to_be(0)
     end)
+
+    it("ignores a stale empty-cid idle title after SessionStart hook and renames on reviewing too", function()
+      local store = require("claude_agents.agents.antigravity_store")
+      local noted, cleared_ids = {}, {}
+      local orig_note = store.note_pending_name
+      local orig_clear = store.clear_pending_name
+      store.note_pending_name = function(id, name)
+        noted[id] = name
+      end
+      store.clear_pending_name = function(id)
+        cleared_ids[#cleared_ids + 1] = id
+      end
+      local ok, err = pcall(function()
+        bridge.track("agy_pending_2", { agent_key = "k1", kind = "agent", rename = "Work-2" })
+        -- Hook binds the conversation while the first turn starts.
+        bridge.ingest_hook(
+          _G.json_encode({ hookEventName = "SessionStart", conversationId = CID }),
+          1,
+          "k1",
+          "agy_pending_2"
+        )
+        expect(noted[CID]).to_be("Work-2")
+        -- A late pre-prompt idle report with empty cid must NOT type /rename mid-turn.
+        title("agy_pending_2", "", "idle")
+        expect(#typed).to_be(0)
+        -- A first turn ending in `reviewing` (prompt free) still types /rename.
+        title("agy_pending_2", CID, "reviewing")
+        expect(#typed).to_be(1)
+        expect(typed[1].text).to_be("/rename Work-2")
+        run_timers()
+        expect(typed[2].text).to_be("\r")
+        bridge.untrack("agy_pending_2")
+        expect(cleared_ids[1]).to_be(CID)
+      end)
+      store.note_pending_name = orig_note
+      store.clear_pending_name = orig_clear
+      assert(ok, err)
+    end)
   end)
 end)
