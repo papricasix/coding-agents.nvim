@@ -25,6 +25,7 @@ Native Windows is a supported platform: paths, shells and URIs must work there, 
   Examples:
 - Run all tests: `mise run test`
 - Run one file: `busted -v tests/unit/terminal_spec.lua`
+- Output filtering: always filter verbose commands (`mise run test`, `mise run check`, `mise run all`, broad searches) with `grep`, `tail`, or summary flags so only warnings, failures, totals, and relevant matches enter context. Keep failure lines and print/preserve the command's exit status (`set -o pipefail` or `$?`).
 
 ## Coding Style & Naming Conventions
 
@@ -52,3 +53,12 @@ Native Windows is a supported platform: paths, shells and URIs must work there, 
 
 - Do not commit secrets or local paths; prefer environment variables. The plugin honors `CLAUDE_CONFIG_DIR` for lock files.
 - Local CLI paths (e.g., `opts.terminal_cmd`) should be configured in user config, not hardcoded in repo files.
+
+## Runtime & Platform Invariants
+
+- Native Windows is a supported target: handle backslash separators, drive letters, and case-insensitive paths via `utils.normalize_path` / `utils.path_key`.
+- Agents-view live output on Windows (`live_output._windows`) stays `false` until `nvim --headless -u NONE -l tests/nvim/live_output_check.lua` passes there. Keep the repo pure Lua (no native `.exe` forwarder for PowerShell).
+- Model-callable Neovim tools must go in `tools.model_tools` via a non-`ide` `--mcp-config` server; Claude Code CLI hides all `mcp__ide__*` tools except `getDiagnostics` and `executeCode`.
+- Do not re-port skipped upstream commits (port-retry `e6c9dd4`, built-in inline diff, or snacks cursor-drift monkeypatch `d462006`).
+- README demo clips use `demo/render.sh <shot>` (with `DEMO_UNIFIED` pointing to a local `unified.nvim` checkout) on the `assets` branch.
+- For probing real `claude` or `agy` CLIs, see `docs/probe-harnesses.md`.
