@@ -29,7 +29,7 @@ The top right lists this project's conversations from the last two weeks, each w
 | `<CR>`            | Show the session under the cursor in the centre, resuming it if it is not running                                                 |
 | `i`               | Go into the selected session's terminal, starting it if needed                                                                    |
 | `a` / `o`         | Start a new agent                                                                                                                 |
-| `ga`              | Start a new agent on your subscription or an API key, picked from a menu                                                          |
+| `ga`              | Start a new agent under a profile you pick from a menu (press `<Tab>` on a profile to choose a one-shot model and effort level before launching) |
 | `gi`              | Resume the session under a profile you pick; a running one is restarted under it, its conversation carried on                     |
 | `A`               | Start a new agent named after this session, numbered on (`plan` → `plan-2`), with a fresh context                                 |
 | `x`               | Stop the agent under the cursor                                                                                                   |

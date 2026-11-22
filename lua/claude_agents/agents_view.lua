@@ -1761,6 +1761,12 @@ function M.close(close_opts)
     search.close(true)
     search.reset()
   end)
+  pcall(function()
+    require("claude_agents.profile_menu").close()
+  end)
+  pcall(function()
+    require("claude_agents.launch_picker").close(true)
+  end)
 
   if opts().kill_on_close then
     registry.cleanup_tab(tab)
@@ -3035,7 +3041,7 @@ function M.select(session_id)
 end
 
 ---Start a conversation that does not exist yet in the centre pane, and select it.
----@param launch { name: string|nil, cwd: string|nil, profile: string|nil, backend: string|nil }|nil What it is called, where it runs and on which account: unnamed, in the view's directory, under the default profile, unless told. `backend` decides the CLI when no profile does (a follow-up continues in its session's).
+---@param launch { name: string|nil, cwd: string|nil, profile: string|nil, backend: string|nil, model: any, effort: string|nil }|nil What it is called, where it runs and on which account: unnamed, in the view's directory, under the default profile, unless told. `backend` decides the CLI when no profile does (a follow-up continues in its session's). `model` and `effort` are one-shot launch overrides winning over the profile's defaults.
 ---@return string|nil session_id nil when nothing was started.
 local function start_agent(launch)
   launch = launch or {}
@@ -3063,7 +3069,13 @@ local function start_agent(launch)
   if desc and desc.other then
     -- Each CLI's own kind of id; Codex makes its thread first, named if it has
     -- one.
-    local id_err, id = desc.new_agent_id({ cwd = cwd, name = launch.name, profile = launch.profile })
+    local id_err, id = desc.new_agent_id({
+      cwd = cwd,
+      name = launch.name,
+      profile = launch.profile,
+      model = launch.model,
+      effort = launch.effort,
+    })
     if not id then
       vim.notify(
         "ClaudeCode: could not start a new " .. desc.label .. " agent: " .. tostring(id_err),
@@ -3082,6 +3094,8 @@ local function start_agent(launch)
     cwd = cwd,
     name = launch.name,
     profile = launch.profile,
+    model = launch.model,
+    effort = launch.effort,
     resume = false,
     focus = true,
   })
@@ -3102,8 +3116,10 @@ end
 
 ---Start a brand new conversation in the centre pane.
 ---@param profile string|nil Launch profile; the default when omitted.
-function M.new_agent(profile)
-  start_agent({ profile = profile })
+---@param launch_opts { model: any, effort: string|nil }|nil Optional one-shot overrides.
+function M.new_agent(profile, launch_opts)
+  launch_opts = type(launch_opts) == "table" and launch_opts or {}
+  start_agent({ profile = profile, model = launch_opts.model, effort = launch_opts.effort })
 end
 
 ---The launch profile a conversation runs under: the running agent's, else the
@@ -3122,15 +3138,36 @@ function M.profile_of(session_id)
 end
 
 ---Pick a launch profile, then start a new agent under it (`ga`).
-function M.new_agent_as()
+---Pressing `<Tab>` on a profile opens the combined model and effort picker.
+---@param initial_profile string|nil Optional profile to place the cursor on (used when returning via `<S-Tab>`).
+function M.new_agent_as(initial_profile)
   if not M.is_open() then
     return
   end
   require("claude_agents.profile_menu").open({
     title = "Start agent as",
-    current = profiles.default_name(),
+    current = initial_profile or profiles.default_name(),
     on_pick = function(name)
       M.new_agent(name)
+    end,
+    on_customize = function(name)
+      local profile = profiles.get(name)
+      if not profile then
+        return
+      end
+      if profiles.refuse_if_missing(profile) then
+        return
+      end
+      require("claude_agents.launch_picker").open({
+        profile = profile,
+        cwd = model.cwd(),
+        on_accept = function(choice)
+          M.new_agent(name, { model = choice.model, effort = choice.effort })
+        end,
+        on_back = function()
+          M.new_agent_as(name)
+        end,
+      })
     end,
   })
 end

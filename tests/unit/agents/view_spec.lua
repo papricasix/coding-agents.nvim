@@ -1036,16 +1036,47 @@ describe("agents_view", function()
         open_view()
         agents_view.new_agent_as()
         expect(menu_opts.title).to_be("Start agent as")
+        expect(type(menu_opts.on_customize)).to_be("function")
         menu_opts.on_pick("API key")
         expect(#launches).to_be(1)
         expect(launches[1].opts.profile).to_be("API key")
         expect(launches[1].opts.resume).to_be(false)
       end)
 
-      it("gi resumes a stopped session under the profile picked", function()
+      it("ga <Tab> opens the launch picker, forwards model and effort, and supports returning via on_back", function()
+        local picker_opts
+        package.loaded["claude_agents.launch_picker"] = {
+          open = function(opts)
+            picker_opts = opts
+            return true
+          end,
+        }
+        open_view()
+        agents_view.new_agent_as()
+        menu_opts.on_customize("subscription")
+        expect(picker_opts ~= nil).to_be_true()
+        expect(picker_opts.profile.name).to_be("subscription")
+
+        -- Returning reopens ga with cursor on the same profile.
+        menu_opts = nil
+        picker_opts.on_back()
+        expect(menu_opts ~= nil).to_be_true()
+        expect(menu_opts.current).to_be("subscription")
+
+        -- Accepting launches a new agent with one-shot overrides.
+        picker_opts.on_accept({ model = "sonnet", effort = "high" })
+        expect(#launches).to_be(1)
+        expect(launches[1].opts.profile).to_be("subscription")
+        expect(launches[1].opts.model).to_be("sonnet")
+        expect(launches[1].opts.effort).to_be("high")
+        package.loaded["claude_agents.launch_picker"] = nil
+      end)
+
+      it("gi resumes a stopped session under the profile picked without enabling model/effort customization", function()
         open_view()
         agents_view.resume_as_menu("aaa")
         expect(menu_opts.title:find("Resume First", 1, true) ~= nil).to_be_true()
+        expect(menu_opts.on_customize).to_be_nil()
         menu_opts.on_pick("API key")
         expect(launches[1].id).to_be("aaa")
         expect(launches[1].opts.resume).to_be_true()

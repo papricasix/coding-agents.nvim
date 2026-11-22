@@ -200,5 +200,39 @@ describe("profile_menu", function()
       expect(menu.open({ title = "x", on_pick = function() end })).to_be(false)
       expect(menu.is_open()).to_be(false)
     end)
+
+    it("binds <Tab> and advertises model & effort only when on_customize is provided", function()
+      menu.open({ title = "Resume as", on_pick = function() end })
+      local plain_buf = vim.api.nvim_win_get_buf(vim.api.nvim_get_current_win())
+      expect(vim._buf_keymaps[plain_buf].n["<Tab>"]).to_be(nil)
+      local plain_lines = vim.api.nvim_buf_get_lines(plain_buf, 0, -1, false)
+      expect(plain_lines[#plain_lines]:find("<Tab>", 1, true)).to_be(nil)
+      menu.close()
+
+      local customized = {}
+      local picked = {}
+      menu.open({
+        title = "Start agent as",
+        current = "API key",
+        on_pick = function(name)
+          picked[#picked + 1] = name
+        end,
+        on_customize = function(name)
+          customized[#customized + 1] = name
+        end,
+      })
+      local buf = vim.api.nvim_win_get_buf(vim.api.nvim_get_current_win())
+      local ga_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      expect(ga_lines[#ga_lines]:find("<Tab> model & effort", 1, true) ~= nil).to_be_true()
+      press(buf, "<Tab>")
+      press(buf, "<CR>")
+      vim.wait(100, function()
+        return #customized > 0
+      end)
+      expect(#customized).to_be(1)
+      expect(customized[1]).to_be("API key")
+      expect(#picked).to_be(0)
+      expect(menu.is_open()).to_be(false)
+    end)
   end)
 end)

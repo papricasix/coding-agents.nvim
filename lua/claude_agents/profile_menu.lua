@@ -19,6 +19,7 @@ local M = {}
 --- Same glyph the agents view marks its selected row with.
 local CURRENT_MARK = "❯"
 local FOOTER = "<CR> takes the row · q cancels"
+local CUSTOMIZE_FOOTER = "<CR> launch · <Tab> model & effort · q cancels"
 
 local GROUPS = {
   ClaudeCodeProfileKey = "Special",
@@ -164,7 +165,7 @@ function M.render(list, opts)
     }
   end
   lines[#lines + 1] = ""
-  lines[#lines + 1] = "  " .. FOOTER
+  lines[#lines + 1] = "  " .. (opts.on_customize and CUSTOMIZE_FOOTER or FOOTER)
   marks[#marks + 1] = { row = #lines - 1, col = 0, end_col = #lines[#lines], hl = "ClaudeCodeProfileNote" }
   return lines, marks, by_line
 end
@@ -207,9 +208,11 @@ function M.is_open()
 end
 
 ---Show the menu. A second call while it is open closes it.
----@param opts { title: string, current: string|nil, notes: table<string, string>|nil, on_pick: fun(name: string) }
+---@param opts { title: string, current: string|nil, notes: table<string, string>|nil, on_pick: fun(name: string), on_customize: (fun(name: string))|nil }
 ---  `current` is the row the cursor starts on and the one marked `❯`; `notes`
----  adds a word to a row by profile name.
+---  adds a word to a row by profile name; `on_customize`, when set, binds
+---  `<Tab>` to customize the profile under the cursor (model & effort) before
+---  launching.
 ---@return boolean shown
 function M.open(opts)
   if M.is_open() then
@@ -236,15 +239,18 @@ function M.open(opts)
   -- Answered at most once, however the window goes away; out of the closing
   -- keymap, since what comes next opens windows and starts processes.
   local answered = false
-  local function pick(name)
-    if answered or not name then
+  local function answer_with(fn, name)
+    if answered or not name or not fn then
       return
     end
     answered = true
     M.close()
     vim.schedule(function()
-      pcall(opts.on_pick, name)
+      pcall(fn, name)
     end)
+  end
+  local function pick(name)
+    answer_with(opts.on_pick, name)
   end
   for _, profile in ipairs(list) do
     if profile.key then
@@ -258,6 +264,18 @@ function M.open(opts)
     local lnum = (win and vim.api.nvim_win_is_valid(win)) and vim.api.nvim_win_get_cursor(win)[1] or 1
     pick(by_line[lnum])
   end, { buffer = buf, nowait = true, silent = true, desc = "Claude: run as the profile under the cursor" })
+  if opts.on_customize then
+    pcall(vim.keymap.set, "n", "<Tab>", function()
+      local win = shown and shown.win
+      local lnum = (win and vim.api.nvim_win_is_valid(win)) and vim.api.nvim_win_get_cursor(win)[1] or 1
+      answer_with(opts.on_customize, by_line[lnum])
+    end, {
+      buffer = buf,
+      nowait = true,
+      silent = true,
+      desc = "Claude: choose model and effort for the profile under the cursor",
+    })
+  end
 
   local lnum = 2
   for line, name in pairs(by_line) do
