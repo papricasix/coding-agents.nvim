@@ -16,7 +16,7 @@
 ---     contains "globals" (plain mksession, persistence.nvim, mini.sessions).
 ---   * `session_persistence = "external"` - we store nothing; a host drives us
 ---     (auto-session's `save_extra_data`/`restore_extra_data`, or the shipped
----     resession extension at `lua/resession/extensions/claudecode.lua`).
+---     resession extension at `lua/resession/extensions/coding_agents.lua`).
 ---
 --- Tabs are keyed by tab *number* (their left-to-right position), not by tabpage
 --- handle: handles are not stable across a restart, and `:mksession` cannot save
