@@ -279,7 +279,7 @@ local TOML_ESCAPES = {
 ---@return string
 local function toml_string(text)
   return '"'
-    .. text:gsub('[\\"\0-\31\127]', function(ch)
+    .. text:gsub('[\\"%z\1-\31\127]', function(ch)
       return TOML_ESCAPES[ch] or string.format("\\u%04x", string.byte(ch))
     end)
     .. '"'
@@ -391,7 +391,11 @@ function M.build(cmd_args, ctx)
   -- and restored threads, which thread_for did not create. Skipped for a thread
   -- just created above (`thread/start` already carried them) and for a thread a
   -- TUI already runs (a tab's toggle leaves the running TUI's choices alone).
-  if not created_here and threads.has_settings(settings) and not require("claude_agents.codex.bridge").get(thread_id) then
+  if
+    not created_here
+    and threads.has_settings(settings)
+    and not require("claude_agents.codex.bridge").get(thread_id)
+  then
     local resume_err = server.request_sync(
       "thread/resume",
       threads.apply_settings({ threadId = thread_id, excludeTurns = true }, settings)
