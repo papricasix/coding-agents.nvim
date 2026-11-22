@@ -70,7 +70,9 @@ local CHECK_TTL = 30
 ---@field key string|nil Single-key accelerator in the profile menu.
 ---@field backend "claude"|"opencode"|"codex"|"antigravity"|nil Which CLI a launch under it runs; nil is Claude.
 ---@field agent string|nil OpenCode or Antigravity: the agent its sessions start with (`build`, `plan`, …).
----@field effort "low"|"medium"|"high"|"xhigh"|"max"|nil Antigravity: reasoning effort (`--effort`).
+---@field effort string|nil Codex (in the model's own words) or Antigravity (`low`..`max`): reasoning effort.
+---@field approval "untrusted"|"on-request"|"never"|nil Codex: when it asks before running something.
+---@field sandbox "read-only"|"workspace-write"|"danger-full-access"|nil Codex: what its commands may touch.
 ---@field mode "accept-edits"|"auto"|"plan"|nil Antigravity: execution mode (`--mode`).
 ---@field auth "subscription"|"api"|nil Claude only.
 ---@field keychain string|nil Keychain entry (api; "default" when neither this nor api_key_cmd is set).
@@ -568,7 +570,7 @@ end
 ---What a profile adds to a launch.
 ---@param profile ClaudeCodeProfile|nil
 ---@param argv string[] The command as built so far (an explicit `--model` wins).
----@return { args: string, env: table<string,string>, settings: table|nil, workspace: string|nil, model: any, effort: string|nil, mode: string|nil, agent: string|nil }|nil
+---@return { args: string, env: table<string,string>, settings: table|nil, workspace: string|nil, model: any, effort: string|nil, approval: string|nil, sandbox: string|nil, mode: string|nil, agent: string|nil }|nil
 ---        Another CLI's profile fields (`model`, `effort`, …) come as fields of their own, in the form its descriptor's field gives them.
 function M.launch_parts(profile, argv)
   if type(profile) ~= "table" then

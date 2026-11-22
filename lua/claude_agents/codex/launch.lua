@@ -231,31 +231,58 @@ local SETTING_KEYS = {
 }
 
 ---Whether a command line sets a config key itself: one of its flags, or a
----`-c <key>=…` override in any spelling.
+---`-c <key>=…` / `--config <key>=…` override (top-level key, not a dotted
+---subtable).
 ---@param words string[]
 ---@param spec { key: string, flags: string[] }
 ---@return boolean
 local function sets_key(words, spec)
   -- Keys are letters and `_` only, so they are their own pattern.
-  local assignment = "%f[%w_]" .. spec.key .. "%s*="
-  for _, word in ipairs(words) do
+  local assignment = "^%s*" .. spec.key .. "%s*="
+  local index = 1
+  while index <= #words do
+    local word = words[index]
     for _, flag in ipairs(spec.flags) do
       if word == flag or word:sub(1, #flag + 1) == flag .. "=" then
         return true
       end
     end
-    if word:find(assignment) then
+    local config_val
+    if word == "-c" or word == "--config" then
+      index = index + 1
+      config_val = words[index]
+    elseif word:sub(1, 3) == "-c=" then
+      config_val = word:sub(4)
+    elseif word:sub(1, 9) == "--config=" then
+      config_val = word:sub(10)
+    end
+    if type(config_val) == "string" and config_val:find(assignment) then
       return true
     end
+    index = index + 1
   end
   return false
 end
 
----A TOML string, for a `-c key=value` override.
+local TOML_ESCAPES = {
+  ["\\"] = "\\\\",
+  ['"'] = '\\"',
+  ["\b"] = "\\b",
+  ["\t"] = "\\t",
+  ["\n"] = "\\n",
+  ["\f"] = "\\f",
+  ["\r"] = "\\r",
+}
+
+---A TOML basic string, for a `-c key=value` override.
 ---@param text string
 ---@return string
 local function toml_string(text)
-  return '"' .. text:gsub('[\\"]', "\\%0") .. '"'
+  return '"'
+    .. text:gsub('[\\"\0-\31\127]', function(ch)
+      return TOML_ESCAPES[ch] or string.format("\\u%04x", string.byte(ch))
+    end)
+    .. '"'
 end
 
 ---`-c` overrides carrying settings to the TUI, so a thread it makes itself
@@ -293,35 +320,44 @@ end
 ---@param settings ClaudeCodeCodexSettings
 ---@return string|nil err
 ---@return string|nil id
+---@return boolean created_here True when this call just created the thread with `settings`.
 local function thread_for(args, ctx, tab, settings)
   local threads = M._threads
   if args.target then
     if not codex().is_thread_id(args.target) then
-      return "not a Codex thread id: " .. tostring(args.target), nil
+      return "not a Codex thread id: " .. tostring(args.target), nil, false
     end
     if args.fork then
-      return threads.fork_sync(args.target)
+      local err, id = threads.fork_sync(args.target)
+      return err, id, false
     end
-    return nil, args.target
+    return nil, args.target, false
   end
+  local created_here = false
   local function create()
-    return threads.create_sync(vim.tbl_extend("force", { cwd = ctx.cwd, name = ctx.name }, settings))
+    local err, id = threads.create_sync(vim.tbl_extend("force", { cwd = ctx.cwd, name = ctx.name }, settings))
+    if not err and id then
+      created_here = true
+    end
+    return err, id
   end
   if not ctx.for_tab then
-    return create()
+    local err, id = create()
+    return err, id, created_here
   end
   -- A toggle of a tab whose Codex runs: the same thread.
   if tab_ids[tab] then
-    return nil, tab_ids[tab]
+    return nil, tab_ids[tab], false
   end
   local ok_ss, session_state = pcall(require, "claude_agents.session_state")
   if ok_ss and session_state.is_enabled() then
     local err, id = session_state.codex_session(tab, ctx.cwd, create)
     if id or err then
-      return err, id
+      return err, id, created_here
     end
   end
-  return create()
+  local err, id = create()
+  return err, id, created_here
 end
 
 ---Build a Codex launch.
@@ -340,7 +376,7 @@ function M.build(cmd_args, ctx)
   local settings = settings_of(parts, ctx.model)
   local threads = M._threads
 
-  local err, thread_id = thread_for(args, ctx, tab, settings)
+  local err, thread_id, created_here = thread_for(args, ctx, tab, settings)
   if err or not thread_id then
     error("Codex: " .. tostring(err or "no thread to open"), 0)
   end
@@ -351,11 +387,11 @@ function M.build(cmd_args, ctx)
   if server_err then
     error("Codex: " .. server_err, 0)
   end
-  -- The profile's settings (and a picked model) also apply to resumed and
-  -- restored threads, which thread_for does not create. Not to a thread a TUI
-  -- already runs: a tab's toggle rebuilds this command without starting
-  -- anything, and the running TUI's own choices (`/model`, …) stand.
-  if threads.has_settings(settings) and not require("claude_agents.codex.bridge").get(thread_id) then
+  -- The profile's settings (and a picked model) also apply to resumed, forked
+  -- and restored threads, which thread_for did not create. Skipped for a thread
+  -- just created above (`thread/start` already carried them) and for a thread a
+  -- TUI already runs (a tab's toggle leaves the running TUI's choices alone).
+  if not created_here and threads.has_settings(settings) and not require("claude_agents.codex.bridge").get(thread_id) then
     local resume_err = server.request_sync(
       "thread/resume",
       threads.apply_settings({ threadId = thread_id, excludeTurns = true }, settings)

@@ -248,6 +248,8 @@ describe("launching Codex", function()
         expect(created[1].effort).to_be("low")
         expect(created[1].approval).to_be("on-request")
         expect(created[1].sandbox).to_be("read-only")
+        -- A freshly created thread already got its settings on `thread/start`.
+        expect(#model_requests).to_be(0)
         assert_contains(cmd, EFFORT)
         -- A TUI resuming over --remote refuses approval and sandbox overrides,
         -- and a model override puts the thread back on the config's model.
@@ -273,8 +275,12 @@ describe("launching Codex", function()
         assert_not_contains(cmd, EFFORT)
         cmd = launch.build("--config=model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
         assert_not_contains(cmd, EFFORT)
-        -- Another key that ends in the setting's name is not the setting.
+        -- Another key, a dotted subtable key, or a non-config word is not the top-level setting.
         cmd = launch.build("-c my_model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
+        assert_contains(cmd, EFFORT)
+        cmd = launch.build("-c profiles.fast.model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
+        assert_contains(cmd, EFFORT)
+        cmd = launch.build("model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
         assert_contains(cmd, EFFORT)
       end)
 
