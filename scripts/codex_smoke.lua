@@ -16,6 +16,17 @@
 -- Every check runs in a Neovim with a UI, which this script starts in a terminal
 -- of its own (headless Neovim is unreliable beside a running TUI). Prints
 -- PASS/FAIL per check and exits non-zero on any failure.
+--
+-- Harness traps:
+--   * the native provider names the buffer after the executable only — read
+--     `nvim_get_chan_info(job).argv` for the full command;
+--   * `registry.stop` may close the agent's tab, so guard any later `tabclose`;
+--   * an uncaught error during `-c luafile` leaves the inner Neovim waiting at
+--     "Press ENTER" until the 600 s timeout (looks like a hang);
+--   * a first-start model-availability announcement swallows input unless the
+--     home's `config.toml` sets `[tui.model_availability_nux] "<model>" = 3`;
+--   * raw rollout text can contain `task_complete` before the turn ends — await
+--     the bridge's `Stop`/`StopFailure` instead.
 
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 local script = root .. "/scripts/codex_smoke.lua"
@@ -347,7 +358,20 @@ require("claude_agents").setup({
   terminal = { provider = "native" },
   diff_opts = { provider = "native" },
   agents = { enabled = true },
-  profiles = { list = { { name = "smoke model", backend = "codex", model = "gpt-5.6-luna" } } },
+  -- Settings that differ from what the home's config and the trusted project
+  -- would give (approval never, workspace-write, the model's default effort).
+  profiles = {
+    list = {
+      {
+        name = "smoke model",
+        backend = "codex",
+        model = "gpt-5.6-luna",
+        effort = "low",
+        approval = "on-request",
+        sandbox = "read-only",
+      },
+    },
+  },
 })
 
 local opened_by_codex = false
@@ -389,6 +413,24 @@ local function rollout_text(id)
   local ok, lines = pcall(vim.fn.readfile, path or "")
   return ok and table.concat(lines, "\n") or ""
 end
+
+---What a thread's last turn ran with, from its rollout's `turn_context` — not
+---the request body, whose `reasoning.effort` says the default whenever the
+---fake serves no model list.
+---@return string|nil summary `effort/approval/sandbox`
+local function turn_settings(id)
+  local last
+  for line in rollout_text(id):gmatch("[^\n]+") do
+    local ok, record = pcall(vim.json.decode, line)
+    if ok and type(record) == "table" and record.type == "turn_context" and type(record.payload) == "table" then
+      local p = record.payload
+      local sandbox = type(p.sandbox_policy) == "table" and p.sandbox_policy.type or p.sandbox_policy
+      last = tostring(p.effort) .. "/" .. tostring(p.approval_policy) .. "/" .. tostring(sandbox)
+    end
+  end
+  return last
+end
+local PROFILE_SETTINGS = "low/on-request/read-only"
 
 -- An existing conversation must also work as the first Codex launch in a
 -- fresh Neovim: no thread/start call is available to start the server for it.
@@ -436,12 +478,73 @@ if mode == "fake" then
       return profile_model_used
     end)
   end
-  check("a resumed TUI uses the profile's model for its next turn", profile_model_used)
-  registry.stop(existing)
+  local tail
+  if not profile_model_used and term and vim.api.nvim_buf_is_valid(term.bufnr) then
+    local lines = {}
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(term.bufnr, 0, -1, false)) do
+      if line:match("%S") then
+        lines[#lines + 1] = line
+      end
+    end
+    tail = "\n" .. table.concat(lines, "\n", math.max(1, #lines - 15))
+  end
+  check("a resumed TUI uses the profile's model for its next turn", profile_model_used, tail)
+  local resumed_settings
   wait(5000, function()
-    return bridge.get(existing) == nil
+    resumed_settings = turn_settings(existing)
+    return resumed_settings ~= nil
+  end)
+  check(
+    "a profile's effort, approval and sandbox are what the resumed thread's turn ran with",
+    resumed_settings == PROFILE_SETTINGS,
+    tostring(resumed_settings)
+  )
+  -- A thread the TUI makes itself takes the effort from the launch's `-c`
+  -- override; approval and sandbox come from the home's config (a `--remote`
+  -- TUI refuses overrides of either).
+  local made, made_done
+  local dispatch = bridge._dispatch
+  bridge._dispatch = function(event, ...)
+    if event.hook_event_name == "SessionStart" and event.session_id ~= existing then
+      made = event.session_id
+    elseif made and event.session_id == made and event.hook_event_name == "Stop" then
+      made_done = true
+    end
+    return dispatch(event, ...)
+  end
+  if term then
+    type_prompt(term.bufnr, "/new")
+    wait(15000, function()
+      return made ~= nil
+    end)
+    type_prompt(term.bufnr, "smoke profile new thread prompt: reply ok")
+    wait(30000, function()
+      return made_done
+    end)
+  end
+  bridge._dispatch = dispatch
+  local made_settings
+  wait(5000, function()
+    made_settings = made and turn_settings(made)
+    return made_settings ~= nil
+  end)
+  check(
+    "a thread the TUI makes itself (/new) runs with the profile's effort, the config's approval and sandbox",
+    made_settings == "low/never/workspace-write",
+    tostring(made_settings)
+      .. (
+        term and not made_done and ("\n" .. table.concat(vim.api.nvim_buf_get_lines(term.bufnr, 0, -1, false), "\n"))
+        or ""
+      )
+  )
+  registry.stop(made or existing)
+  wait(5000, function()
+    return bridge.get(made or existing) == nil and bridge.get(existing) == nil
   end)
   server.request_sync("thread/delete", { threadId = existing })
+  if made then
+    server.request_sync("thread/delete", { threadId = made })
+  end
   if vim.api.nvim_tabpage_is_valid(resume_tab) and #vim.api.nvim_list_tabpages() > 1 then
     vim.api.nvim_set_current_tabpage(resume_tab)
     vim.cmd("tabclose")

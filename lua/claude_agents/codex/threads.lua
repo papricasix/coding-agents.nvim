@@ -7,13 +7,18 @@
 --- TUI's resume then fails with "no rollout found"), so a new thread is
 --- persisted at once:
 ---   * a named one (an agent the user named) with `thread/name/set`, which also
----     names it;
+---     names it (an empty name fails, and a thread named with `thread/name/set`
+---     never gets an auto-generated title — why only user-named agents take this
+---     path);
 ---   * an unnamed one with `thread/section/move { sectionId = null }`, which
 ---     changes nothing about it and leaves Codex to title it after the first
----     prompt, as it titles any thread.
---- The server decides the rest as for any new thread in that directory: the
---- user's config, and the project's trust (workspace-write when trusted,
---- read-only when not).
+---     prompt, as it titles any thread (`thread/inject_items` refuses empty items
+---     and injected items are model-visible; `thread/metadata/update` is accepted
+---     but persists nothing).
+--- A launch profile's model, effort, approval and sandbox go on the thread
+--- (`apply_settings`). The server decides the rest as for any new thread in
+--- that directory: the user's config, and the project's trust (workspace-write
+--- when trusted, read-only when not).
 ---@brief ]]
 ---@module 'claude_agents.codex.threads'
 
@@ -35,10 +40,53 @@ end
 ---@type table<string, boolean>
 local created = {}
 
----@class ClaudeCodeCodexNewThread
+---What a launch asks of the thread it runs, from a launch profile or the model
+---picker. Each is optional; one left out is the user's Codex config's.
+---@class ClaudeCodeCodexSettings
+---@field model string|nil
+---@field effort string|nil Reasoning effort, in the model's own words.
+---@field approval string|nil `untrusted`, `on-request` or `never`.
+---@field sandbox string|nil `read-only`, `workspace-write` or `danger-full-access`.
+
+---@param value any
+---@return boolean
+local function set(value)
+  return type(value) == "string" and value ~= ""
+end
+
+---Whether settings ask for anything.
+---@param settings ClaudeCodeCodexSettings|nil
+---@return boolean
+function M.has_settings(settings)
+  return type(settings) == "table"
+    and (set(settings.model) or set(settings.effort) or set(settings.approval) or set(settings.sandbox))
+end
+
+---Put settings into `thread/start` or `thread/resume` params. A thread keeps
+---them for every turn, the TUI's included, whatever the TUI's own config says.
+---@param params table
+---@param settings ClaudeCodeCodexSettings|nil
+---@return table params
+function M.apply_settings(params, settings)
+  settings = settings or {}
+  if set(settings.model) then
+    params.model = settings.model
+  end
+  if set(settings.effort) then
+    params.config = { model_reasoning_effort = settings.effort }
+  end
+  if set(settings.approval) then
+    params.approvalPolicy = settings.approval
+  end
+  if set(settings.sandbox) then
+    params.sandbox = settings.sandbox
+  end
+  return params
+end
+
+---@class ClaudeCodeCodexNewThread: ClaudeCodeCodexSettings
 ---@field cwd string
 ---@field name string|nil Names the thread (an agent the user named).
----@field model string|nil The model it runs, from a launch profile or the model picker.
 
 ---Create a thread and persist it, waiting for the server. Main loop only.
 ---@param opts ClaudeCodeCodexNewThread
@@ -46,10 +94,7 @@ local created = {}
 ---@return string|nil id
 function M.create_sync(opts)
   local server = M._server()
-  local params = { cwd = require("claude_agents.utils").realpath(opts.cwd) }
-  if type(opts.model) == "string" and opts.model ~= "" then
-    params.model = opts.model
-  end
+  local params = M.apply_settings({ cwd = require("claude_agents.utils").realpath(opts.cwd) }, opts)
   local err, result = server.request_sync("thread/start", params)
   local id = type(result) == "table" and type(result.thread) == "table" and result.thread.id or nil
   if err or type(id) ~= "string" then

@@ -206,15 +206,94 @@ end
 
 local shell_word = utils.shell_word
 
+---What a launch asks of its thread: the profile's settings, with a model picked
+---at launch winning over the profile's.
+---@param parts table|nil `profiles.launch_parts` of a Codex profile.
+---@param model string|table|nil A model asked for at launch.
+---@return ClaudeCodeCodexSettings
+local function settings_of(parts, model)
+  parts = parts or {}
+  return {
+    model = type(model) == "string" and model or parts.model,
+    effort = parts.effort,
+    approval = parts.approval,
+    sandbox = parts.sandbox,
+  }
+end
+
+--- The settings the TUI takes on its command line, as its config names them,
+--- with its own flags for them. Only effort (0.171): a TUI resuming a thread
+--- over `--remote` refuses to start with approval or sandbox set ("Permission
+--- overrides are not supported when resuming a remote task"), and with a
+--- model set it puts the thread back on the config's model and default effort.
+local SETTING_KEYS = {
+  { name = "effort", key = "model_reasoning_effort", flags = {} },
+}
+
+---Whether a command line sets a config key itself: one of its flags, or a
+---`-c <key>=…` override in any spelling.
+---@param words string[]
+---@param spec { key: string, flags: string[] }
+---@return boolean
+local function sets_key(words, spec)
+  -- Keys are letters and `_` only, so they are their own pattern.
+  local assignment = "%f[%w_]" .. spec.key .. "%s*="
+  for _, word in ipairs(words) do
+    for _, flag in ipairs(spec.flags) do
+      if word == flag or word:sub(1, #flag + 1) == flag .. "=" then
+        return true
+      end
+    end
+    if word:find(assignment) then
+      return true
+    end
+  end
+  return false
+end
+
+---A TOML string, for a `-c key=value` override.
+---@param text string
+---@return string
+local function toml_string(text)
+  return '"' .. text:gsub('[\\"]', "\\%0") .. '"'
+end
+
+---`-c` overrides carrying settings to the TUI, so a thread it makes itself
+---(`/new`, `/clear`) runs with them too — the effort only (`SETTING_KEYS`). The
+---launched thread has every setting already (`threads.apply_settings`). A
+---setting the command line sets itself is left to it.
+---@param settings ClaudeCodeCodexSettings
+---@param words string[] The command's own arguments.
+---@param profile_args string|nil
+---@return string[] overrides `key="value"`, one per setting.
+function M._setting_overrides(settings, words, profile_args)
+  local all = {}
+  local profile_words = (type(profile_args) == "string" and profile_args ~= "") and utils.shell_split(profile_args)
+    or {}
+  for _, list in ipairs({ words, profile_words }) do
+    for _, word in ipairs(list) do
+      all[#all + 1] = word
+    end
+  end
+  local overrides = {}
+  for _, spec in ipairs(SETTING_KEYS) do
+    local value = settings[spec.name]
+    if type(value) == "string" and value ~= "" and not sets_key(all, spec) then
+      overrides[#overrides + 1] = spec.key .. "=" .. toml_string(value)
+    end
+  end
+  return overrides
+end
+
 ---The thread a launch runs: the one it names (forked when asked), the tab's
 ---own, or a new one.
 ---@param args ClaudeCodeLaunchArgs
 ---@param ctx ClaudeCodeCodexLaunchContext
 ---@param tab integer
----@param model string|nil
+---@param settings ClaudeCodeCodexSettings
 ---@return string|nil err
 ---@return string|nil id
-local function thread_for(args, ctx, tab, model)
+local function thread_for(args, ctx, tab, settings)
   local threads = M._threads
   if args.target then
     if not codex().is_thread_id(args.target) then
@@ -226,7 +305,7 @@ local function thread_for(args, ctx, tab, model)
     return nil, args.target
   end
   local function create()
-    return threads.create_sync({ cwd = ctx.cwd, name = ctx.name, model = model })
+    return threads.create_sync(vim.tbl_extend("force", { cwd = ctx.cwd, name = ctx.name }, settings))
   end
   if not ctx.for_tab then
     return create()
@@ -258,9 +337,10 @@ function M.build(cmd_args, ctx)
 
   -- The conversation it resumes decides its profile, as for Claude.
   local profile, parts = base.profile("codex", ctx.profile, args.target and { "codex", "resume", args.target } or {})
-  local model = type(ctx.model) == "string" and ctx.model or (parts and parts.model) or nil
+  local settings = settings_of(parts, ctx.model)
+  local threads = M._threads
 
-  local err, thread_id = thread_for(args, ctx, tab, model)
+  local err, thread_id = thread_for(args, ctx, tab, settings)
   if err or not thread_id then
     error("Codex: " .. tostring(err or "no thread to open"), 0)
   end
@@ -271,14 +351,17 @@ function M.build(cmd_args, ctx)
   if server_err then
     error("Codex: " .. server_err, 0)
   end
-  -- The resolved profile/picker model also applies to resumed and restored
-  -- threads, which thread_for does not create with the selected model. Not to a
-  -- thread a TUI already runs: a tab's toggle rebuilds this command without
-  -- starting anything, and the running TUI's own model choice stands.
-  if type(model) == "string" and not require("claude_agents.codex.bridge").get(thread_id) then
-    local model_err = server.request_sync("thread/resume", { threadId = thread_id, model = model, excludeTurns = true })
-    if model_err then
-      error("Codex: " .. model_err, 0)
+  -- The profile's settings (and a picked model) also apply to resumed and
+  -- restored threads, which thread_for does not create. Not to a thread a TUI
+  -- already runs: a tab's toggle rebuilds this command without starting
+  -- anything, and the running TUI's own choices (`/model`, …) stand.
+  if threads.has_settings(settings) and not require("claude_agents.codex.bridge").get(thread_id) then
+    local resume_err = server.request_sync(
+      "thread/resume",
+      threads.apply_settings({ threadId = thread_id, excludeTurns = true }, settings)
+    )
+    if resume_err then
+      error("Codex: " .. resume_err, 0)
     end
   end
   if ctx.for_tab then
@@ -291,6 +374,10 @@ function M.build(cmd_args, ctx)
   if title then
     cmd[#cmd + 1] = "-c"
     cmd[#cmd + 1] = shell_word(title)
+  end
+  for _, override in ipairs(M._setting_overrides(settings, args.rest, parts and parts.args)) do
+    cmd[#cmd + 1] = "-c"
+    cmd[#cmd + 1] = shell_word(override)
   end
   for _, word in ipairs(args.rest) do
     cmd[#cmd + 1] = shell_word(word)
@@ -322,7 +409,7 @@ function M.new_agent_thread(opts)
   local profiles = require("claude_agents.profiles")
   local profile = profiles.resolve(opts.profile, {})
   local parts = profile and profiles.backend(profile) == "codex" and profiles.launch_parts(profile, {}) or nil
-  return M._threads.create_sync({ cwd = opts.cwd, name = opts.name, model = parts and parts.model or nil })
+  return M._threads.create_sync(vim.tbl_extend("force", { cwd = opts.cwd, name = opts.name }, settings_of(parts)))
 end
 
 ---A launch's process ended.

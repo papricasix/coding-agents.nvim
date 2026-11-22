@@ -26,6 +26,22 @@ M.DEFAULTS = {
   request_timeout_ms = 15000,
 }
 
+--- A profile's `approval`: when Codex asks before running something (0.171's
+--- `AskForApproval`; its `granular` form is not offered).
+M.APPROVALS = {
+  untrusted = true,
+  ["on-request"] = true,
+  never = true,
+}
+
+--- A profile's `sandbox`: what Codex's commands may touch (0.171's `SandboxMode`).
+--- A profile's `effort` has no list: each model advertises its own words.
+M.SANDBOXES = {
+  ["read-only"] = true,
+  ["workspace-write"] = true,
+  ["danger-full-access"] = true,
+}
+
 -- `setup`, `config` (the `codex` block), `cmd_argv`, `available`, `_reset`.
 require("claude_agents.backend.cli").install(M, { key = "codex", defaults = M.DEFAULTS })
 

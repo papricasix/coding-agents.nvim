@@ -76,6 +76,49 @@ describe("choosing Codex", function()
       )
       assert.is_false(pcall(config.validate_profiles, { list = { { name = "cx", backend = "codex", model = "" } } }))
     end)
+
+    it("takes Codex's effort, approval and sandbox in Codex's own words", function()
+      local function codex_profile(fields)
+        local profile = { name = "cx", backend = "codex" }
+        for key, value in pairs(fields) do
+          profile[key] = value
+        end
+        return pcall(config.validate_profiles, { list = { profile } })
+      end
+      -- Effort is whatever the model advertises, so any word goes.
+      assert.is_true(codex_profile({ effort = "minimal" }))
+      assert.is_true(codex_profile({ effort = "xhigh" }))
+      assert.is_false(codex_profile({ effort = "" }))
+      for _, approval in ipairs({ "untrusted", "on-request", "never" }) do
+        assert.is_true(codex_profile({ approval = approval }))
+      end
+      for _, sandbox in ipairs({ "read-only", "workspace-write", "danger-full-access" }) do
+        assert.is_true(codex_profile({ sandbox = sandbox }))
+      end
+      local ok, err = codex_profile({ approval = "on-failure" })
+      assert.is_false(ok)
+      assert_contains(tostring(err), 'approval must be "untrusted", "on-request" or "never"')
+      ok, err = codex_profile({ sandbox = "full" })
+      assert.is_false(ok)
+      assert_contains(tostring(err), 'sandbox must be "read-only", "workspace-write" or "danger-full-access"')
+    end)
+
+    it("keeps Antigravity's effort to its words, and Codex's approval and sandbox to Codex", function()
+      local function valid_profile(profile)
+        return pcall(config.validate_profiles, { list = { profile } })
+      end
+      assert.is_true(valid_profile({ name = "ag", backend = "antigravity", effort = "max" }))
+      assert.is_false(valid_profile({ name = "ag", backend = "antigravity", effort = "minimal" }))
+      local ok, err = valid_profile({ name = "ag", backend = "antigravity", sandbox = "read-only" })
+      assert.is_false(ok)
+      assert_contains(tostring(err), "sandbox is for Codex profiles")
+      ok, err = valid_profile({ name = "c", auth = "subscription", approval = "never" })
+      assert.is_false(ok)
+      assert_contains(tostring(err), "approval is for Codex profiles")
+      ok, err = valid_profile({ name = "c", auth = "subscription", effort = "low" })
+      assert.is_false(ok)
+      assert_contains(tostring(err), "effort is for Codex or Antigravity profiles")
+    end)
   end)
 
   describe("ids", function()

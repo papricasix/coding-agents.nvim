@@ -93,6 +93,15 @@ describe("launching Codex", function()
             args = "--search",
             env = { P = "2" },
           },
+          {
+            name = "Codex · careful",
+            key = "c",
+            backend = "codex",
+            model = "gpt-6-luna",
+            effort = "low",
+            approval = "on-request",
+            sandbox = "read-only",
+          },
         },
       },
     })
@@ -222,10 +231,70 @@ describe("launching Codex", function()
     it("leaves the model of a thread a TUI already runs alone (a toggle rebuilds the command)", function()
       bridge.track(THREAD, { tab = 1, kind = "tab", cwd = "/proj" })
       launch.build("--resume " .. THREAD, ctx({ profile = "Codex · luna" }))
+      launch.build("--resume " .. THREAD, ctx({ profile = "Codex · careful" }))
       for _, request in ipairs(model_requests) do
         assert.are_not.equals("thread/resume", request.method)
       end
       bridge._reset()
+    end)
+
+    describe("a profile's effort, approval and sandbox", function()
+      local utils = require("claude_agents.utils")
+      local EFFORT = "-c " .. utils.shell_word('model_reasoning_effort="low"')
+
+      it("go on the new thread; the effort also on the TUI, for the threads it makes itself", function()
+        local cmd = launch.build("", ctx({ profile = "Codex · careful" }))
+        expect(created[1].model).to_be("gpt-6-luna")
+        expect(created[1].effort).to_be("low")
+        expect(created[1].approval).to_be("on-request")
+        expect(created[1].sandbox).to_be("read-only")
+        assert_contains(cmd, EFFORT)
+        -- A TUI resuming over --remote refuses approval and sandbox overrides,
+        -- and a model override puts the thread back on the config's model.
+        assert_not_contains(cmd, "approval_policy")
+        assert_not_contains(cmd, "sandbox_mode")
+        assert_not_contains(cmd, "model=")
+        assert_not_contains(cmd, "gpt-6-luna")
+      end)
+
+      it("go on a resumed thread no TUI runs", function()
+        launch.build("--resume " .. THREAD, ctx({ profile = "Codex · careful" }))
+        local resume = model_requests[1]
+        assert.equals("thread/resume", resume and resume.method)
+        assert.equals(THREAD, resume.params.threadId)
+        assert.equals("gpt-6-luna", resume.params.model)
+        assert.equals("low", resume.params.config.model_reasoning_effort)
+        assert.equals("on-request", resume.params.approvalPolicy)
+        assert.equals("read-only", resume.params.sandbox)
+      end)
+
+      it("leave an effort the command line sets itself to it", function()
+        local cmd = launch.build("-c 'model_reasoning_effort=\"high\"'", ctx({ profile = "Codex · careful" }))
+        assert_not_contains(cmd, EFFORT)
+        cmd = launch.build("--config=model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
+        assert_not_contains(cmd, EFFORT)
+        -- Another key that ends in the setting's name is not the setting.
+        cmd = launch.build("-c my_model_reasoning_effort=high", ctx({ profile = "Codex · careful" }))
+        assert_contains(cmd, EFFORT)
+      end)
+
+      it("are none of a profile that sets none", function()
+        local cmd = launch.build("", ctx({ profile = "Codex · luna" }))
+        expect(created[1].effort).to_be_nil()
+        assert_not_contains(cmd, "model_reasoning_effort")
+        assert_not_contains(cmd, "approval_policy")
+        assert_not_contains(cmd, "sandbox_mode")
+      end)
+
+      it("go on a new agent's thread", function()
+        local err, id = launch.new_agent_thread({ cwd = "/proj", name = "plan", profile = "Codex · careful" })
+        expect(err).to_be_nil()
+        expect(id).to_be(NEW)
+        expect(created[1].name).to_be("plan")
+        expect(created[1].effort).to_be("low")
+        expect(created[1].approval).to_be("on-request")
+        expect(created[1].sandbox).to_be("read-only")
+      end)
     end)
 
     it("ignores another CLI's profile", function()
@@ -431,6 +500,20 @@ describe("launching Codex", function()
       expect(requests[2].method).to_be("thread/section/move")
       expect(requests[2].params.threadId).to_be(NEW)
       assert.is_true(threads.created_here(NEW))
+    end)
+
+    it("starts it with a launch's effort, approval and sandbox", function()
+      threads.create_sync({ cwd = "/proj", effort = "low", approval = "never", sandbox = "workspace-write" })
+      local params = requests[1].params
+      expect(params.config.model_reasoning_effort).to_be("low")
+      expect(params.approvalPolicy).to_be("never")
+      expect(params.sandbox).to_be("workspace-write")
+      expect(params.model).to_be_nil()
+      requests = {}
+      threads.create_sync({ cwd = "/proj" })
+      expect(requests[1].params.config).to_be_nil()
+      expect(requests[1].params.approvalPolicy).to_be_nil()
+      expect(requests[1].params.sandbox).to_be_nil()
     end)
 
     it("saves a named one by naming it", function()

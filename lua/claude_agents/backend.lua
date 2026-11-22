@@ -80,6 +80,7 @@ end
 ---@field label string What it is called in messages.
 ---@field article "a"|"an" For "a Codex conversation", "an OpenCode conversation".
 ---@field other? boolean Every CLI but Claude (set from `name`).
+---@field beta? boolean Still maturing; shown as "beta" after its rows in the profile menu.
 ---@field install? string How to install it, for `:checkhealth`. Every CLI but Claude.
 ---@field module string|nil `claude_agents.<name>`.
 ---@field launch string|nil `claude_agents.<name>.launch`: `build`, `started`, `tab_started`, `ended`, `forget_tab`, `tab_session`.
@@ -126,6 +127,7 @@ M.DESCRIPTORS = {
     name = "opencode",
     label = "OpenCode",
     article = "an",
+    beta = true,
     install = "Install OpenCode: https://opencode.ai",
     term_patterns = { "opencode" },
     argv = { flags = { "--session", "-s" } },
@@ -180,10 +182,23 @@ M.DESCRIPTORS = {
     name = "codex",
     label = "Codex",
     article = "a",
+    beta = true,
     install = "Install the Codex CLI (`codex`)",
     term_patterns = { "codex" },
     argv = { subcommands = { "resume", "fork" } },
-    profile = { fields = { text_field("model") }, unset = "Codex's own model" },
+    profile = {
+      fields = {
+        text_field("model"),
+        text_field("effort"),
+        word_field("approval", function()
+          return mod("codex").APPROVALS
+        end, 'must be "untrusted", "on-request" or "never"'),
+        word_field("sandbox", function()
+          return mod("codex").SANDBOXES
+        end, 'must be "read-only", "workspace-write" or "danger-full-access"'),
+      },
+      unset = "Codex's own settings",
+    },
     owns = function(id)
       return mod("codex").is_thread_id(id)
     end,
@@ -220,6 +235,7 @@ M.DESCRIPTORS = {
     name = "antigravity",
     label = "Antigravity",
     article = "an",
+    beta = true,
     install = "Install the Antigravity CLI (`agy`)",
     term_patterns = { "antigravity", "[:/%s]agy%f[%W]" },
     -- Each conversation gets `brain/<id>/scratch/` (1.5.13); the artifacts
