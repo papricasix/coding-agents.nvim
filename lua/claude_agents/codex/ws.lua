@@ -3,9 +3,10 @@
 ---
 --- The app-server listens on a unix socket and speaks WebSocket over it: an HTTP
 --- upgrade on `/`, then one JSON-RPC message per text frame (Codex 0.169.0).
---- Frames are the server side's (`server/frame.lua`), sent masked as a client's
---- must be. Pure Lua for the reason the rest of the plugin's networking is:
---- nothing to install.
+--- `codex app-server proxy` relays raw bytes without removing the WebSocket
+--- layer (a JSONL write into it breaks the pipe), so the client speaks masked
+--- frames itself, reusing the server side's (`server/frame.lua`). Pure Lua for
+--- the reason the rest of the plugin's networking is: nothing to install.
 ---
 --- Callbacks run on the main loop.
 ---@brief ]]

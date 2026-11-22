@@ -80,6 +80,9 @@ M._io = {
     local sql = "SELECT conversation_id, title, preview, step_count, last_modified_time, "
       .. "workspace_uris, status, agent_name, parent_conversation_id, nesting_depth, "
       .. "last_user_input_time FROM conversation_summaries;"
+    -- `.timeout 3000` is passed as a dot-command rather than `PRAGMA
+    -- busy_timeout`: under `-json` the pragma prints its own `[{"timeout":3000}]`
+    -- array ahead of the query's result.
     local ok, out = pcall(vim.fn.system, {
       "sqlite3",
       "-cmd",

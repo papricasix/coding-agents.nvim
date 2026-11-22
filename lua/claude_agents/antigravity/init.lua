@@ -56,6 +56,10 @@ require("claude_agents.backend.cli").install(M, {
 })
 
 --- Filesystem presence check seam for specs.
+--- Uses only `uv.fs_stat` and must never fall back to `vim.fn.isdirectory`:
+--- unit specs such as `tests/unit/session_state_spec.lua` stub
+--- `vim.fn.isdirectory` to 1 globally, which would make every Claude UUIDv4
+--- read as an Antigravity conversation.
 ---@param path string
 ---@return boolean
 M._exists = function(path)

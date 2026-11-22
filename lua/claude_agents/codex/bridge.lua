@@ -75,6 +75,11 @@ local function add_owner(id, key, owner)
   end
 end
 
+-- A connection hears a thread's `turn/*`/`item/*` only after `thread/resume` on
+-- that connection (only `thread/started` and `thread/status/changed` broadcast
+-- to every connection). Subscriptions must be redone after every reconnect
+-- (`claude_agents/connected`); pending approvals replay to a newly subscribed
+-- connection and the first reply to a server request wins.
 local function subscribe(id)
   local entry = tracked[id]
   entry.unsubscribed = false
@@ -94,11 +99,17 @@ local function subscribe(id)
   end)
 end
 
+-- A child's `thread/started` is not broadcast to other connections (only its
+-- `thread/status/changed` is), so the plugin learns of children from the
+-- parent's `subAgentActivity` / `collabAgentToolCall` and subscribes once
+-- active.
 local function child(parent, id)
   if type(id) ~= "string" or id == parent then
     return
   end
   local existing = tracked[id]
+  -- A child's `collabAgentToolCall` addressing its independently tracked parent
+  -- must not reparent it or change its MCP owner.
   if existing and existing.parent ~= parent then
     return
   end

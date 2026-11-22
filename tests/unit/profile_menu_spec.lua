@@ -94,6 +94,19 @@ describe("profile_menu", function()
       expect(by_line[2]).to_be("subscription")
       expect(by_line[3]).to_be("API key")
     end)
+
+    it('marks non-Claude backends "beta" and leaves Claude unmarked', function()
+      local lines = menu.render({
+        { name = "subscription", key = "s", auth = "subscription" },
+        { name = "OpenCode", key = "o", backend = "opencode" },
+        { name = "Codex", key = "c", backend = "codex", effort = "high" },
+        { name = "Antigravity", key = "g", backend = "antigravity" },
+      }, {})
+      expect(line_of(lines, "subscription"):find("beta", 1, true)).to_be(nil)
+      expect(line_of(lines, "OpenCode"):find("OpenCode · beta", 1, true) ~= nil).to_be_true()
+      expect(line_of(lines, "Codex"):find("Codex · high · beta", 1, true) ~= nil).to_be_true()
+      expect(line_of(lines, "Antigravity"):find("Antigravity · beta", 1, true) ~= nil).to_be_true()
+    end)
   end)
 
   describe("picking", function()

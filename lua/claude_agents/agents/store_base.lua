@@ -77,6 +77,9 @@ function M.write(store, record)
 end
 
 ---Append a `user`/`assistant` entry.
+---Every virtual store's human prompt lines must pass
+---`origin = { kind = "human" }` in `extra` or bare flags (`m`) never settle
+---(see `transcript.lua` `HUMAN_KIND`).
 ---@param store table
 ---@param role "user"|"assistant"
 ---@param content any

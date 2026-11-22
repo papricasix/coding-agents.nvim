@@ -10,6 +10,11 @@ function M.contribution()
   local config = endpoint.service_config()
   -- Codex -c splits keys on dots, retaining quote characters literally. The
   -- server name is already restricted to letters, digits, underscores and '-'.
+  -- The token stays off the app-server's command line (visible in the process
+  -- list): `env_http_headers` reads it from `CLAUDE_AGENTS_CODEX_MCP_TOKEN`,
+  -- set only in the server's environment. `default_tools_approval_mode` is
+  -- intentionally omitted in production so tool approvals stay in the TUI
+  -- (`approval_policy = "never"` alone denies MCP calls that need permission).
   local prefix = "mcp_servers." .. endpoint.server_name()
   local token_env = "CLAUDE_AGENTS_CODEX_MCP_TOKEN"
   return {

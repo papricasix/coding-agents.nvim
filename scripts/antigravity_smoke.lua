@@ -128,6 +128,8 @@ local function model_reply(raw_body)
     elseif n == 2 then
       return call("edit_file", { Path = target_file, Target = "local x = 1", Replacement = "local x = 2\nlocal y = 3" })
     elseif n == 3 then
+      -- agy names a plugin's MCP server `<plugin name>_<mcpServers key>`, so
+      -- the bundled plugin (`claude-agents`) exposes its `nvim` server here.
       return call("call_mcp_tool", {
         ServerName = "claude-agents_nvim",
         ToolName = "open_files",
@@ -215,6 +217,8 @@ vim.env.GEMINI_API_KEY = "smoke-fake-key-123"
 vim.env.GOOGLE_GEMINI_BASE_URL = "http://127.0.0.1:" .. tostring(fake_port)
 
 local settings_path = fake_home .. "/.gemini/antigravity-cli/settings.json"
+-- Pre-trust the workspace's realpath so a fresh HOME skips agy's workspace
+-- trust prompt.
 vim.fn.writefile({
   vim.json.encode({
     colorScheme = "terminal",

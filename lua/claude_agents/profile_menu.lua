@@ -57,6 +57,9 @@ local function trailer(profile, note)
       end
     end
   end
+  if desc and desc.beta then
+    parts[#parts + 1] = "beta"
+  end
   if profile.auth == "api" then
     local check = profiles.check_state(profile.name)
     if not check then

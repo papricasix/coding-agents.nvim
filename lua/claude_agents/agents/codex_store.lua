@@ -163,6 +163,9 @@ local function spawn_meta(meta)
   return type(subagent.thread_spawn) == "table" and subagent.thread_spawn or {}, subagent
 end
 
+-- Title-generation (`thread_title`: `ephemeral = true`, announced on
+-- `thread/started`, never resumable) and approval-review (`guardian_review`)
+-- threads are Codex internals, never shown in the agents view.
 local function internal(meta)
   local _, subagent = spawn_meta(meta)
   return meta.thread_source == "thread_title" or meta.thread_source == "guardian_review" or subagent.other == "guardian"

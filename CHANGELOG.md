@@ -37,6 +37,8 @@
 
 ### Added
 
+- OpenCode, Codex and Antigravity are marked `beta` in the profile menu and documentation, with each backend's tested CLI version and known gaps listed in `docs/guide.md`.
+- Codex profiles take `effort`, `approval` and `sandbox` (in Codex's own words), applied to the threads the plugin starts and resumes; a thread made inside the TUI with `/new` or `/clear` takes the effort, and Codex's config for the rest.
 - Codex calls show as running (`…`) in the agents view's Activity while a Codex in this Neovim runs them, and Codex subagents show their token count in Tasks.
 - Antigravity agents keep the name you give them (typed into the TUI as `/rename` once their first turn is done), and `agents = { resume_mode = "fork" }` forks an Antigravity conversation as it resumes (typed as `/fork`; the centre says "Forking…" until the agent is on the copy).
 - Antigravity commands that run on in the background are listed in the agents view's Tasks pane, like Claude's background shells: `<CR>` tails their log, and the row says when they finish (with the exit code) or are killed.
