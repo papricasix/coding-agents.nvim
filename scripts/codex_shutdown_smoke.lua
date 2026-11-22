@@ -1,7 +1,9 @@
 -- Quit a real Neovim while Codex tab and agent terminals are still open.
 -- The outer Neovim checks process exit, rather than trusting socket removal.
--- Idle, active (local fake model), and stalled-server cases; isolated
--- CODEX_HOME, no authentication or model credits.
+-- Idle, active (local fake model), and stalled-server cases, and two ways of
+-- leaving by closing windows: the tab terminal's window first, then `:qa!`;
+-- every window down to the last, then `:q!` on it. Isolated CODEX_HOME, no
+-- authentication or model credits.
 --   nvim --headless -u NONE -l scripts/codex_shutdown_smoke.lua
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 local uv = vim.uv or vim.loop
@@ -84,21 +86,36 @@ local function run_child()
     -- allow jobstop's SIGKILL escalation to finish before it leaves.
     assert(uv.kill(vim.fn.jobpid(server.status().job), "sigstop") == 0)
   end
+  local close = vim.env.CODEX_SHUTDOWN_CLOSE
+  if close == "window" or close == "last" then
+    -- The tab's Codex terminal keeps running in a buffer no window shows.
+    vim.cmd("tabfirst")
+    for _, win in ipairs(vim.fn.win_findbuf(tab_buf)) do
+      vim.api.nvim_win_close(win, true)
+    end
+    assert(vim.fn.jobwait({ tab_job }, 0)[1] == -1, "closing the window ended the tab's Codex")
+  end
+  if close == "last" then
+    vim.cmd("tabonly!")
+    vim.cmd("only!")
+    return "quit!"
+  end
+  return "qa!"
 end
 
 if vim.env.CODEX_SHUTDOWN_REPORT then
-  local ok, err = xpcall(run_child, debug.traceback)
+  local ok, quit = xpcall(run_child, debug.traceback)
   if not ok then
-    vim.fn.writefile({ vim.json.encode({ error = err }) }, vim.env.CODEX_SHUTDOWN_REPORT)
+    vim.fn.writefile({ vim.json.encode({ error = quit }) }, vim.env.CODEX_SHUTDOWN_REPORT)
   end
   -- Exercise VimLeavePre even on setup failure; do not manually stop the jobs.
-  vim.cmd(ok and "qa!" or "cq!")
+  vim.cmd(ok and quit or "cq!")
   return
 end
 
 vim.o.columns, vim.o.lines = 160, 50
 local failures = 0
-for _, scenario in ipairs({ "idle", "active", "stalled" }) do
+for _, scenario in ipairs({ "idle", "active", "stalled", "window", "last" }) do
   local report = vim.fn.tempname()
   -- Keep the fake model request open even after the child editor exits, to
   -- exercise termination during a turn instead of letting EOF finish it.
@@ -139,8 +156,9 @@ for _, scenario in ipairs({ "idle", "active", "stalled" }) do
     env = {
       CODEX_SHUTDOWN_REPORT = report,
       CODEX_SHUTDOWN_PORT = tostring(model:getsockname().port),
-      CODEX_SHUTDOWN_BUSY = scenario == "idle" and "0" or "1",
+      CODEX_SHUTDOWN_BUSY = (scenario == "active" or scenario == "stalled") and "1" or "0",
       CODEX_SHUTDOWN_STALLED = scenario == "stalled" and "1" or "0",
+      CODEX_SHUTDOWN_CLOSE = (scenario == "window" or scenario == "last") and scenario or "",
     },
     on_exit = function(_, value)
       done, code = true, value

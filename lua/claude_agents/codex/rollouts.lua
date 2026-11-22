@@ -212,6 +212,27 @@ function M.find(home, id)
   return index[id]
 end
 
+---The thread whose id begins with `prefix`, from a fresh walk: the TUI's title
+---names a thread by its first 29 characters (`tui.terminal_title`'s
+---`thread-id`, 0.171), and a thread resumed with `/resume` is announced by
+---nothing else. nil when none, or more than one, matches.
+---@param home string
+---@param prefix string
+---@return string|nil
+function M.find_prefix(home, prefix)
+  M.paths(home)
+  local found
+  for id in pairs(index) do
+    if id:sub(1, #prefix) == prefix then
+      if found then
+        return nil
+      end
+      found = id
+    end
+  end
+  return found
+end
+
 ---Test/reload helper.
 function M._reset()
   listed, index, unpacked = {}, {}, {}

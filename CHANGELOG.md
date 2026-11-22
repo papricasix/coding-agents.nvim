@@ -22,6 +22,7 @@
 - A Codex tab or agent stops showing "waiting" as soon as the edit or command you approved finishes, however quickly you answered the prompt.
 - Codex's task checklist no longer takes over an editor window each time it changes; the plan view shows only a plan-mode plan.
 - Hiding and showing a Codex tab's terminal no longer re-sends its profile's model to the conversation it is running, a blocking request on every toggle; the model a running TUI uses is left to it.
+- A Codex tab or agent follows its TUI onto another thread (`/new`, `/clear`, `/fork`, `/resume`): status, the agents view's row, session restore, `open_files` and the next toggle all move to the thread the TUI is in, instead of staying on the one it was launched with. The plugin adds `thread-id` to the end of Codex's terminal title for this (`tui.terminal_title`; your own title items are kept, and a launch that sets the title itself is left alone).
 - Antigravity's reads show in the agents view's Activity and Changes panes, with the lines they covered, and a read of a whole file lets `<CR>` rebuild an edit as the file stood then.
 - An Antigravity command that exits non-zero shows as failed (`✗`) and keeps its output.
 - A bare flag (`m`) on an Antigravity conversation ends when you answer one of its questions, as it does for Claude.

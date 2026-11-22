@@ -188,6 +188,20 @@ local model = (vim.env.CODEX_SMOKE_MODEL ~= "" and vim.env.CODEX_SMOKE_MODEL) or
 if mode == "fake" then
   local port = fake_model({
     {
+      -- An edit on a thread that asks before its edits (read-only, on-request).
+      match = "smoke approval prompt",
+      items = {
+        {
+          type = "custom_tool_call",
+          id = "ctc_ask",
+          status = "completed",
+          call_id = "call_patch_ask",
+          name = "apply_patch",
+          input = "*** Begin Patch\n*** Add File: approved.txt\n+approved\n*** End Patch\n",
+        },
+      },
+    },
+    {
       match = "smoke tab prompt",
       items = {
         {
@@ -591,6 +605,116 @@ vim.api.nvim_set_current_tabpage(tab)
 terminal.simple_toggle()
 terminal.simple_toggle()
 check("a toggle keeps the tab's thread", cx_launch.tab_session(tab) == thread)
+
+-- 3b. The TUI moves to another thread (`/new`), and back (`/resume <id>`): the
+-- tab follows, through the thread id the launch puts in the TUI's title.
+local seen, post_state = {}, nil
+local status = require("claude_agents.status")
+local ask_thread
+local before_moves = bridge._dispatch
+bridge._dispatch = function(event, source_tab, agent_key)
+  local id = event.session_id or "?"
+  seen[id] = seen[id] or {}
+  seen[id][event.hook_event_name] = true
+  local result = before_moves(event, source_tab, agent_key)
+  if id == ask_thread and event.hook_event_name == "PostToolUse" and not post_state then
+    local now = status.get(source_tab)
+    post_state = now and now.state
+  end
+  return result
+end
+type_prompt(tab_buf, "/new")
+local moved = wait(15000, function()
+  local now = cx_launch.tab_session(tab)
+  return now ~= nil and now ~= thread
+end)
+local fresh = cx_launch.tab_session(tab)
+check(
+  "/new in the TUI moves the tab onto the new thread",
+  moved and bridge.get(fresh) and bridge.get(fresh).tab == tab and bridge.get(thread) == nil,
+  not moved and screen(tab_buf) or nil
+)
+check("the tab's status reports the switch", seen[fresh] and seen[fresh].SessionStart)
+type_prompt(tab_buf, mode == "fake" and "smoke new thread prompt" or "Reply ok.")
+local fresh_turn = wait(mode == "fake" and 30000 or 120000, function()
+  return seen[fresh] and (seen[fresh].Stop or seen[fresh].StopFailure)
+end)
+check(
+  "the new thread's first turn is followed",
+  fresh_turn and seen[fresh].UserPromptSubmit and seen[fresh].Stop,
+  not fresh_turn and screen(tab_buf) or vim.inspect(seen[fresh])
+)
+check(
+  "session persistence keeps the new thread for the tab",
+  require("claude_agents.session_state").get(tab).session_id == fresh
+)
+type_prompt(tab_buf, "/resume " .. thread)
+local back = wait(15000, function()
+  return cx_launch.tab_session(tab) == thread
+end)
+check(
+  "/resume <thread> moves the tab back",
+  back and bridge.get(thread) and bridge.get(thread).tab == tab,
+  not back and screen(tab_buf) or nil
+)
+
+-- 3c. A thread that asks before its edits: the tab waits at the prompt and is
+-- busy again once the approved edit's result is in.
+vim.cmd("tabnew")
+local ask_tab = vim.api.nvim_get_current_tabpage()
+local ask_err, ask_res = server.request_sync("thread/start", {
+  cwd = require("claude_agents.utils").realpath(project),
+  approvalPolicy = "on-request",
+  sandbox = "read-only",
+})
+ask_thread = type(ask_res) == "table" and type(ask_res.thread) == "table" and ask_res.thread.id or nil
+check("a read-only, on-request thread was made", ask_thread ~= nil, ask_err)
+server.request_sync("thread/section/move", { threadId = ask_thread, sectionId = vim.NIL })
+cx_launch.note_tab_thread(ask_tab, ask_thread)
+terminal.open()
+local ask_buf = terminal.get_active_terminal_bufnr()
+wait(8000, function()
+  return ask_buf and table.concat(vim.api.nvim_buf_get_lines(ask_buf, 0, -1, false), "\n"):find("Ask Codex", 1, true)
+end)
+type_prompt(
+  ask_buf,
+  mode == "fake" and "smoke approval prompt"
+    or "Use apply_patch to create approved.txt containing the word approved. Do nothing else."
+)
+local asked = wait(mode == "fake" and 30000 or 120000, function()
+  local now = status.get(ask_tab)
+  return now and now.state == "waiting"
+end)
+check("an edit waiting for approval shows the tab waiting", asked, not asked and screen(ask_buf) or nil)
+-- The request reaches the bridge before the TUI has drawn its prompt; a key
+-- sent sooner is lost.
+wait(10000, function()
+  return screen(ask_buf):find("Press enter to confirm", 1, true) ~= nil
+end)
+vim.wait(300)
+vim.api.nvim_chan_send(vim.b[ask_buf].terminal_job_id, "\r")
+local landed = wait(20000, function()
+  return post_state ~= nil
+end)
+check(
+  "the approved edit's result shows the tab busy again",
+  landed and post_state == "busy",
+  (not landed and screen(ask_buf)) or tostring(post_state)
+)
+check("the approved edit is on disk", vim.fn.filereadable(project .. "/approved.txt") == 1)
+wait(15000, function()
+  return seen[ask_thread] and seen[ask_thread].Stop
+end)
+bridge._dispatch = before_moves
+vim.fn.jobstop(vim.b[ask_buf].terminal_job_id)
+wait(5000, function()
+  return bridge.get(ask_thread) == nil
+end)
+if vim.api.nvim_tabpage_is_valid(ask_tab) and #vim.api.nvim_list_tabpages() > 1 then
+  vim.api.nvim_set_current_tabpage(ask_tab)
+  pcall(vim.cmd, "tabclose")
+end
+vim.api.nvim_set_current_tabpage(tab)
 
 -- 4. An agent, on a named thread.
 vim.cmd("tabnew")

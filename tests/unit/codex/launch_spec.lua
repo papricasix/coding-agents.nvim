@@ -138,11 +138,55 @@ describe("launching Codex", function()
     end)
 
     it("makes a new thread on the plugin's server and opens it there", function()
+      launch._title_items = function()
+        return nil
+      end
       local cmd, env = launch.build("", ctx({ name = "plan-2" }))
-      expect(cmd).to_be("codex resume " .. NEW .. " --remote unix://" .. SOCKET)
+      expect(cmd).to_be(
+        "codex resume "
+          .. NEW
+          .. " --remote unix://"
+          .. SOCKET
+          .. " -c "
+          .. require("claude_agents.utils").shell_word('tui.terminal_title=["thread-name","project-name","thread-id"]')
+      )
       expect(created[1].cwd).to_be("/proj")
       expect(created[1].name).to_be("plan-2")
       expect(env.FROM_CONFIG).to_be("1")
+    end)
+
+    it("puts the thread id last in the TUI's title, keeping the user's own items", function()
+      -- How a terminal is followed onto another thread (`/new`, `/resume`, …).
+      local utils = require("claude_agents.utils")
+      launch._title_items = function()
+        return { "project-name", "git-branch" }
+      end
+      assert_contains(
+        launch.build("", ctx()),
+        "-c " .. utils.shell_word('tui.terminal_title=["project-name","git-branch","thread-id"]')
+      )
+      launch._title_items = function()
+        return { "thread-id", "project-name" }
+      end
+      assert_contains(
+        launch.build("", ctx()),
+        "-c " .. utils.shell_word('tui.terminal_title=["thread-id","project-name"]')
+      )
+      -- A title the command line sets itself is the user's to keep.
+      local own = launch.build("-c tui.terminal_title=[] --search", ctx())
+      local _, count = own:gsub("tui%.terminal_title", "")
+      expect(count).to_be(1)
+    end)
+
+    it("reads the user's own title items from Codex's config", function()
+      expect(table.concat(launch._title_items_from('[tui]\nterminal_title = ["project-name", "run-state"]\n'), ",")).to_be(
+        "project-name,run-state"
+      )
+      expect(table.concat(launch._title_items_from('tui.terminal_title = [ "spinner" ]\n'), ",")).to_be("spinner")
+      expect(table.concat(launch._title_items_from("[tui]\nterminal_title = []\n"), ",")).to_be("")
+      -- Another table's key of the same name is not the title.
+      expect(launch._title_items_from('[tui]\ntheme = "x"\n[other]\nterminal_title = ["a"]\n')).to_be_nil()
+      expect(launch._title_items_from("")).to_be_nil()
     end)
 
     it("opens the thread a command names, forked when asked", function()
@@ -273,6 +317,51 @@ describe("launching Codex", function()
       expect(bridge.get(NEW).kind).to_be("tab")
       launch.ended(NEW, { tab = tab })
       expect(launch.tab_session(tab)).to_be_nil()
+    end)
+
+    it("hands a Codex terminal's title to the bridge under the launch it started as", function()
+      local seen = {}
+      bridge.title = function(launch_id, title)
+        seen[#seen + 1] = { launch_id = launch_id, title = title }
+      end
+      -- A tab's terminal: its stamp.
+      local tab_buf = vim.api.nvim_create_buf(false, true)
+      vim.b[tab_buf].claudecode_backend = "codex"
+      vim.b[tab_buf].claudecode_launch_id = THREAD
+      launch._on_term_request(tab_buf, { sequence = "\27]0;0-proj | 01a200a1-70e7-7ec2-945d-57224...\7" })
+      expect(seen[1].launch_id).to_be(THREAD)
+      expect(seen[1].title).to_be("0-proj | 01a200a1-70e7-7ec2-945d-57224...")
+      -- An agent's terminal: the registry's record of it (0.10 hands the sequence alone).
+      local agent_buf = vim.api.nvim_create_buf(false, true)
+      vim.b[agent_buf].claudecode_backend = "codex"
+      package.loaded["claude_agents.agents.registry"] = {
+        session_for_buf = function(buf)
+          return buf == agent_buf and NEW or nil
+        end,
+        get = function(id)
+          return id == NEW and { session_id = NEW } or nil
+        end,
+      }
+      launch._on_term_request(agent_buf, "\27]2;0-proj | 01a1da79-8890-7bd1-9b27-ef0bd...")
+      package.loaded["claude_agents.agents.registry"] = nil
+      expect(seen[2].launch_id).to_be(NEW)
+      -- Another CLI's terminal, or a sequence that is no title: nothing.
+      local other = vim.api.nvim_create_buf(false, true)
+      vim.b[other].claudecode_backend = "antigravity"
+      launch._on_term_request(other, { sequence = "\27]0;x" })
+      launch._on_term_request(tab_buf, { sequence = "\27]8;;file:///a\7" })
+      expect(#seen).to_be(2)
+    end)
+
+    it("reopens the thread its TUI moved to, after a toggle", function()
+      local tab = vim.api.nvim_get_current_tabpage()
+      launch.build("", ctx({ for_tab = true }))
+      launch.tab_started(tab, vim.api.nvim_create_buf(false, true))
+      -- `/new` in the TUI: the bridge followed it there.
+      launch.note_tab_thread(tab, THREAD)
+      expect(launch.tab_session(tab)).to_be(THREAD)
+      assert_contains(launch.build("", ctx({ for_tab = true })), "resume " .. THREAD .. " --remote")
+      expect(#created).to_be(1)
     end)
 
     it("goes back to the thread session persistence has for it, while Codex still has it", function()

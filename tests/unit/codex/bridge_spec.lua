@@ -213,4 +213,110 @@ describe("Codex live events", function()
     assert.equals(root, bridge.get(root).root)
     assert.equals(3, bridge.get(root).tab)
   end)
+
+  -- The TUI's `/new`, `/clear`, `/fork` and `/resume` move a terminal onto
+  -- another thread; its title (`tui.terminal_title` ending in `thread-id`) is
+  -- what says which: the id's first 29 characters and `...` (0.171).
+  describe("following the TUI onto another thread", function()
+    local NEW = "01a200a1-70e7-7ec2-945d-572240000001"
+    local function title_of(id)
+      return "0-proj | Ready | " .. id:sub(1, 29) .. "..."
+    end
+    local function last(name)
+      for index = #events, 1, -1 do
+        if events[index].hook_event_name == name then
+          return events[index]
+        end
+      end
+    end
+
+    it("moves the terminal onto the thread the title names, as a conversation switch", function()
+      bridge.handle("thread/started", { thread = { id = NEW, ephemeral = false, cwd = "/proj" } })
+      bridge.title(root, title_of(NEW))
+      local start = last("SessionStart")
+      assert.equals(NEW, start.session_id)
+      assert.equals("clear", start.source)
+      assert.equals(3, start.target_tab)
+      assert.equals("thread/resume", requests[#requests][1])
+      assert.equals(NEW, requests[#requests][2].threadId)
+      assert.equals(3, bridge.get(NEW).tab)
+      assert.is_nil(bridge.get(root))
+      -- The new thread's turns are this terminal's; the old one's are not.
+      local before = #events
+      bridge.handle("turn/started", { threadId = root })
+      assert.equals(before, #events)
+      bridge.handle("turn/started", { threadId = NEW })
+      assert.equals("UserPromptSubmit", events[#events].hook_event_name)
+      assert.equals(NEW, events[#events].session_id)
+    end)
+
+    it("waits for the thread a title names when its announcement comes second", function()
+      bridge.title(root, title_of(NEW))
+      assert.is_nil(bridge.get(NEW))
+      bridge.handle("thread/started", { thread = { id = NEW, ephemeral = false } })
+      assert.equals(NEW, last("SessionStart").session_id)
+      assert.equals(3, bridge.get(NEW).tab)
+    end)
+
+    it("finds a resumed thread, which nothing announces, by its rollout", function()
+      bridge._find_thread = function(prefix)
+        return NEW:sub(1, #prefix) == prefix and NEW or nil
+      end
+      bridge.title(root, title_of(NEW))
+      assert.equals(NEW, last("SessionStart").session_id)
+    end)
+
+    it("changes nothing while the title names the thread the terminal is in", function()
+      local before = #events
+      bridge.title(root, title_of(root))
+      bridge.title(root, "0-proj")
+      assert.equals(before, #events)
+      assert.equals(root, bridge.get(root).root)
+    end)
+
+    it("ignores a title-generation thread's announcement", function()
+      bridge.handle("thread/started", { thread = { id = NEW, ephemeral = true } })
+      bridge.title(root, title_of(NEW))
+      assert.is_nil(bridge.get(NEW))
+    end)
+
+    it("stops following the terminal by the thread it was launched with", function()
+      bridge.handle("thread/started", { thread = { id = NEW, ephemeral = false } })
+      bridge.title(root, title_of(NEW))
+      bridge.untrack(root, { tab = 3 })
+      assert.is_nil(bridge.get(NEW))
+    end)
+
+    it("follows a thread not saved yet once its first turn starts", function()
+      -- `/new` makes a thread Codex writes nothing of until its first prompt:
+      -- following it fails ("no rollout found") until then.
+      local answers = { "no rollout found" }
+      bridge._server = function()
+        return {
+          listen = function()
+            return function() end
+          end,
+          request = function(method, params, cb)
+            requests[#requests + 1] = { method, params }
+            if cb then
+              cb(table.remove(answers, 1), nil)
+            end
+          end,
+        }
+      end
+      bridge.handle("thread/started", { thread = { id = NEW, ephemeral = false } })
+      bridge.title(root, title_of(NEW))
+      local resumes = 0
+      for _, req in ipairs(requests) do
+        resumes = resumes + ((req[1] == "thread/resume" and req[2].threadId == NEW) and 1 or 0)
+      end
+      assert.equals(1, resumes)
+      -- Its status reaches every connection: the turn started, follow it now.
+      bridge.handle("thread/status/changed", { threadId = NEW, status = { type = "active", activeFlags = {} } })
+      assert.equals("thread/resume", requests[#requests][1])
+      assert.equals(NEW, requests[#requests][2].threadId)
+      assert.equals("UserPromptSubmit", events[#events].hook_event_name)
+      assert.equals(NEW, events[#events].session_id)
+    end)
+  end)
 end)

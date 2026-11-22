@@ -32,8 +32,156 @@ end
 -- `forget_tab`, `tab_session`, `tab_started`, `started`. A launch is keyed by
 -- its thread id; `tab_ids[tab]` keeps a tab's thread while its process lives,
 -- so a toggle (which rebuilds the command) does not create another.
-local state = base.install(M, { name = "codex" })
+local state = base.install(M, {
+  name = "codex",
+  on_started = function()
+    M.watch_titles()
+  end,
+})
 local tab_ids, pending = state.tab_ids, state.pending
+
+--- Codex's own `tui.terminal_title` when the user set none (0.171: the thread's
+--- name, then the project's).
+M.DEFAULT_TITLE = { "thread-name", "project-name" }
+
+---The items of a `tui.terminal_title` set in a Codex `config.toml`'s text: in
+---its `[tui]` table or as a dotted key at the top. nil when it sets none.
+---@param text string
+---@return string[]|nil
+function M._title_items_from(text)
+  if type(text) ~= "string" then
+    return nil
+  end
+  local table_name, at = nil, nil
+  local offset = 1
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    local header = line:match("^%s*%[%s*([^%[%]]-)%s*%]%s*$")
+    if header then
+      table_name = header
+    elseif
+      (table_name == "tui" and line:match("^%s*terminal_title%s*="))
+      or (table_name == nil and line:match("^%s*tui%.terminal_title%s*="))
+    then
+      at = offset + #line:match("^[^=]*=")
+      break
+    end
+    offset = offset + #line + 1
+  end
+  local array = at and text:sub(at):match("^%s*(%b[])") or nil
+  if not array then
+    return nil
+  end
+  local items = {}
+  for _, item in ipairs(vim.split(array:sub(2, -2), ",", { plain = true })) do
+    local word = item:match('^%s*"([^"]*)"%s*$') or item:match("^%s*'([^']*)'%s*$")
+    if word then
+      items[#items + 1] = word
+    end
+  end
+  return items
+end
+
+---The title items the user's Codex config sets (`<CODEX_HOME>/config.toml`),
+---or nil. Seam for specs.
+---@return string[]|nil
+M._title_items = function()
+  local file = io.open(codex().home() .. "/config.toml", "r")
+  if not file then
+    return nil
+  end
+  local text = file:read("*a")
+  file:close()
+  return M._title_items_from(text)
+end
+
+---The `-c` override that puts the thread id last in the TUI's title — what
+---tells which thread a terminal moved to with `/new`, `/clear`, `/fork` or
+---`/resume` (`bridge.title`). The user's own items stay; a command line that
+---sets the title itself is left alone.
+---@param words string[] The command's own arguments.
+---@param profile_args string|nil
+---@return string|nil
+local function title_override(words, profile_args)
+  for _, word in ipairs(words) do
+    if word:find("tui.terminal_title", 1, true) then
+      return nil
+    end
+  end
+  if type(profile_args) == "string" and profile_args:find("tui.terminal_title", 1, true) then
+    return nil
+  end
+  local quoted, has_id = {}, false
+  for _, item in ipairs(M._title_items() or M.DEFAULT_TITLE) do
+    quoted[#quoted + 1] = '"' .. item .. '"'
+    has_id = has_id or item == "thread-id"
+  end
+  if not has_id then
+    quoted[#quoted + 1] = '"thread-id"'
+  end
+  return "tui.terminal_title=[" .. table.concat(quoted, ",") .. "]"
+end
+
+---The launch a terminal buffer started as: a tab's stamp, or an agent's in the
+---registry (its conversation, which follows its TUI).
+---@param buf integer
+---@return string|nil
+local function launch_of(buf)
+  local id = vim.b[buf].claudecode_launch_id
+  if type(id) == "string" and id ~= "" then
+    return id
+  end
+  local registry = package.loaded["claude_agents.agents.registry"]
+  local session = registry and registry.session_for_buf(buf)
+  local term = session and registry.get(session)
+  return term and (term.launch_id or term.target_id or term.session_id) or nil
+end
+
+---A terminal's title changed (`TermRequest`, OSC 0 or 2): a Codex terminal's
+---names the thread its TUI is in.
+---@param buf integer
+---@param data any `TermRequest`'s data: `{ sequence }` (0.11), the sequence itself before.
+function M._on_term_request(buf, data)
+  if vim.b[buf].claudecode_backend ~= "codex" then
+    return
+  end
+  local seq = type(data) == "table" and data.sequence or data
+  local title = type(seq) == "string" and seq:match("^\27%][02];(.*)$") or nil
+  if not title then
+    return
+  end
+  title = title:gsub("\7$", ""):gsub("\27\\$", "")
+  local launch_id = launch_of(buf)
+  if launch_id then
+    require("claude_agents.codex.bridge").title(launch_id, title)
+  end
+end
+
+local watching = false
+
+---Hear Codex terminals' titles, once a Codex process has started.
+function M.watch_titles()
+  if watching then
+    return
+  end
+  watching = pcall(function()
+    local group = vim.api.nvim_create_augroup("ClaudeCodeCodexTitles", { clear = true })
+    vim.api.nvim_create_autocmd("TermRequest", {
+      group = group,
+      callback = function(ev)
+        M._on_term_request(ev.buf, ev.data)
+      end,
+    })
+  end)
+end
+
+---A tab's TUI moved to another thread: a toggle reopens that one.
+---@param tab integer
+---@param id string
+function M.note_tab_thread(tab, id)
+  if type(tab) == "number" and codex().is_thread_id(id) then
+    tab_ids[tab] = id
+  end
+end
 
 ---Read which thread a command line names, in Claude's words or Codex's own
 ---`resume <id>` / `fork <id>`.
@@ -139,6 +287,11 @@ function M.build(cmd_args, ctx)
 
   local socket = server.socket_path()
   local cmd = { codex().config().cmd, "resume", thread_id, "--remote", shell_word("unix://" .. socket) }
+  local title = title_override(args.rest, parts and parts.args)
+  if title then
+    cmd[#cmd + 1] = "-c"
+    cmd[#cmd + 1] = shell_word(title)
+  end
   for _, word in ipairs(args.rest) do
     cmd[#cmd + 1] = shell_word(word)
   end

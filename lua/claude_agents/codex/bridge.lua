@@ -10,6 +10,22 @@ local shared = require("claude_agents.backend.bridge")
 M._dispatch = shared.dispatch
 local tracked, unsubscribe, sequence = {}, nil, 0
 
+--- Threads the TUIs made lately (`thread/started` reaches every connection for
+--- `/new`, `/clear` and `/fork`; 0.171), newest last: what a title's id prefix
+--- is resolved against first.
+local recent = {}
+local RECENT_KEPT = 32
+
+---The thread whose id starts with `prefix` among those on disk (a `/resume`
+---announces nothing). Seam for specs.
+---@param prefix string
+---@return string|nil
+M._find_thread = function(prefix)
+  local codex = require("claude_agents.codex")
+  local ok, id = pcall(require("claude_agents.codex.rollouts").find_prefix, codex.home(), prefix)
+  return ok and id or nil
+end
+
 local function each_owner(id, fn)
   local entry = tracked[id]
   for _, owner in pairs(entry and entry.owners or {}) do
@@ -41,11 +57,16 @@ end
 
 local function subscribe(id)
   local entry = tracked[id]
+  entry.unsubscribed = false
   M._server().request("thread/resume", { threadId = id, excludeTurns = true }, function(err, result)
     if tracked[id] ~= entry then
       return
     end
     if err then
+      -- A thread the TUI made with `/new` is written to disk with its first
+      -- turn ("no rollout found" until then); its status changes reach every
+      -- connection, and the next one tries again.
+      entry.unsubscribed = true
       logger.debug("codex", "could not follow thread", id, err)
     elseif type(result) == "table" and type(result.thread) == "table" then
       M.handle("thread/status/changed", { threadId = id, status = result.thread.status })
@@ -76,9 +97,131 @@ local function show_plan(entry, markdown)
   end
 end
 
+---The terminal a launch started, wherever its TUI has taken it since: the owner
+---whose launch it was, or whose thread it now is.
+---@param launch_id string
+---@return table|nil owner
+local function owner_of_launch(launch_id)
+  for thread, entry in pairs(tracked) do
+    for _, owner in pairs(entry.owners) do
+      if owner.root == thread and (owner.launch_id == launch_id or owner.root == launch_id) then
+        return owner
+      end
+    end
+  end
+  return nil
+end
+
+---The thread a title's id prefix names: one a TUI made lately, one followed
+---here, else one on disk.
+---@param prefix string
+---@return string|nil
+local function resolve(prefix)
+  for index = #recent, 1, -1 do
+    if recent[index]:sub(1, #prefix) == prefix then
+      return recent[index]
+    end
+  end
+  for id in pairs(tracked) do
+    if id:sub(1, #prefix) == prefix then
+      return id
+    end
+  end
+  return M._find_thread(prefix)
+end
+
+---Move a terminal onto the thread its TUI switched to, as Claude reports a
+---`/clear`: `SessionStart` with `source = "clear"`, which the status, the agents
+---view (`registry.rekey`) and session persistence follow.
+---@param owner table
+---@param id string
+local function switch(owner, id)
+  local old, key = owner.root, owner.key
+  for thread, entry in pairs(tracked) do
+    if entry.owners[key] == owner then
+      entry.owners[key] = nil
+      if next(entry.owners) == nil then
+        tracked[thread] = nil
+      end
+    end
+  end
+  owner.root, owner.pending = id, nil
+  local existing = tracked[id]
+  tracked[id] = existing or { owners = {} }
+  add_owner(id, key, owner)
+  if not existing then
+    subscribe(id)
+  end
+  if owner.kind == "tab" and owner.tab then
+    pcall(function()
+      require("claude_agents.codex.launch").note_tab_thread(owner.tab, id)
+    end)
+  end
+  dispatch(id, { hook_event_name = "SessionStart", source = "clear" }, owner)
+  if not M.get(old) then
+    -- One this Neovim made and nothing was said in goes, as on a close.
+    pcall(function()
+      require("claude_agents.codex.threads").closed(old)
+    end)
+  end
+end
+
+---What a Codex terminal's title says (`tui.terminal_title` ends in
+---`thread-id`, which the TUI cuts to the id's first 29 characters and `...`;
+---0.171): the thread its TUI is in. A different one is followed.
+---@param launch_id string The launch the terminal started as.
+---@param title string
+function M.title(launch_id, title)
+  local owner = type(launch_id) == "string" and owner_of_launch(launch_id) or nil
+  if not owner or type(title) ~= "string" then
+    return
+  end
+  local last = (title:match(".*|%s*(.-)%s*$") or title):gsub("^%s+", "")
+  local prefix = last:match("^(%x%x%x%x%x%x%x%x%-[%x%-]*)%.%.%.$")
+    or last:match("^(%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x)$")
+  if not prefix then
+    return
+  end
+  if owner.root:sub(1, #prefix) == prefix then
+    owner.pending = nil
+    return
+  end
+  local id = resolve(prefix)
+  if id then
+    switch(owner, id)
+  else
+    -- The announcement may come after the title: held until it does.
+    owner.pending = prefix
+  end
+end
+
+---A TUI made a thread: remember it, and move a terminal whose title named it
+---before the announcement arrived.
+---@param thread table|nil
+local function thread_started(thread)
+  if type(thread) ~= "table" or type(thread.id) ~= "string" or thread.ephemeral then
+    return
+  end
+  recent[#recent + 1] = thread.id
+  if #recent > RECENT_KEPT then
+    table.remove(recent, 1)
+  end
+  for _, entry in pairs(tracked) do
+    for _, owner in pairs(entry.owners) do
+      if owner.pending and thread.id:sub(1, #owner.pending) == owner.pending then
+        switch(owner, thread.id)
+        return
+      end
+    end
+  end
+end
+
 function M.handle(method, params)
   params = params or {}
-  if method == "claude_agents/connected" then
+  if method == "thread/started" then
+    thread_started(params.thread)
+    return
+  elseif method == "claude_agents/connected" then
     for id in pairs(tracked) do
       subscribe(id)
     end
@@ -100,6 +243,7 @@ function M.handle(method, params)
   end
   if method == "turn/started" then
     entry.waiting = false
+    entry.active = true
     each_owner(id, function(owner)
       if id == owner.root then
         dispatch(id, { hook_event_name = "UserPromptSubmit" }, owner)
@@ -141,6 +285,21 @@ function M.handle(method, params)
     end
   elseif method == "thread/status/changed" then
     local status = type(params.status) == "table" and params.status or {}
+    if entry.unsubscribed then
+      subscribe(id)
+    end
+    -- A turn this connection heard no `turn/started` for (it followed the
+    -- thread after the turn began) is a turn all the same.
+    if status.type == "active" and not entry.active then
+      entry.active = true
+      each_owner(id, function(owner)
+        if id == owner.root then
+          dispatch(id, { hook_event_name = "UserPromptSubmit" }, owner)
+        end
+      end)
+    elseif status.type ~= nil and status.type ~= "active" then
+      entry.active = false
+    end
     local waiting = false
     for _, flag in ipairs(status.activeFlags or {}) do
       waiting = waiting or flag == "waitingOnApproval" or flag == "waitingOnUserInput"
@@ -180,6 +339,7 @@ function M.handle(method, params)
     end
   elseif method == "turn/completed" then
     entry.waiting = false
+    entry.active = false
     entry.items = nil
     local status = (params.turn or {}).status
     each_owner(id, function(owner)
@@ -205,8 +365,13 @@ function M.track(id, info)
   local existing = tracked[id]
   tracked[id] = existing or { owners = {} }
   sequence = sequence + 1
+  local key = info.agent_key and ("agent:" .. info.agent_key) or ("tab:" .. tostring(info.tab))
   local owner = {
     root = id,
+    -- The thread the launch opened: what its terminal is wound down by, after
+    -- its TUI moved to another (`root`).
+    launch_id = id,
+    key = key,
     tab = info.tab,
     agent_key = info.agent_key,
     cwd = info.cwd,
@@ -214,7 +379,6 @@ function M.track(id, info)
     instance = info.instance,
     sequence = sequence,
   }
-  local key = info.agent_key and ("agent:" .. info.agent_key) or ("tab:" .. tostring(info.tab))
   add_owner(id, key, owner)
   if not unsubscribe then
     unsubscribe = M._server().listen(M.handle)
@@ -245,7 +409,7 @@ function M.untrack(id, opts)
       elseif opts and opts.instance then
         matches = owner.instance == opts.instance
       end
-      if owner.root == id and matches then
+      if (owner.root == id or owner.launch_id == id) and matches then
         entry.owners[key] = nil
       end
     end
@@ -272,7 +436,7 @@ function M.get(id)
 end
 
 function M._reset()
-  tracked, sequence = {}, 0
+  tracked, sequence, recent = {}, 0, {}
   if unsubscribe then
     unsubscribe()
     unsubscribe = nil
