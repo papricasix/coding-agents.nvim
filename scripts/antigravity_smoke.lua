@@ -158,6 +158,8 @@ local function model_reply(raw_body)
   if n == 1 then
     return call("write_file", { Path = tui_file, Content = "return 1\n" })
   elseif n == 2 then
+    return call("run_command", { CommandLine = "sleep 1", WaitMsBeforeAsync = 200, toolSummary = "Bg sleep" })
+  elseif n == 3 then
     return call("run_command", { CommandLine = "sleep 30", WaitMsBeforeAsync = 60000, toolSummary = "Long sleep" })
   end
   return sse({ { text = "Done." } })
@@ -627,10 +629,22 @@ wait_for("the write, once allowed", function()
   return uv.fs_stat(tui_file) ~= nil
 end)
 
--- The command asks too; allowed, it runs on and the tab is busy again.
-wait_for("waiting at the command's prompt", function()
+-- The background command asks too; allowed, it backgrounds and the next command asks.
+wait_for("waiting at the background command's prompt", function()
   local last = events[#events]
   return tab_status() == "waiting" and last.hook_event_name == "PermissionRequest" and last.tool_name == "Bash"
+end)
+local bg_tool_id = events[#events] and events[#events].tool_use_id
+pause(500)
+keys("\r")
+
+-- The long command asks too; allowed, it runs on and the tab is busy again.
+wait_for("waiting at the command's prompt", function()
+  local last = events[#events]
+  return tab_status() == "waiting"
+    and last.hook_event_name == "PermissionRequest"
+    and last.tool_name == "Bash"
+    and last.tool_use_id ~= bg_tool_id
 end)
 pause(500)
 keys("\r")
@@ -688,7 +702,22 @@ if not tui_stats or tui_stats.added ~= 1 or not cancelled or cancelled.status ~=
       .. vim.json.encode(cancelled and { status = cancelled.status } or {})
   )
 end
-step("The store counted the write and shows the cancelled command as interrupted")
+local bg_rows = subagents.rows(tui_row.path, { live = false })
+local bg_row = nil
+for _, row in ipairs(bg_rows) do
+  if row.kind == "shell" then
+    bg_row = row
+    break
+  end
+end
+if not bg_row or not bg_row.output_path or not uv.fs_stat(bg_row.output_path) then
+  die("the store's Tasks pane did not record the background command with its log: " .. vim.json.encode(bg_rows))
+end
+step(
+  "The store counted the write, shows the cancelled command as interrupted, and recorded the background command in Tasks ("
+    .. bg_row.state
+    .. ")"
+)
 
 --------------------------------------------------------------------------------
 -- 3. An agent's name and fork mode, typed into its TUI by the bridge

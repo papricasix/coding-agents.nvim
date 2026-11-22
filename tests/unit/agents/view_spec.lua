@@ -1154,6 +1154,58 @@ describe("agents_view", function()
         expect(found.ga ~= nil).to_be_true()
         expect(found.gi ~= nil).to_be_true()
       end)
+
+      it("shows Forking… for a fork-mode launch and falls back to the original after FORK_WAIT_MS", function()
+        local shown_ids, warnings = {}, {}
+        local deferred_fn, deferred_ms
+        local registry = package.loaded["claude_agents.agents.registry"]
+        local orig_show = registry.show
+        local orig_notify = vim.notify
+        local orig_defer = vim.defer_fn
+        registry.launch = function(id, launch_opts)
+          launches[#launches + 1] = { id = id, opts = launch_opts }
+          local term = {
+            session_id = id,
+            backend = "antigravity",
+            forking = true,
+            bufnr = vim.api.nvim_create_buf(false, true),
+          }
+          live[id] = true
+          terminals[id] = term
+          return term
+        end
+        registry.show = function(id, win)
+          shown_ids[#shown_ids + 1] = id
+          return orig_show(id, win)
+        end
+        vim.notify = function(msg, level)
+          warnings[#warnings + 1] = { msg = msg, level = level }
+        end
+        vim.defer_fn = function(fn, ms)
+          if ms == agents_view.FORK_WAIT_MS then
+            deferred_fn, deferred_ms = fn, ms
+          else
+            return orig_defer(fn, ms)
+          end
+        end
+        local ok, err = pcall(function()
+          open_view()
+          agents_view.resume_as("aaa", "API key")
+          expect(center_lines():find("Forking…", 1, true) ~= nil).to_be_true()
+          expect(deferred_ms).to_be(agents_view.FORK_WAIT_MS)
+          expect(#warnings).to_be(0)
+          local before_wait = #shown_ids
+          deferred_fn()
+          expect(#shown_ids).to_be(before_wait + 1)
+          expect(shown_ids[#shown_ids]).to_be("aaa")
+          expect(#warnings).to_be(1)
+          expect(warnings[1].msg:find("did not fork", 1, true) ~= nil).to_be_true()
+        end)
+        vim.defer_fn = orig_defer
+        vim.notify = orig_notify
+        registry.show = orig_show
+        assert(ok, err)
+      end)
     end)
 
     it("draws more of the activity feed as it is scrolled, down to the store's cap", function()

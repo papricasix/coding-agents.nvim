@@ -357,6 +357,7 @@ require("claude_agents").setup({
   session_persistence = "external",
   terminal = { provider = "native" },
   diff_opts = { provider = "native" },
+  live_cursor = { enabled = true, mode = "preview" },
   agents = { enabled = true },
   -- Settings that differ from what the home's config and the trusted project
   -- would give (approval never, workspace-write, the model's default effort).
@@ -382,6 +383,13 @@ open_files.open = function(request, asker)
     opened_by_codex = true
   end
   return original_open(request, asker)
+end
+local live_cursor = require("claude_agents.live_cursor")
+local seen_diff_preview = nil
+local orig_show_diff = live_cursor.show_diff
+live_cursor.show_diff = function(file, new_text, old_text)
+  seen_diff_preview = { file = file, new_text = new_text, old_text = old_text }
+  return orig_show_diff(file, new_text, old_text)
 end
 local bridge = require("claude_agents.codex.bridge")
 local codex = require("claude_agents.codex")
@@ -507,7 +515,11 @@ if mode == "fake" then
   bridge._dispatch = function(event, ...)
     if event.hook_event_name == "SessionStart" and event.session_id ~= existing then
       made = event.session_id
-    elseif made and event.session_id == made and event.hook_event_name == "Stop" then
+    elseif
+      made
+      and event.session_id == made
+      and (event.hook_event_name == "Stop" or event.hook_event_name == "StopFailure")
+    then
       made_done = true
     end
     return dispatch(event, ...)
@@ -517,10 +529,12 @@ if mode == "fake" then
     wait(15000, function()
       return made ~= nil
     end)
-    type_prompt(term.bufnr, "smoke profile new thread prompt: reply ok")
-    wait(30000, function()
-      return made_done
-    end)
+    if made then
+      type_prompt(term.bufnr, "smoke profile new thread prompt: reply ok")
+      wait(30000, function()
+        return made_done
+      end)
+    end
   end
   bridge._dispatch = dispatch
   local made_settings
@@ -547,6 +561,53 @@ if mode == "fake" then
   end
   if vim.api.nvim_tabpage_is_valid(resume_tab) and #vim.api.nvim_list_tabpages() > 1 then
     vim.api.nvim_set_current_tabpage(resume_tab)
+    vim.cmd("tabclose")
+  end
+
+  -- Also verify a fresh tab launched under a profile (`thread/start` path).
+  vim.cmd("tabnew")
+  local profile_tab = vim.api.nvim_get_current_tabpage()
+  terminal.launch_profile("smoke model")
+  local pt_thread = cx_launch.tab_session(profile_tab)
+  local pt_buf = terminal.get_active_terminal_bufnr()
+  check("a fresh tab launched under a profile created a thread", codex.is_thread_id(pt_thread), pt_thread)
+  if pt_buf and pt_thread then
+    local pt_done = false
+    local pt_dispatch = bridge._dispatch
+    bridge._dispatch = function(event, ...)
+      if
+        event.session_id == pt_thread and (event.hook_event_name == "Stop" or event.hook_event_name == "StopFailure")
+      then
+        pt_done = true
+      end
+      return pt_dispatch(event, ...)
+    end
+    wait(8000, function()
+      return table.concat(vim.api.nvim_buf_get_lines(pt_buf, 0, -1, false), "\n"):find("Ask Codex", 1, true) ~= nil
+    end)
+    type_prompt(pt_buf, "smoke profile tab start prompt: reply ok")
+    wait(30000, function()
+      return pt_done
+    end)
+    bridge._dispatch = pt_dispatch
+    local pt_settings
+    wait(5000, function()
+      pt_settings = turn_settings(pt_thread)
+      return pt_settings ~= nil
+    end)
+    check(
+      "a fresh tab launched under a profile runs with its effort, approval and sandbox",
+      pt_settings == PROFILE_SETTINGS,
+      tostring(pt_settings)
+    )
+    pcall(vim.fn.jobstop, vim.b[pt_buf].terminal_job_id)
+    wait(5000, function()
+      return bridge.get(pt_thread) == nil
+    end)
+    server.request_sync("thread/delete", { threadId = pt_thread })
+  end
+  if vim.api.nvim_tabpage_is_valid(profile_tab) and #vim.api.nvim_list_tabpages() > 1 then
+    vim.api.nvim_set_current_tabpage(profile_tab)
     vim.cmd("tabclose")
   end
 end
@@ -642,6 +703,21 @@ check(
   "the bridge reported busy, tools and completion",
   trail.UserPromptSubmit and trail.PreToolUse and trail.PostToolUse and trail.Stop
 )
+if mode == "fake" then
+  wait(1000, function()
+    return seen_diff_preview ~= nil
+  end)
+  check(
+    "live_cursor received old/new text for Codex apply_patch",
+    seen_diff_preview ~= nil
+      and seen_diff_preview.file == project .. "/a.txt"
+      and type(seen_diff_preview.old_text) == "string"
+      and vim.trim(seen_diff_preview.old_text) == "hello"
+      and type(seen_diff_preview.new_text) == "string"
+      and vim.trim(seen_diff_preview.new_text) == "hello codex",
+    vim.inspect(seen_diff_preview)
+  )
+end
 local store = require("claude_agents.agents.codex_store")
 local listed = store.list(project)
 local found = false
@@ -813,6 +889,31 @@ check(
   back and bridge.get(thread) and bridge.get(thread).tab == tab,
   not back and screen(tab_buf) or nil
 )
+if mode == "fake" then
+  type_prompt(tab_buf, "/clear")
+  local cleared = wait(15000, function()
+    local now = cx_launch.tab_session(tab)
+    return now ~= nil and now ~= thread and now ~= fresh
+  end)
+  local clear_thread = cx_launch.tab_session(tab)
+  check(
+    "/clear in the TUI moves the tab onto a new thread",
+    cleared and bridge.get(clear_thread) and bridge.get(clear_thread).tab == tab,
+    not cleared and screen(tab_buf) or nil
+  )
+  local back2 = false
+  if cleared then
+    type_prompt(tab_buf, "/resume " .. thread)
+    back2 = wait(15000, function()
+      return cx_launch.tab_session(tab) == thread
+    end)
+  end
+  check(
+    "/resume <thread> moves the tab back after /clear",
+    cleared and back2 and bridge.get(thread) and bridge.get(thread).tab == tab,
+    not (cleared and back2) and screen(tab_buf) or nil
+  )
+end
 
 -- 3c. A thread that asks before its edits: the tab waits at the prompt and is
 -- busy again once the approved edit's result is in.
