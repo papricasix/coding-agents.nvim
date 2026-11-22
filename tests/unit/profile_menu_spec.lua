@@ -60,14 +60,25 @@ describe("profile_menu", function()
   end)
 
   describe("render", function()
-    it("offers every profile under its key, with what an API one costs", function()
-      local lines = menu.render(profiles.list(), {})
+    it("offers every profile under its key, with Claude Code on built-ins and cost on API", function()
+      local lines, marks = menu.render(profiles.list(), {})
       local sub = line_of(lines, "subscription")
       local api = line_of(lines, "API key")
-      expect(sub:find("s  subscription", 1, true) ~= nil).to_be_true()
-      expect(api:find("a  API key", 1, true) ~= nil).to_be_true()
+      expect(sub:find("s  Claude Code (subscription)", 1, true) ~= nil).to_be_true()
+      expect(api:find("a  Claude Code (API key)", 1, true) ~= nil).to_be_true()
       expect(api:find("$", 1, true) ~= nil).to_be_true()
       expect(sub:find("$", 1, true)).to_be(nil)
+      -- Built-in Claude labels already name Claude, so the trailer does not repeat it.
+      expect(sub:find("Claude Code", sub:find("Claude Code", 1, true) + 1, true)).to_be(nil)
+      -- Highlight spans the full displayed label.
+      local sub_mark
+      for _, mark in ipairs(marks) do
+        if mark.row == 1 and mark.hl == "Normal" then
+          sub_mark = mark
+        end
+      end
+      expect(sub_mark ~= nil).to_be_true()
+      expect(sub_mark.end_col - sub_mark.col).to_be(#"Claude Code (subscription)")
     end)
 
     it("marks the current profile and adds the caller's word on it", function()
@@ -95,17 +106,32 @@ describe("profile_menu", function()
       expect(by_line[3]).to_be("API key")
     end)
 
-    it('marks non-Claude backends "beta" and leaves Claude unmarked', function()
+    it('marks non-Claude backends "beta" without repeating the backend name when already shown', function()
       local lines = menu.render({
-        { name = "subscription", key = "s", auth = "subscription" },
+        { name = "subscription", label = "Claude Code (subscription)", key = "s", auth = "subscription" },
         { name = "OpenCode", key = "o", backend = "opencode" },
         { name = "Codex", key = "c", backend = "codex", effort = "high" },
         { name = "Antigravity", key = "g", backend = "antigravity" },
       }, {})
       expect(line_of(lines, "subscription"):find("beta", 1, true)).to_be(nil)
-      expect(line_of(lines, "OpenCode"):find("OpenCode · beta", 1, true) ~= nil).to_be_true()
-      expect(line_of(lines, "Codex"):find("Codex · high · beta", 1, true) ~= nil).to_be_true()
-      expect(line_of(lines, "Antigravity"):find("Antigravity · beta", 1, true) ~= nil).to_be_true()
+      local oc = line_of(lines, "OpenCode")
+      expect(oc:find("beta", 1, true) ~= nil).to_be_true()
+      expect(oc:find("OpenCode · beta", 1, true)).to_be(nil)
+      local cx = line_of(lines, "Codex")
+      expect(cx:find("high · beta", 1, true) ~= nil).to_be_true()
+      expect(cx:find("Codex · ", 1, true)).to_be(nil)
+      local ag = line_of(lines, "Antigravity")
+      expect(ag:find("beta", 1, true) ~= nil).to_be_true()
+      expect(ag:find("Antigravity · beta", 1, true)).to_be(nil)
+    end)
+
+    it("names the backend and profile fields in the trailer for custom profiles", function()
+      local lines = menu.render({
+        { name = "work", key = "w", auth = "subscription", model = "opus" },
+        { name = "fast", key = "f", backend = "codex", effort = "low" },
+      }, {})
+      expect(line_of(lines, "work"):find("Claude Code · opus", 1, true) ~= nil).to_be_true()
+      expect(line_of(lines, "fast"):find("Codex · low · beta", 1, true) ~= nil).to_be_true()
     end)
   end)
 

@@ -1046,7 +1046,7 @@ function M.choose_profile()
     notes[current] = "running"
   end
   require("claude_agents.profile_menu").open({
-    title = running and "Switch this Claude to" or "Start Claude as",
+    title = running and "Switch this agent to" or "Start agent as",
     current = current,
     notes = notes,
     on_pick = M.launch_profile,

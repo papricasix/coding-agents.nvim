@@ -35,8 +35,8 @@ local M = {}
 
 --- What exists when the config names no profiles.
 M.BUILTIN = {
-  { name = "subscription", key = "s", auth = "subscription" },
-  { name = "API key", key = "a", auth = "api", keychain = "default" },
+  { name = "subscription", label = "Claude Code (subscription)", key = "s", auth = "subscription" },
+  { name = "API key", label = "Claude Code (API key)", key = "a", auth = "api", keychain = "default" },
 }
 
 --- Added to the built-ins when OpenCode is installed (or is the backend): a
@@ -67,6 +67,7 @@ local CHECK_TTL = 30
 
 ---@class ClaudeCodeProfile
 ---@field name string
+---@field label string|nil Display label in the profile menu; defaults to `name`.
 ---@field key string|nil Single-key accelerator in the profile menu.
 ---@field backend "claude"|"opencode"|"codex"|"antigravity"|nil Which CLI a launch under it runs; nil is Claude.
 ---@field agent string|nil OpenCode or Antigravity: the agent its sessions start with (`build`, `plan`, …).

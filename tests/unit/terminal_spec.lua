@@ -1555,6 +1555,33 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       mock_snacks_provider.open:was_called(0)
     end)
 
+    it("opens the tab profile menu with backend-neutral titles", function()
+      local titles = {}
+      package.loaded["claude_agents.profile_menu"] = {
+        open = function(opts)
+          titles[#titles + 1] = opts.title
+          return true
+        end,
+      }
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.b[buf].terminal_job_id = 7
+      local real_jobwait = vim.fn.jobwait
+      vim.fn.jobwait = function()
+        return { -1 }
+      end
+      local started = false
+      mock_snacks_provider.get_active_bufnr = spy.new(function()
+        return started and buf or nil
+      end)
+      terminal_wrapper.setup({})
+      terminal_wrapper.choose_profile()
+      started = true
+      terminal_wrapper.choose_profile()
+      vim.fn.jobwait = real_jobwait
+      package.loaded["claude_agents.profile_menu"] = nil
+      assert.are.same({ "Start agent as", "Switch this agent to" }, titles)
+    end)
+
     it("makes the profile of a started terminal the tab's", function()
       local buf = vim.api.nvim_create_buf(false, true)
       local started = false

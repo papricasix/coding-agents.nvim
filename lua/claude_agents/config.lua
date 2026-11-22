@@ -545,7 +545,7 @@ function M.validate_profiles(profiles)
         label .. ': keychain, api_key_cmd and workspace are for auth = "api"'
       )
     end
-    for _, field in ipairs({ "model", "args", "workspace", "mark" }) do
+    for _, field in ipairs({ "label", "model", "args", "workspace", "mark" }) do
       if profile[field] ~= nil then
         assert(type(profile[field]) == "string", label .. "." .. field .. " must be a string")
       end

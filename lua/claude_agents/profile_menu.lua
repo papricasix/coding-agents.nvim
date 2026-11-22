@@ -36,29 +36,50 @@ end
 ---@type { win: integer|nil, buf: integer|nil, close: fun()|nil, repaint: fun()|nil }|nil
 local shown = nil
 
+---What a profile row is titled on the left.
+---@param profile ClaudeCodeProfile
+---@return string
+local function display_name(profile)
+  if type(profile.label) == "string" and profile.label ~= "" then
+    return profile.label
+  end
+  return profile.name
+end
+
+---Whether a row's displayed name already identifies its backend.
+---@param text string
+---@param desc ClaudeCodeBackendDescriptor
+---@return boolean
+local function names_backend(text, desc)
+  return text:lower():find(desc.label:lower(), 1, true) ~= nil
+end
+
 ---What a profile's row says after its name.
 ---@param profile ClaudeCodeProfile
 ---@param note string|nil The caller's word on it ("last run", "running").
+---@param shown_name string
 ---@return string text
 ---@return string|nil warn A problem worth its own colour.
-local function trailer(profile, note)
+local function trailer(profile, note, shown_name)
   local parts = {}
   if note and note ~= "" then
     parts[#parts + 1] = note
   end
   local warn
-  local desc = require("claude_agents.backend").get(profile.backend)
-  if desc and desc.other then
-    parts[#parts + 1] = desc.label
+  local desc = require("claude_agents.backend").get(profile.backend or "claude")
+  if desc then
+    if not names_backend(shown_name, desc) then
+      parts[#parts + 1] = desc.name == "claude" and "Claude Code" or desc.label
+    end
     for _, field in ipairs(desc.profile.fields) do
       local value = profile[field.name]
       if type(value) == "string" and value ~= "" then
         parts[#parts + 1] = value
       end
     end
-  end
-  if desc and desc.beta then
-    parts[#parts + 1] = "beta"
+    if desc.beta then
+      parts[#parts + 1] = "beta"
+    end
   end
   if profile.auth == "api" then
     local check = profiles.check_state(profile.name)
@@ -85,25 +106,26 @@ function M.render(list, opts)
   local notes = opts.notes or {}
   local name_width, mark_width = 0, 0
   for _, profile in ipairs(list) do
-    name_width = math.max(name_width, vim.fn.strdisplaywidth(profile.name))
+    name_width = math.max(name_width, vim.fn.strdisplaywidth(display_name(profile)))
     mark_width = math.max(mark_width, vim.fn.strdisplaywidth(profiles.mark(profile)))
   end
 
   local lines, marks, by_line = { "" }, {}, {}
   for _, profile in ipairs(list) do
+    local shown_name = display_name(profile)
     local is_current = opts.current ~= nil and profile.name == opts.current
     local gutter = is_current and (CURRENT_MARK .. " ") or "  "
     local accel = profile.key or " "
-    local name_pad = string.rep(" ", name_width - vim.fn.strdisplaywidth(profile.name))
+    local name_pad = string.rep(" ", name_width - vim.fn.strdisplaywidth(shown_name))
     local mark = profiles.mark(profile)
     local mark_pad = string.rep(" ", mark_width - vim.fn.strdisplaywidth(mark))
-    local note, warn = trailer(profile, notes[profile.name])
+    local note, warn = trailer(profile, notes[profile.name], shown_name)
     local tail = note
     if warn then
       tail = (tail ~= "" and (tail .. " · ") or "") .. warn
     end
 
-    local line = gutter .. accel .. "  " .. profile.name
+    local line = gutter .. accel .. "  " .. shown_name
     local row = #lines
     local accel_at = #gutter
     local name_at = accel_at + #accel + 2
@@ -137,7 +159,7 @@ function M.render(list, opts)
     marks[#marks + 1] = {
       row = row,
       col = name_at,
-      end_col = name_at + #profile.name,
+      end_col = name_at + #shown_name,
       hl = is_current and "ClaudeCodeProfileCurrent" or "Normal",
     }
   end
