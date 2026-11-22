@@ -1,6 +1,6 @@
 # Architecture
 
-The map of the plugin, for reading the code. The repository is claude-agents.nvim and the Lua module `claude_agents` (its former name, `claudecode`, still loads through an alias in `compat.lua`); every path below is under `lua/claude_agents/` unless it says otherwise. [CLAUDE.md](../CLAUDE.md) has the reasoning and the measurements behind each piece.
+The map of the plugin, for reading the code. The repository is claude-agents.nvim and the Lua module `claude_agents` (its former name, `claudecode`, still loads through an alias in `compat.lua`); every path below is under `lua/claude_agents/` unless it says otherwise. [subsystems.md](subsystems.md) has the reasoning and the measurements behind each piece.
 
 ## Three channels
 
@@ -110,7 +110,7 @@ OpenCode service ── HTTP ──▶ opencode/api.lua (sessions, permission re
 
 ## Where to look next
 
-- [CLAUDE.md](../CLAUDE.md): the deep reference, every rule and why it holds.
+- [subsystems.md](subsystems.md): the deep reference, every rule and why it holds.
 - [protocol.md](protocol.md): the wire protocol Claude Code speaks to editors.
 - [DEVELOPMENT.md](../DEVELOPMENT.md): the toolchain and the tests (`mise run all` before a commit).
 

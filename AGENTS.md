@@ -11,7 +11,7 @@
 
 ## Architecture and invariants
 
-`CLAUDE.md` holds the architecture notes and the rules each subsystem depends on. It is not loaded for you. Before changing a subsystem, read its section there (`grep -n '^### ' CLAUDE.md` lists them).
+`docs/subsystems.md` holds the architecture notes and the rules each subsystem depends on. It is not loaded for you. Before changing a subsystem, read its section there (`grep -n '^### ' docs/subsystems.md` lists them).
 
 Native Windows is a supported platform: paths, shells and URIs must work there, or the docs must say they do not.
 
