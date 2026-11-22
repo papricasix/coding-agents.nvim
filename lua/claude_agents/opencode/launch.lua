@@ -108,6 +108,21 @@ end
 ---@field name string|nil A name for a new conversation (agents' `--name`).
 ---@field model { providerID: string, id: string }|nil A model asked for at launch (`:ClaudeCodeSelectModel`); wins over the profile's.
 
+---@param value any
+---@return { providerID: string, id: string }|nil
+local function normalize_model(value)
+  if type(value) == "table" and type(value.providerID) == "string" and type(value.id) == "string" then
+    return value
+  end
+  if type(value) == "string" then
+    local provider, id = value:match("^([^/%s]+)/(.+)$")
+    if provider and id ~= "" then
+      return { providerID = provider, id = id }
+    end
+  end
+  return nil
+end
+
 ---Build an OpenCode launch.
 ---@param cmd_args string|nil Arguments for the TUI.
 ---@param ctx ClaudeCodeOpencodeLaunchContext
@@ -175,10 +190,14 @@ function M.build(cmd_args, ctx)
     pcall(function()
       require("claude_agents.opencode.mcp").register(opencode().canonical(ctx.cwd))
     end)
+    local model = normalize_model(ctx.model) or (parts and parts.model) or nil
+    if type(ctx.effort) == "string" and ctx.effort ~= "" and type(model) == "table" then
+      model = { providerID = model.providerID, id = model.id, variant = ctx.effort }
+    end
     local err = M._sessions.ensure_sync(session_id, {
       directory = opencode().canonical(ctx.cwd),
       title = ctx.name,
-      model = ctx.model or (parts and parts.model) or nil,
+      model = model,
       agent = parts and parts.agent or nil,
       launch = { kind = ctx.for_tab and "tab" or "agent" },
     })

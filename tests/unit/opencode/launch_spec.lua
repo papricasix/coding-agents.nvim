@@ -375,6 +375,21 @@ describe("opencode launch and sessions", function()
       expect(marked[1]).to_be("/proj")
       package.loaded["claude_agents.opencode.dirs"] = nil
     end)
+
+    it("accepts a string provider/model launch override and effort variant over the profile's model", function()
+      require("claude_agents.profiles").setup({
+        profiles = {
+          list = {
+            { name = "oc-haiku", key = "h", backend = "opencode", model = "anthropic/claude-haiku-4-5" },
+          },
+        },
+      })
+      launch.build(nil, ctx({ profile = "oc-haiku", model = "anthropic/claude-sonnet-4-5", effort = "high" }))
+      local create = find("POST", "/api/session")
+      expect(create.opts.body.model.providerID).to_be("anthropic")
+      expect(create.opts.body.model.id).to_be("claude-sonnet-4-5")
+      expect(create.opts.body.model.variant).to_be("high")
+    end)
   end)
 
   describe("status icons", function()

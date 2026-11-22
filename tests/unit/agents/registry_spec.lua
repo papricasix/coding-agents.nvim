@@ -102,6 +102,17 @@ describe("agents.registry", function()
       expect(remembered.abc).to_be("API key")
     end)
 
+    it("forwards one-shot model and effort overrides to terminal.build_launch", function()
+      local seen
+      package.loaded["claude_agents.terminal"].build_launch = function(cmd_args, opts)
+        seen = opts
+        return "claude " .. (cmd_args or ""), {}, { cwd = opts and opts.cwd }, opts and opts.profile
+      end
+      registry.launch("abc", { win = 1000, tab = 1, profile = "API key", model = "sonnet", effort = "high" })
+      expect(seen.model).to_be("sonnet")
+      expect(seen.effort).to_be("high")
+    end)
+
     it("remembers nothing for a plain launch", function()
       local term = registry.launch("abc", { win = 1000, tab = 1 })
       expect(term.profile).to_be(nil)

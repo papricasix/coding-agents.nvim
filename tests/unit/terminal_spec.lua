@@ -1595,5 +1595,30 @@ describe("claude_agents.terminal (wrapper for Snacks.nvim)", function()
       terminal_wrapper.open({}, nil, { profile = "API key" })
       assert.are.equal("API key", require("claude_agents.profiles").of_tab())
     end)
+
+    it("applies one-shot model and effort overrides on Claude launches over a profile's model", function()
+      require("claude_agents.profiles").setup({
+        profiles = {
+          list = {
+            { name = "sub-opus", key = "o", auth = "subscription", model = "opus" },
+          },
+        },
+      })
+      terminal_wrapper.setup({})
+      local cmd = terminal_wrapper.build_launch(nil, { profile = "sub-opus", model = "sonnet", effort = "high" })
+      assert.is_truthy(cmd:find("--model 'sonnet'", 1, true) or cmd:find("--model sonnet", 1, true))
+      assert.is_truthy(cmd:find("--effort 'high'", 1, true) or cmd:find("--effort high", 1, true))
+      assert.is_nil(cmd:find("opus", 1, true))
+
+      -- Explicit --model and --effort in cmd_args still win over the launch override.
+      local explicit = terminal_wrapper.build_launch(
+        "--model haiku --effort low",
+        { profile = "sub-opus", model = "sonnet", effort = "high" }
+      )
+      assert.is_truthy(explicit:find("--model haiku", 1, true))
+      assert.is_truthy(explicit:find("--effort low", 1, true))
+      assert.is_nil(explicit:find("sonnet", 1, true))
+      assert.is_nil(explicit:find("high", 1, true))
+    end)
   end)
 end)

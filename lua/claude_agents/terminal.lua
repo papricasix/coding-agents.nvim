@@ -333,7 +333,7 @@ M._no_proxy_with_loopback = no_proxy_with_loopback
 ---@param instance table? Server instance this launch should talk to. Defaults to
 ---       the current tab's; agents mode passes its own so each agent connects to
 ---       its own server rather than sharing the tab's.
----@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil, fork: boolean|nil }|nil
+---@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil, model: any, effort: string|nil, fork: boolean|nil }|nil
 ---       Which launch profile to run under (`profiles.resolve`: else the one the
 ---       resumed conversation last used, else `profiles.default`); the
 ---       conversation an agent launch names, and what a new one is called —
@@ -395,6 +395,7 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
       session_id = launch and launch.session_id,
       name = launch and launch.name,
       model = launch and launch.model,
+      effort = launch and launch.effort,
       fork = launch and launch.fork,
     })
   end
@@ -440,6 +441,14 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
   local profiles = require("claude_agents.profiles")
   local argv = utils.shell_split(cmd_string)
   local profile = profiles.resolve(launch and launch.profile, argv)
+  if launch and type(launch.model) == "string" and launch.model ~= "" and not utils.has_flag(argv, "--model") then
+    cmd_string = cmd_string .. " --model " .. utils.shell_quote(launch.model)
+    argv = utils.shell_split(cmd_string)
+  end
+  if launch and type(launch.effort) == "string" and launch.effort ~= "" and not utils.has_flag(argv, "--effort") then
+    cmd_string = cmd_string .. " --effort " .. utils.shell_quote(launch.effort)
+    argv = utils.shell_split(cmd_string)
+  end
   local parts = profiles.launch_parts(profile, argv)
   if parts then
     if parts.args ~= "" then
@@ -1138,7 +1147,7 @@ end
 ---the providers hold exactly one terminal per tabpage, and agents mode runs
 ---several in one tab.
 ---@param cmd_args string? Extra arguments (e.g. "--resume <id>").
----@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, session_id: string?, name: string?, fork: boolean? }|nil
+---@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, model: any, effort: string?, session_id: string?, name: string?, fork: boolean? }|nil
 ---@return string cmd_string
 ---@return table env_table
 ---@return table effective_config The resolved terminal config, including the spawn cwd.
@@ -1149,12 +1158,14 @@ function M.build_launch(cmd_args, opts)
   if type(opts.cwd) == "string" and opts.cwd ~= "" then
     effective_config.cwd = vim.fn.expand(opts.cwd)
   end
-  local cmd_string, env_table, profile = get_claude_command_and_env(
-    cmd_args,
-    effective_config,
-    opts.instance,
-    { profile = opts.profile, session_id = opts.session_id, name = opts.name, fork = opts.fork }
-  )
+  local cmd_string, env_table, profile = get_claude_command_and_env(cmd_args, effective_config, opts.instance, {
+    profile = opts.profile,
+    model = opts.model,
+    effort = opts.effort,
+    session_id = opts.session_id,
+    name = opts.name,
+    fork = opts.fork,
+  })
   return cmd_string, env_table, effective_config, profile
 end
 

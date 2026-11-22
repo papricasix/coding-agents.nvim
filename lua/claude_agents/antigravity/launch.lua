@@ -262,9 +262,10 @@ function M.build(cmd_args, ctx)
     cmd[#cmd + 1] = "--model"
     cmd[#cmd + 1] = shell_word(model)
   end
-  if parts and parts.effort and not has_flag(combined_flags, "--effort") then
+  local effort = type(ctx.effort) == "string" and ctx.effort ~= "" and ctx.effort or (parts and parts.effort) or nil
+  if effort and not has_flag(combined_flags, "--effort") then
     cmd[#cmd + 1] = "--effort"
-    cmd[#cmd + 1] = shell_word(parts.effort)
+    cmd[#cmd + 1] = shell_word(effort)
   end
   if parts and parts.mode and not has_flag(combined_flags, "--mode") then
     cmd[#cmd + 1] = "--mode"

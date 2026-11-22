@@ -202,20 +202,22 @@ end
 ---@field user_env table<string, string> The config's `env`.
 ---@field profile string|table|nil The launch profile asked for.
 ---@field name string|nil A name for a new conversation (agents' names).
----@field model string|table|nil A model asked for at launch (`:ClaudeCodeSelectModel`); wins over the profile's.
+---@field model string|table|nil A model asked for at launch (`:ClaudeCodeSelectModel`, `ga`); wins over the profile's.
+---@field effort string|nil An effort asked for at launch (`ga`); wins over the profile's.
 
 local shell_word = utils.shell_word
 
----What a launch asks of its thread: the profile's settings, with a model picked
----at launch winning over the profile's.
+---What a launch asks of its thread: the profile's settings, with a model or
+---effort picked at launch winning over the profile's.
 ---@param parts table|nil `profiles.launch_parts` of a Codex profile.
 ---@param model string|table|nil A model asked for at launch.
+---@param effort string|nil An effort asked for at launch.
 ---@return ClaudeCodeCodexSettings
-local function settings_of(parts, model)
+local function settings_of(parts, model, effort)
   parts = parts or {}
   return {
-    model = type(model) == "string" and model or parts.model,
-    effort = parts.effort,
+    model = (type(model) == "string" and model ~= "") and model or parts.model,
+    effort = (type(effort) == "string" and effort ~= "") and effort or parts.effort,
     approval = parts.approval,
     sandbox = parts.sandbox,
   }
@@ -373,7 +375,7 @@ function M.build(cmd_args, ctx)
 
   -- The conversation it resumes decides its profile, as for Claude.
   local profile, parts = base.profile("codex", ctx.profile, args.target and { "codex", "resume", args.target } or {})
-  local settings = settings_of(parts, ctx.model)
+  local settings = settings_of(parts, ctx.model, ctx.effort)
   local threads = M._threads
 
   local err, thread_id, created_here = thread_for(args, ctx, tab, settings)
@@ -442,14 +444,16 @@ end
 
 ---Create the thread a new agent of the agents view runs, before it launches:
 ---the view keys its agents by conversation id, and Codex picks the id.
----@param opts { cwd: string, name: string|nil, profile: string|nil }
+---@param opts { cwd: string, name: string|nil, profile: string|nil, model: any, effort: string|nil }
 ---@return string|nil err
 ---@return string|nil id
 function M.new_agent_thread(opts)
   local profiles = require("claude_agents.profiles")
   local profile = profiles.resolve(opts.profile, {})
   local parts = profile and profiles.backend(profile) == "codex" and profiles.launch_parts(profile, {}) or nil
-  return M._threads.create_sync(vim.tbl_extend("force", { cwd = opts.cwd, name = opts.name }, settings_of(parts)))
+  return M._threads.create_sync(
+    vim.tbl_extend("force", { cwd = opts.cwd, name = opts.name }, settings_of(parts, opts.model, opts.effort))
+  )
 end
 
 ---A launch's process ended.

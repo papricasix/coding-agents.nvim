@@ -95,7 +95,7 @@ end
 ---@field owns? fun(id: any): boolean Pure: no I/O, no `vim.fn`, fast-context safe. Every CLI but Claude.
 ---@field owns_on_disk (fun(id: any): boolean)|nil For ids shaped like another CLI's: asks the CLI's state.
 ---@field resumable (fun(id: string): boolean|nil)|nil Whether a launch can open the conversation again.
----@field new_agent_id (fun(opts: { cwd: string, name: string|nil, profile: string|nil }): (string|nil, string|nil))|nil `err, id` for a new agents-view conversation.
+---@field new_agent_id (fun(opts: { cwd: string, name: string|nil, profile: string|nil, model: any, effort: string|nil }): (string|nil, string|nil))|nil `err, id` for a new agents-view conversation.
 ---@field agent_args (fun(session_id: string, opts: { resume: boolean, fork: boolean }): (string|nil, string|nil, string|nil, string|nil))|nil `err, flag, target_id, launch_id` for an agent's launch: the arguments naming its conversation, the conversation it opens (a fork's copy), and the id its launch is wound down by when that is not the conversation.
 ---@field names_at_launch boolean|nil A new agent's name goes to the launch (`build`'s `name`).
 ---@field forks_in_tui boolean|nil Fork mode is the launch's to carry out (`build`'s `fork`): the CLI forks a resumed conversation inside its TUI, not through `agent_args`.

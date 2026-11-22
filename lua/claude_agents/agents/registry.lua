@@ -192,7 +192,7 @@ end
 ---Start a Claude for one conversation in the given window.
 ---
 ---@param session_id string Conversation id to name (or resume) this agent with.
----@param opts { win: integer, tab: integer?, cwd: string?, resume: boolean?, focus: boolean?, name: string?, profile: string? }
+---@param opts { win: integer, tab: integer?, cwd: string?, resume: boolean?, focus: boolean?, name: string?, profile: string?, model: any, effort: string? }
 ---       `profile` picks the launch profile; omitted, a resumed conversation goes
 ---       back to the one it last ran under and a new one gets the default.
 ---@return ClaudeCodeAgentTerminal|nil term
@@ -286,6 +286,8 @@ function M.launch(session_id, opts)
     cwd = cwd,
     instance = instance,
     profile = opts.profile,
+    model = opts.model,
+    effort = opts.effort,
     session_id = target_id,
     name = other and desc.names_at_launch and name or nil,
     fork = fork_in_tui or nil,

@@ -144,6 +144,17 @@ describe("launching Antigravity", function()
       assert_contains(cmd, "--mode plan")
     end)
 
+    it("lets a launch effort override win over the profile's effort, while explicit --effort still wins", function()
+      local cmd = launch.build("", ctx({ session_id = "agy_pending_eff", profile = "Neon Plan", effort = "max" }))
+      assert_contains(cmd, "--effort max")
+      assert_not_contains(cmd, "--effort xhigh")
+
+      local explicit =
+        launch.build("--effort low", ctx({ session_id = "agy_pending_eff2", profile = "Neon Plan", effort = "max" }))
+      assert_contains(explicit, "--effort low")
+      assert_not_contains(explicit, "--effort max")
+    end)
+
     it("merges user inline --settings and chains any configured title.command", function()
       user_settings = { title = { type = "command", command = "~/.gemini/my-title.sh" } }
       local cmd, env = launch.build('--settings \'{"colorScheme":"dark"}\'', ctx({ session_id = "agy_pending_2" }))

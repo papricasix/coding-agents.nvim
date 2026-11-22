@@ -301,6 +301,28 @@ describe("launching Codex", function()
         expect(created[1].approval).to_be("on-request")
         expect(created[1].sandbox).to_be("read-only")
       end)
+
+      it("lets one-shot model and effort overrides win over the profile's on build and new_agent_thread", function()
+        local cmd = launch.build("", ctx({ profile = "Codex · careful", model = "gpt-6-astra", effort = "high" }))
+        expect(created[1].model).to_be("gpt-6-astra")
+        expect(created[1].effort).to_be("high")
+        expect(created[1].approval).to_be("on-request")
+        assert_contains(cmd, "-c " .. utils.shell_word('model_reasoning_effort="high"'))
+        assert_not_contains(cmd, EFFORT)
+
+        local err, id = launch.new_agent_thread({
+          cwd = "/proj",
+          name = "override",
+          profile = "Codex · careful",
+          model = "gpt-6-astra",
+          effort = "xhigh",
+        })
+        expect(err).to_be_nil()
+        expect(id).to_be(NEW)
+        expect(created[2].model).to_be("gpt-6-astra")
+        expect(created[2].effort).to_be("xhigh")
+        expect(created[2].sandbox).to_be("read-only")
+      end)
     end)
 
     it("ignores another CLI's profile", function()
