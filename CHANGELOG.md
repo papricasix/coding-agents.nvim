@@ -22,10 +22,18 @@
 - A Codex tab or agent stops showing "waiting" as soon as the edit or command you approved finishes, however quickly you answered the prompt.
 - Codex's task checklist no longer takes over an editor window each time it changes; the plan view shows only a plan-mode plan.
 - Hiding and showing a Codex tab's terminal no longer re-sends its profile's model to the conversation it is running, a blocking request on every toggle; the model a running TUI uses is left to it.
+- Antigravity's reads show in the agents view's Activity and Changes panes, with the lines they covered, and a read of a whole file lets `<CR>` rebuild an edit as the file stood then.
+- An Antigravity command that exits non-zero shows as failed (`✗`) and keeps its output.
+- A bare flag (`m`) on an Antigravity conversation ends when you answer one of its questions, as it does for Claude.
+- After `/rewind` in Antigravity, the agents view leaves out the turn you took back (with Claude's "rewound" rule in Activity), and the live status and cursor follow the turn that replaces it.
+- When an Antigravity subagent waits at a permission prompt, its tab and agent show "waiting" until the prompt is answered or times out; before, they read idle.
+- The plan view shows an Antigravity plan that asks for your feedback, also after Antigravity revises it; walkthroughs and task lists no longer take over an editor window.
+- Rows for Antigravity's own tools (`define_subagent`, `schedule`, `send_message`, …) say what the call was for, and files in its per-conversation scratch folder are drawn as quietly as Claude's scratchpad.
 - The agents view no longer pauses every few seconds over a long Codex history: rollouts are found by walking Codex's sessions folder, re-reading a day only when it changed, instead of globbing the whole tree (a rescan of 3000 rollouts went from ~50 ms to ~16 ms).
 
 ### Added
 
+- Antigravity commands that run on in the background are listed in the agents view's Tasks pane, like Claude's background shells: `<CR>` tails their log, and the row says when they finish (with the exit code) or are killed.
 - Compressed Codex rollouts (`.jsonl.zst`) are listed and read in the agents view when `zstd` is on PATH; without it they are left out and `:checkhealth` says how many.
 - Google Antigravity CLI (`agy`, tested with 1.5.13) as a fourth backend: `backend = "antigravity"`, built-in `Antigravity` profile (shortcut `g`, mark `✦`), profile fields `model`, `effort`, `mode` and `agent`. Nothing is written to `~/.gemini/`: a per-session `--settings` `title` command and the conversation's transcript give the tab's status (busy, waiting at a permission prompt or a question, idle after a turn or a cancel), the live cursor and the plan view, and `/new`, `/fork` and `/resume` in the TUI are followed. The agents view lists Antigravity's conversations with their subagents, counts edits by line, and deletes a conversation unless an Antigravity has it open. `:ClaudeCodeSelectModel` lists `agy models`; `:checkhealth` covers it. An opt-in Antigravity plugin (`:ClaudeCodeAntigravityInstall` / `:ClaudeCodeAntigravityUninstall`) adds `open_files` (notes signed `✦ Antigravity`) and reports each call as it starts, a subagent's included. Diff review, editor context and forking from the agents view are not done yet.
 - Codex as a third backend: profiles, owned app-server, terminals and agents, live status and plans, rollout history in the agents view, subagents, `open_files`, model selection, and health checks. Tested with Codex CLI 0.169.0. Diff review, editor context and per-profile API keys remain deferred.

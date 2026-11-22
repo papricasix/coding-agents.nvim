@@ -603,7 +603,19 @@ local SCRATCHPAD_PATTERN = "[/\\]claude%-?%d*[/\\][^/\\]+[/\\]" .. UUID .. "[/\\
 ---@param path string|nil
 ---@return boolean
 function M.is_scratchpad(path)
-  return type(path) == "string" and path:find(SCRATCHPAD_PATTERN) ~= nil
+  if type(path) ~= "string" then
+    return false
+  end
+  if path:find(SCRATCHPAD_PATTERN) then
+    return true
+  end
+  -- Another CLI's scratch directory (Antigravity's `brain/<id>/scratch/`).
+  for _, desc in ipairs(require("claude_agents.backend").DESCRIPTORS) do
+    if desc.scratch and path:find(desc.scratch) then
+      return true
+    end
+  end
+  return false
 end
 
 ---Locate the transcript directory for a project.
@@ -1315,7 +1327,9 @@ local function settle_shell(sum, line, bare)
   if not task_id then
     return
   end
+  -- Claude Code's `tasks/<id>.output`; Antigravity's task logs end in `.log`.
   local path = line:match("Output is being written to: (.-%.output)")
+    or line:match("Output is being written to: (.-%.log)")
   if path then
     -- Still JSON-escaped: a Windows path has its separators doubled.
     path = path:gsub("\\\\", "\\"):gsub("\\/", "/")
@@ -1821,6 +1835,9 @@ local SENT_KEPT = 64
 ---@type { head: string, also: string|nil }[]
 local REPLY_RESULTS = {
   { head = '{"questions":[', also = '"answers":' },
+  -- Another CLI's store writes the same object with `vim.json.encode`, which
+  -- does not keep key order (Antigravity's answered questions).
+  { head = '{"answers":{', also = '"questions":[' },
   { head = '{"plan":"' },
   {
     head = "\"Error: The user doesn't want to proceed with this tool use.",

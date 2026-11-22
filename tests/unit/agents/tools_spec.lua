@@ -103,6 +103,14 @@ describe("agents.tools", function()
       expect(tools.label("Whatever", { description = "does a thing", other = "x" })).to_be("does a thing")
     end)
 
+    it("reads PascalCase arguments by the same field order", function()
+      -- Antigravity's own tools (`define_subagent`, `schedule`, `send_message`)
+      -- name their arguments `Description`, `Prompt`, `Message`.
+      expect(tools.label("define_subagent", { Name = "writer", Description = "Writes files" })).to_be("Writes files")
+      expect(tools.label("schedule", { Prompt = "check the build", DurationSeconds = 60 })).to_be("check the build")
+      expect(tools.label("send_message", { Message = "status?", Recipient = "abc" })).to_be("status?")
+    end)
+
     it("never comes back empty", function()
       expect(tools.label("Whatever", {})).to_be("Whatever")
       expect(tools.label("mcp__srv__do_thing", {})).to_be("do_thing")

@@ -50,6 +50,16 @@ M.HOOK_HOLD_MS = 40
 --- called cancelled: its last steps are written about when the state changes.
 M.SETTLE_MS = 400
 
+--- How often a running subagent's database is asked whether a call of its
+--- waits at a permission prompt. Nothing the CLI reports says so: the title
+--- command speaks for the launch's own conversation, which stays `idle`.
+M.POLL_MS = 1000
+
+--- A step's status while it waits for the user (`CORTEX_STEP_STATUS_WAITING`
+--- in the `steps` table of `conversations/<id>.db`; measured on 1.5.13, where a
+--- finished step is 3).
+M.WAITING_STATUS = 9
+
 --- Dispatch seam for specs.
 local shared = require("claude_agents.backend.bridge")
 
@@ -90,6 +100,39 @@ M._io = {
     file:close()
     return text
   end,
+  -- The first step of a conversation waiting for the user, from its own
+  -- database (`sqlite3`, read-only; the database is in WAL mode, which
+  -- `-readonly` cannot open). `cb(step_index|nil)` on the main loop.
+  waiting_step = function(conversation_id, cb)
+    local db = require("claude_agents.antigravity").db_path(conversation_id)
+    local uv = vim.uv or vim.loop
+    if not (uv and uv.fs_stat and uv.fs_stat(db)) then
+      cb(nil)
+      return
+    end
+    local cmd = {
+      "sqlite3",
+      "-cmd",
+      ".timeout 1000",
+      "-cmd",
+      "PRAGMA query_only = ON;",
+      db,
+      "SELECT idx FROM steps WHERE status = " .. M.WAITING_STATUS .. " ORDER BY idx LIMIT 1;",
+    }
+    if type(vim.system) == "function" then
+      local ok = pcall(vim.system, cmd, { text = true }, function(res)
+        vim.schedule(function()
+          cb(res.code == 0 and tonumber(vim.trim(res.stdout or "")) or nil)
+        end)
+      end)
+      if not ok then
+        cb(nil)
+      end
+      return
+    end
+    local ok, out = pcall(vim.fn.system, cmd)
+    cb((ok and vim.v.shell_error == 0) and tonumber(vim.trim(out or "")) or nil)
+  end,
 }
 
 --- Active launches by `launch_id`.
@@ -119,10 +162,14 @@ local function dispatch(entry, fields)
   shared.send(M, "antigravity", shared.event("antigravity", root, entry.cwd, nil, fields), entry.tab, entry.agent_key)
 end
 
+---Show a plan that asks for feedback (Claude Code's `ExitPlanMode`
+---counterpart): a write's content when the call is reported, an edit's result
+---once it is folded (`markdown`).
 ---@param entry table
 ---@param norm table A normalized call.
-local function maybe_show_plan(entry, norm)
-  local markdown = norm.is_plan and norm.input.content or nil
+---@param markdown string|nil The plan's text; a write's content when nil.
+local function maybe_show_plan(entry, norm, markdown)
+  markdown = norm.is_plan and (markdown or norm.input.content) or nil
   if entry.kind ~= "tab" or type(markdown) ~= "string" or markdown == "" then
     return
   end
@@ -137,6 +184,18 @@ local function reset_conversation(entry)
   entry.tail_from_turn = false
   entry.calls = {}
   entry.contents = {}
+  -- What `contents` held at each prompt, by its step number: a `/rewind` to
+  -- before that prompt puts the files back as they were then.
+  entry.snapshots = {}
+  -- The highest step number folded from the transcript.
+  entry.last_step = -1
+  -- Subagents this conversation started, by conversation id: `children` the
+  -- ones running (each with the step it waits at, if any), `known` every one,
+  -- so a message sent to one that went idle sets it running again.
+  entry.children = {}
+  entry.known_children = {}
+  -- A subagent reported something since the launch's own turn ended.
+  entry.child_activity = false
   entry.turn_open = false
   entry.question = nil
   entry.hook_queue = {}
@@ -370,18 +429,33 @@ local function dispatch_call(entry, call)
   maybe_show_plan(entry, call.norm)
 end
 
+--- Defined after `tail_transcript`, which a poll reads with.
+local watch_child, unwatch_child
+
 ---Fold one transcript step.
 ---@param entry table
 ---@param step table
 ---@param compact boolean
 local function fold_step(entry, step, compact)
   local idx = tonumber(step.step_index)
+  local rewound = idx ~= nil and idx <= entry.last_step
+  if idx and idx > entry.last_step then
+    entry.last_step = idx
+  end
   if step.type == "USER_INPUT" then
-    -- A new turn: the calls of earlier ones get no result any more.
+    -- A new turn: the calls of earlier ones get no result any more. After a
+    -- `/rewind` the prompt comes again under the step number it had (1.5.13),
+    -- and the retracted turn's calls, numbered from there, are not this one's.
     for step_index in pairs(entry.calls) do
-      if not idx or step_index < idx then
+      if not idx or step_index < idx or rewound then
         entry.calls[step_index] = nil
       end
+    end
+    if idx then
+      if rewound and entry.snapshots[idx] then
+        entry.contents = vim.deepcopy(entry.snapshots[idx])
+      end
+      entry.snapshots[idx] = vim.deepcopy(entry.contents)
     end
     entry.turn_open = true
   elseif step.type == "PLANNER_RESPONSE" then
@@ -393,6 +467,17 @@ local function fold_step(entry, step, compact)
       if not entry.hooks then
         dispatch_call(entry, call)
       end
+      -- More work for a subagent that went idle sets it running again.
+      local to = tc.name == "send_message" and call.norm.input.Recipient or nil
+      if type(to) == "string" and entry.known_children[to] then
+        watch_child(entry, to)
+      end
+    end
+  elseif step.type == "SYSTEM_MESSAGE" then
+    local msg = tools.system_message(step.content)
+    local idle = msg and msg.sender == "system" and msg.content:match("^Subagent ([%x%-]+) has gone idle") or nil
+    if idle then
+      unwatch_child(entry, idle)
     end
   elseif step.type == "GENERIC" then
     local call = idx and entry.calls[idx] or nil
@@ -405,8 +490,15 @@ local function fold_step(entry, step, compact)
     local prev = type(path) == "string" and entry.contents[path] or nil
     local tool_res, text, is_err = tools.result(norm, step, prev)
     call.result, call.prev, call.has_prev = true, prev, true
+    if norm.name == "Task" and type(tool_res) == "table" and type(tool_res.agentId) == "string" then
+      watch_child(entry, tool_res.agentId)
+    end
     if not is_err and type(path) == "string" then
       entry.contents[path] = tools.after_content(norm, prev, text)
+      if norm.is_plan and norm.name == "Edit" then
+        -- The plan as the edit left it, from the record or else the file.
+        maybe_show_plan(entry, norm, entry.contents[path] or M._io.read(path, 0))
+      end
     end
     if entry.question == call.id then
       entry.question = nil
@@ -418,7 +510,9 @@ local function fold_step(entry, step, compact)
         tool_name = norm.name,
         tool_use_id = call.id,
         tool_input = norm.input,
-        tool_response = is_err and { success = false, error = tostring(tool_res) } or tool_res,
+        -- A failed command keeps its output (a table); a refusal or an error is text.
+        tool_response = (is_err and type(tool_res) ~= "table") and { success = false, error = tostring(tool_res) }
+          or tool_res,
       })
     end
   end
@@ -469,6 +563,144 @@ local function tail_transcript(entry)
   for index = first, #steps do
     fold_step(entry, steps[index], compact)
   end
+end
+
+---The call a subagent's step `step_index` is, from the subagent's transcript:
+---the planner step whose calls reach that number.
+---@param entry table
+---@param child_id string
+---@param step_index integer
+---@return table|nil norm
+local function child_call(entry, child_id, step_index)
+  local path = require("claude_agents.antigravity").transcript_path(child_id)
+  local text = path and M._io.read(path, 0) or nil
+  if type(text) ~= "string" then
+    return nil
+  end
+  local compact = path:sub(-21) ~= "transcript_full.jsonl"
+  local found
+  for line in text:gmatch("([^\n]+)") do
+    local step = decode_json(line)
+    local idx = step and tonumber(step.step_index)
+    local calls = step and step.type == "PLANNER_RESPONSE" and type(step.tool_calls) == "table" and step.tool_calls
+    if calls and idx and idx < step_index and calls[step_index - idx] then
+      local tc = calls[step_index - idx]
+      found = tools.call(tc.name, tc.args, entry.cwd, { compact = compact })
+    end
+  end
+  return found
+end
+
+---A subagent's call left its prompt (answered, refused or timed out): the
+---call's `PostToolUse` ends the question, as the asking thread's own would.
+---@param entry table
+---@param child_id string
+---@param child table
+local function end_child_question(entry, child_id, child)
+  local norm = child.norm or {}
+  dispatch(entry, {
+    hook_event_name = "PostToolUse",
+    agent_id = child_id,
+    tool_name = norm.name or "Antigravity",
+    tool_use_id = child_id .. "/step-" .. tostring(child.waiting),
+    tool_input = norm.input or {},
+    tool_response = {},
+  })
+  child.waiting, child.norm = nil, nil
+end
+
+---What one poll found for a subagent: the step it waits at, or nil.
+---@param entry table
+---@param child_id string
+---@param step_index integer|nil
+local function child_waits(entry, child_id, step_index)
+  local child = entry.children[child_id]
+  if not child or child.waiting == step_index then
+    return
+  end
+  if child.waiting then
+    end_child_question(entry, child_id, child)
+  end
+  if not step_index then
+    return
+  end
+  local norm = child_call(entry, child_id, step_index)
+  child.waiting, child.norm = step_index, norm
+  entry.child_activity = true
+  -- The subagent's own thread asked (`agent_id`), as in Claude Code, so only
+  -- its own call ends it.
+  dispatch(entry, {
+    hook_event_name = "PermissionRequest",
+    agent_id = child_id,
+    tool_name = norm and norm.name or "Antigravity",
+    tool_use_id = child_id .. "/step-" .. tostring(step_index),
+    tool_input = norm and norm.input or {},
+  })
+end
+
+---No subagent runs any more: what they did after the launch's own turn ended
+---is over too.
+---@param entry table
+local function settle_children(entry)
+  if next(entry.children) ~= nil or not entry.child_activity then
+    return
+  end
+  entry.child_activity = false
+  if not entry.busy and entry.question == nil and entry.state ~= "working" and entry.state ~= "tool_use" then
+    dispatch(entry, { hook_event_name = "Stop" })
+  end
+end
+
+---Ask every running subagent's database, every `POLL_MS`, for as long as one
+---runs. Each tick reads the launch's transcript first: that is where a
+---subagent going idle is told, and the title command may be saying nothing.
+---@param entry table
+local function poll_children(entry)
+  if entry.polling or next(entry.children) == nil then
+    return
+  end
+  entry.polling = true
+  local generation = entry.generation
+  M._defer(function()
+    entry.polling = false
+    if by_launch[entry.launch_id] ~= entry or entry.generation ~= generation then
+      return
+    end
+    tail_transcript(entry)
+    for child_id in pairs(entry.children) do
+      M._io.waiting_step(child_id, function(step_index)
+        if entry.generation == generation then
+          child_waits(entry, child_id, step_index)
+        end
+      end)
+    end
+    if next(entry.children) ~= nil then
+      poll_children(entry)
+    else
+      settle_children(entry)
+    end
+  end, M.POLL_MS)
+end
+
+---A subagent the conversation started, or sent more work: poll it.
+---@param entry table
+---@param child_id string
+watch_child = function(entry, child_id)
+  entry.known_children[child_id] = true
+  entry.children[child_id] = entry.children[child_id] or {}
+  require("claude_agents.antigravity").remember_id(child_id)
+  poll_children(entry)
+end
+
+---A subagent went idle: its prompt, if one was up, is over.
+---@param entry table
+---@param child_id string
+unwatch_child = function(entry, child_id)
+  local child = entry.children[child_id]
+  if child and child.waiting then
+    end_child_question(entry, child_id, child)
+  end
+  entry.children[child_id] = nil
 end
 
 ---A prompt is up: say which call it is about.

@@ -25,23 +25,7 @@ local function root_of(id)
   return base.root_of(locations, id)
 end
 
-local function percent_decode(str)
-  return (str:gsub("%%(%x%x)", function(hex)
-    return string.char(tonumber(hex, 16))
-  end))
-end
-
----Convert a `file://` URI into a local filesystem path (handling both Unix
----`file:///path` and Windows `file:///C:/path` URIs).
----@param uri string|nil
----@return string|nil
-local function uri_to_path(uri)
-  if type(uri) ~= "string" or uri == "" then
-    return nil
-  end
-  local path = uri:gsub("^file:///([A-Za-z]:)", "%1"):gsub("^file://", "")
-  return percent_decode(path)
-end
+local uri_to_path = tools.uri_to_path
 
 ---Parse `workspace_uris` JSON array column into filesystem paths.
 ---@param raw string|nil
@@ -303,29 +287,7 @@ local function note_ts(store, ts)
   return value
 end
 
----Parse an Antigravity `[Message]` envelope inside a `SYSTEM_MESSAGE` step.
----@param content string|nil
----@return { timestamp: string|nil, sender: string, content: string }|nil
-local function parse_system_message(content)
-  if type(content) ~= "string" then
-    return nil
-  end
-  local body = content:match("<SYSTEM_MESSAGE>%s*\n(.-)\n?</SYSTEM_MESSAGE>%s*$")
-  if not body then
-    return nil
-  end
-  local msg_ts, sender, text =
-    body:match("^%[Message%]%s+timestamp=(%S+)%s+sender=(%S+)%s+priority=%S+%s+content=(.*)$")
-  if not sender then
-    sender = body:match("^%[Message%][^\n]-sender=(%S+)")
-    msg_ts = body:match("^%[Message%][^\n]-timestamp=(%S+)")
-    text = body:match("^%[Message%][^\n]-content=(.*)$")
-  end
-  if not sender then
-    return nil
-  end
-  return { timestamp = msg_ts, sender = sender, content = text or "" }
-end
+local parse_system_message = tools.system_message
 
 local function note_child(store, child_id, call_id, input, timestamp)
   if type(child_id) ~= "string" or child_id == "" then
@@ -370,10 +332,39 @@ local function close_pending(store)
   emit_message(store, "user", { { type = "text", text = marker } }, at)
 end
 
+---What a prompt continues from, and what the conversation knew of its files
+---before it: a `/rewind` to before that prompt goes back to both.
+---@param store table
+---@param idx integer
+---@param rewound boolean The prompt repeats a step number already seen.
+---@return string parent
+local function prompt_parent(store, idx, rewound)
+  local earlier = rewound and store.prompts[idx] or nil
+  if not earlier then
+    -- The first prompt names a parent too: a rewind to it is recognised by a
+    -- later prompt naming the same one (`transcript` ignores a prompt with none).
+    return store.parent or ("start-" .. store.id)
+  end
+  -- `/rewind` (1.5.13) keeps every line and appends the prompt again under the
+  -- step number it had. Claude Code's transcripts record a rewind the same way
+  -- — the retracted lines stay, and the next prompt continues from where the
+  -- retracted one did — so naming that prompt's parent is what lets the fold
+  -- leave the retracted turn out. Calls still out in it get no result.
+  store.pending_by_step = {}
+  store.file_contents = vim.deepcopy(earlier.contents)
+  for step_index in pairs(store.prompts) do
+    if step_index > idx then
+      store.prompts[step_index] = nil
+    end
+  end
+  return earlier.parent
+end
+
 local function fold(store, step)
   local ts = step.created_at
   local idx = tonumber(step.step_index) or store.records
   store.records = store.records + 1
+  local rewound = idx <= (store.last_step or -1)
 
   if idx > (store.last_step or -1) then
     store.last_step = idx
@@ -382,10 +373,12 @@ local function fold(store, step)
   if step.type == "USER_INPUT" then
     close_pending(store)
     local prompt = tools.strip_user_request(step.content)
-    local key = "user-" .. tostring(idx)
+    local parent = prompt_parent(store, idx, rewound)
+    local key = "user-" .. tostring(idx) .. "-" .. tostring(store.records)
+    store.prompts[idx] = { parent = parent, contents = vim.deepcopy(store.file_contents) }
     emit_message(store, "user", { { type = "text", text = prompt } }, ts, {
       uuid = key,
-      parentUuid = store.parent,
+      parentUuid = parent,
       origin = { kind = "human" },
     })
     store.parent = key
@@ -402,7 +395,21 @@ local function fold(store, step)
     if not msg then
       return
     end
-    if msg.sender == "system" then
+    local ended = tools.task_end(msg.sender, msg.content)
+    if ended then
+      -- A background command ended (or was killed): Claude Code's notification,
+      -- naming the call and the log the Tasks pane tails.
+      local task = store.bg_tasks[ended.id] or {}
+      base.shell_notification(store, {
+        task_id = ended.id,
+        tool_use_id = task.tool_id,
+        output_file = task.path,
+        status = ended.status,
+        exit_code = ended.exit_code,
+        description = task.description,
+      }, ts)
+      note_ts(store, ts)
+    elseif msg.sender == "system" then
       local idle_child = msg.content:match("^Subagent ([%x%-]+) has gone idle")
       if idle_child then
         local note_iso = (epoch(ts) >= epoch(msg.timestamp)) and ts or msg.timestamp
@@ -468,6 +475,9 @@ local function fold(store, step)
       return
     end
     store.pending_by_step[idx] = nil
+    -- Dated by when it came back, as Claude Code dates a result: an answer to a
+    -- question is the user's reply at that moment.
+    ts = tools.completed_at(step) or ts
     local norm = pending.norm
     local path = norm.input and norm.input.file_path
     local prev = type(path) == "string" and store.file_contents[path] or nil
@@ -477,6 +487,11 @@ local function fold(store, step)
     end
     if norm.name == "Task" and type(tool_res) == "table" and type(tool_res.agentId) == "string" then
       note_child(store, tool_res.agentId, pending.id, norm.input, pending.ts or ts)
+    end
+    if type(tool_res) == "table" and type(tool_res.backgroundTaskId) == "string" then
+      local task = tools.background_task(tools.strip_result_timestamps(step.content)) or {}
+      store.bg_tasks[tool_res.backgroundTaskId] =
+        { tool_id = pending.id, path = task.path, description = norm.input and norm.input.description }
     end
     emit_message(
       store,
@@ -541,6 +556,9 @@ function M.refresh(id, cb)
       parts = {},
       pending_by_step = {},
       file_contents = {},
+      prompts = {},
+      -- Background commands by task id: the call, log and description their end names.
+      bg_tasks = {},
       records = 0,
       gen = store and store.gen + 1 or 1,
       ino = st and st.ino or 0,

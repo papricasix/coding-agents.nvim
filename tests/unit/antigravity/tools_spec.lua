@@ -72,7 +72,7 @@ describe("Antigravity tool normalization", function()
     expect(read.input.limit).to_be(6)
   end)
 
-  it("detects user-facing Markdown artifacts as plans", function()
+  it("takes a Markdown artifact that asks for feedback as a plan, written or edited", function()
     local plan = tools.call("write_file", {
       Path = "/brain/id/implementation_plan.md",
       Content = "# Plan\n",
@@ -80,12 +80,126 @@ describe("Antigravity tool normalization", function()
     }, "/proj")
     assert.is_true(plan.is_plan)
 
+    local edited = tools.call("edit_file", {
+      Path = "/brain/id/implementation_plan.md",
+      Target = "# Plan",
+      Replacement = "# Plan, revised",
+      ArtifactMetadata = { UserFacing = true, RequestFeedback = true, Summary = "Plan" },
+    }, "/proj")
+    assert.is_true(edited.is_plan)
+
+    -- Shown to the user, but asking nothing: not a plan waiting for an answer.
+    local walkthrough = tools.call("write_file", {
+      Path = "/brain/id/walkthrough.md",
+      Content = "# Done\n",
+      ArtifactMetadata = { UserFacing = true, RequestFeedback = false, Summary = "Walkthrough" },
+    }, "/proj")
+    assert.is_false(walkthrough.is_plan)
+
     local hidden = tools.call("write_file", {
       Path = "/brain/id/internal.md",
       Content = "# Note\n",
       ArtifactMetadata = { UserFacing = false, RequestFeedback = false, Summary = "Note" },
     }, "/proj")
     assert.is_false(hidden.is_plan)
+  end)
+
+  it("answers a read in Claude's Read shape, the window it covered included", function()
+    local read = tools.call("read_file", { Path = "/work/project/a.lua" }, "/work/project")
+    local whole, text, is_err = tools.result(read, {
+      status = "DONE",
+      content = "Created At: 2026-11-22T00:26:04+01:00\nCompleted At: 2026-11-22T00:26:04+01:00\n"
+        .. "Showing lines 1-3 of 3\n1: l1\n2: l2\n3: l3",
+    })
+    assert.is_false(is_err)
+    assert_contains(text, "Showing lines 1-3 of 3")
+    expect(whole.type).to_be("text")
+    expect(whole.file.filePath).to_be("/work/project/a.lua")
+    expect(whole.file.content).to_be("l1\nl2\nl3\n")
+    expect(whole.file.startLine).to_be(1)
+    expect(whole.file.numLines).to_be(3)
+    expect(whole.file.totalLines).to_be(3)
+
+    local window = tools.result(
+      tools.call("read_file", { Path = "/work/project/a.lua", StartLine = 2, EndLine = 2 }, "/work/project"),
+      { status = "DONE", content = "Showing lines 2-2 of 3\n2: l2" }
+    )
+    expect(window.file.startLine).to_be(2)
+    expect(window.file.numLines).to_be(1)
+    expect(window.file.totalLines).to_be(3)
+    expect(window.file.content).to_be("l2\n")
+  end)
+
+  it("takes a command that exited non-zero as failed, keeping its output", function()
+    local cmd = tools.call("run_command", { CommandLine = "exit 3", toolSummary = "Fail" }, "/work/project")
+    local res, text, is_err = tools.result(cmd, {
+      status = "DONE",
+      content = "Command exited with code 3.\n\nCommand output:\nout\r\nerr\r\n",
+    })
+    assert.is_true(is_err)
+    expect(res.stdout).to_be("out\r\nerr\r\n")
+    assert_contains(text, "exited with code 3")
+
+    local ok_res, _, ok_err = tools.result(cmd, {
+      status = "DONE",
+      content = "Command exited with code 0.\n\nNo output from the command.",
+    })
+    assert.is_false(ok_err)
+    expect(ok_res.stdout).to_be("")
+  end)
+
+  it("answers a command that went to the background as Claude's background launch", function()
+    local cmd =
+      tools.call("run_command", { CommandLine = "echo early; sleep 30", toolSummary = "Long" }, "/work/project")
+    local res, text, is_err = tools.result(cmd, {
+      status = "RUNNING",
+      content = "Created At: 2026-11-22T01:03:08+01:00\n"
+        .. "Tool is running as a background task with task id: 9aeb5f78-90bd-4005-80f4-383025cb6566/task-14\n"
+        .. "Task Description: echo early; sleep 30\n"
+        .. "Task logs are available at: file:///home/dev/.gemini/antigravity-cli/brain/9aeb5f78-90bd-4005-80f4-383025cb6566/.system_generated/tasks/task-14.log\n"
+        .. "Log output:\nearly\r\n",
+    })
+    assert.is_false(is_err)
+    expect(res.backgroundTaskId).to_be("task-14")
+    expect(res.stdout).to_be("early\r\n")
+    expect(text).to_be(
+      "Command running in background with ID: task-14. Output is being written to: "
+        .. "/home/dev/.gemini/antigravity-cli/brain/9aeb5f78-90bd-4005-80f4-383025cb6566/.system_generated/tasks/task-14.log"
+    )
+  end)
+
+  it("answers questions in Claude's AskUserQuestion shape", function()
+    local ask = tools.call("ask_question", {
+      questions = {
+        { question = "First pick?", options = { "Alpha", "Beta" } },
+        { question = "Second pick?", options = { "Gamma", "Delta" } },
+      },
+    }, "/work/project")
+    local res, text, is_err = tools.result(ask, { status = "DONE", content = "A1: Alpha\nA2: Gamma" })
+    assert.is_false(is_err)
+    expect(text).to_be("A1: Alpha\nA2: Gamma")
+    expect(res.questions[2].question).to_be("Second pick?")
+    expect(res.answers["First pick?"]).to_be("Alpha")
+    expect(res.answers["Second pick?"]).to_be("Gamma")
+    -- Nothing answered (skipped): the CLI's text as it is.
+    expect(tools.result(ask, { status = "DONE", content = "The user skipped the questions." })).to_be(
+      "The user skipped the questions."
+    )
+  end)
+
+  it("dates a call's result by when it completed, in UTC", function()
+    expect(tools.completed_at({
+      created_at = "2026-11-21T23:29:00Z",
+      content = "Created At: 2026-11-22T00:29:00+01:00\nCompleted At: 2026-11-22T00:29:03+01:00\n"
+        .. "Created At: 2026-11-22T00:29:00+01:00\nCompleted At: 2026-11-22T00:29:03+01:00\nA1: Alpha",
+    })).to_be("2026-11-21T23:29:03Z")
+    expect(
+      tools.completed_at({ created_at = "2026-11-21T23:29:00Z", content = "Completed At: 2026-11-21T18:29:05-05:00\n" })
+    ).to_be("2026-11-21T23:29:05Z")
+    -- A background task's step has no completion: its creation stands.
+    expect(
+      tools.completed_at({ created_at = "2026-11-21T23:26:04Z", content = "Created At: 2026-11-22T00:26:04+01:00\n" })
+    ).to_be("2026-11-21T23:26:04Z")
   end)
 
   it("builds structured patches and parses subagent results and user envelopes", function()

@@ -117,6 +117,39 @@ function M.task_notification(store, task_id, status, ts, label, duration_ms)
   })
 end
 
+---Append the `<task-notification>` Claude Code writes when a background command
+---ends: the task, the call that started it, its output file, its status
+---(`completed`, `failed`, `killed`) and the summary that carries the exit code.
+---@param store table
+---@param fields { task_id: string, tool_use_id: string|nil, output_file: string|nil, status: string, exit_code: integer|nil, description: string|nil }
+---@param ts string|nil
+function M.shell_notification(store, fields, ts)
+  local what = 'Background command "' .. (fields.description or fields.task_id) .. '"'
+  local summary
+  if fields.status == "killed" then
+    summary = what .. " was stopped"
+  elseif fields.status == "failed" then
+    summary = what .. " failed with exit code " .. tostring(fields.exit_code or 1)
+  else
+    summary = what .. " completed" .. (fields.exit_code and (" (exit code " .. fields.exit_code .. ")") or "")
+  end
+  M.write(store, {
+    type = "queue-operation",
+    operation = "enqueue",
+    timestamp = ts,
+    content = "<task-notification><task-id>"
+      .. fields.task_id
+      .. "</task-id>"
+      .. (fields.tool_use_id and ("<tool-use-id>" .. fields.tool_use_id .. "</tool-use-id>") or "")
+      .. (fields.output_file and ("<output-file>" .. fields.output_file .. "</output-file>") or "")
+      .. "<status>"
+      .. fields.status
+      .. "</status><summary>"
+      .. summary
+      .. "</summary></task-notification>",
+  })
+end
+
 ---`is_path`, `path`, `child_path` for a store's scheme, and `id_of` when its
 ---ids fit one character class (OpenCode's does not and keeps its own).
 ---@param mod table The store, with `PREFIX`.

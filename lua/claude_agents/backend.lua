@@ -88,6 +88,7 @@ end
 ---@field icons_key string|nil The `status` option drawing its conversations (`<name>_icons`).
 ---@field newline string|nil What its prompt takes as a newline (sent as typed keys); nil for Claude's `\` + Enter.
 ---@field term_patterns string[] Lua patterns of its executable in a terminal buffer's name.
+---@field scratch string|nil Lua pattern of a file in the scratch directory it gives a conversation (drawn like Claude's scratchpad).
 ---@field profile { fields: ClaudeCodeProfileField[], unset: string|nil } The profile fields it takes, in display order; `unset`: what a profile setting none of them runs on.
 ---@field argv { flags: string[]|nil, subcommands: string[]|nil, id: (fun(value: any): boolean)|nil }|nil How a command line names its conversation: a flag's value or a subcommand's argument, accepted when `id` (default `owns`) says so.
 ---@field owns? fun(id: any): boolean Pure: no I/O, no `vim.fn`, fast-context safe. Every CLI but Claude.
@@ -220,6 +221,9 @@ M.DESCRIPTORS = {
     article = "an",
     install = "Install the Antigravity CLI (`agy`)",
     term_patterns = { "antigravity", "[:/%s]agy%f[%W]" },
+    -- Each conversation gets `brain/<id>/scratch/` (1.5.13); the artifacts
+    -- beside it (plans, walkthroughs) are for the user to read.
+    scratch = "[/\\]antigravity%-cli[/\\]brain[/\\]%x+%-%x+%-%x+%-%x+%-%x+[/\\]scratch[/\\][^/\\]",
     -- Its ids are shaped like Claude's, so the flag alone says whose they are.
     argv = { flags = { "--conversation" }, id = uuid_shaped },
     profile = {

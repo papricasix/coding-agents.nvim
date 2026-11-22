@@ -122,6 +122,186 @@ function M.extract_read_content(text)
   return table.concat(out, "\n") .. "\n"
 end
 
+---A `read_file` result in Claude Code's `Read` shape (`file.startLine`,
+---`numLines`, `totalLines`, `content`): what the agents view draws a read row
+---from, highlights the read window by, and — for a read of the whole file —
+---anchors a reconstruction on. The CLI answers "Showing lines S-E of T" then one
+---"N: text" line per line read (1.5.13); a "Partial read" anchors nothing.
+---@param text string|nil The result, timestamps stripped.
+---@param file_path string|nil
+---@return table|nil
+function M.read_result(text, file_path)
+  if type(text) ~= "string" or type(file_path) ~= "string" then
+    return nil
+  end
+  local s, e, total = text:match("lines (%d+)%-(%d+) of (%d+)")
+  if not s then
+    return nil
+  end
+  local lines = {}
+  local body = text:match("lines %d+%-%d+ of %d+[^\n]*\n(.*)$") or ""
+  for line in (body .. "\n"):gmatch("(.-)\n") do
+    local content = line:match("^%d+: ?(.*)$")
+    if content ~= nil then
+      lines[#lines + 1] = content
+    end
+  end
+  local start_line = tonumber(s)
+  return {
+    filePath = file_path,
+    content = #lines > 0 and (table.concat(lines, "\n") .. "\n") or "",
+    startLine = start_line,
+    numLines = math.max(tonumber(e) - start_line + 1, 0),
+    totalLines = tonumber(total),
+    truncatedByTokenCap = text:find("Partial read", 1, true) ~= nil or nil,
+  }
+end
+
+---Answers to `ask_question` in Claude Code's `AskUserQuestion` shape, which is
+---also what makes an answer count as the user's reply (a bare flag settles on
+---it). The CLI answers one "A<n>: <answer>" line per question (1.5.13); a
+---written-in answer may run over several lines.
+---@param questions table|nil The call's questions.
+---@param text string|nil The result, timestamps stripped.
+---@return table<string, string>|nil answers By question text; nil when none is answered.
+function M.question_answers(questions, text)
+  if type(questions) ~= "table" or type(text) ~= "string" then
+    return nil
+  end
+  local answers, current, found = {}, nil, false
+  for line in (text .. "\n"):gmatch("(.-)\n") do
+    local n, answer = line:match("^A(%d+): ?(.*)$")
+    local question = n and questions[tonumber(n)]
+    if type(question) == "table" and type(question.question) == "string" then
+      current = question.question
+      answers[current] = answer
+      found = true
+    elseif n then
+      current = nil
+    elseif current then
+      answers[current] = answers[current] .. "\n" .. line
+    end
+  end
+  if not found then
+    return nil
+  end
+  for key, value in pairs(answers) do
+    answers[key] = value:gsub("\n+$", "")
+  end
+  return answers
+end
+
+---When a call's result came back, as UTC ISO-8601: the step's last
+---"Completed At:" line (local time with its offset), else its `created_at` —
+---which is when the call started (1.5.13), so an answer would date to the
+---question. Claude Code dates a result line by when it arrived.
+---@param step table A `GENERIC` step.
+---@return string|nil
+function M.completed_at(step)
+  if type(step) ~= "table" then
+    return nil
+  end
+  local content = type(step.content) == "string" and step.content or ""
+  local last
+  for stamp in content:gmatch("Completed At: (%S+)") do
+    last = stamp
+  end
+  local y, mo, d, h, mi, s, sign, oh, om = (last or ""):match(
+    "^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)%.?%d*([%+%-])(%d%d):?(%d%d)$"
+  )
+  if not y then
+    return step.created_at
+  end
+  local transcript = require("claude_agents.agents.transcript")
+  local local_time =
+    transcript._civil_to_epoch(tonumber(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(s))
+  local offset = (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "-" and -1 or 1)
+  return os.date("!%Y-%m-%dT%H:%M:%SZ", local_time - offset)
+end
+
+---The `[Message]` envelope of a `SYSTEM_MESSAGE` step: who sent it (`system`,
+---a conversation, a background task `<conversation>/task-<n>`), when, and what.
+---@param content string|nil
+---@return { timestamp: string|nil, sender: string, content: string }|nil
+function M.system_message(content)
+  if type(content) ~= "string" then
+    return nil
+  end
+  local body = content:match("<SYSTEM_MESSAGE>%s*\n(.-)\n?</SYSTEM_MESSAGE>%s*$")
+  if not body then
+    return nil
+  end
+  local msg_ts, sender, text =
+    body:match("^%[Message%]%s+timestamp=(%S+)%s+sender=(%S+)%s+priority=%S+%s+content=(.*)$")
+  if not sender then
+    sender = body:match("^%[Message%][^\n]-sender=(%S+)")
+    msg_ts = body:match("^%[Message%][^\n]-timestamp=(%S+)")
+    text = body:match("^%[Message%][^\n]-content=(.*)$")
+  end
+  if not sender then
+    return nil
+  end
+  return { timestamp = msg_ts, sender = sender, content = text or "" }
+end
+
+---A local path from a `file://` URI: Unix `file:///path` and Windows
+---`file:///C:/path`, percent-escapes undone.
+---@param uri string|nil
+---@return string|nil
+function M.uri_to_path(uri)
+  if type(uri) ~= "string" or uri == "" then
+    return nil
+  end
+  local path = uri:gsub("^file:///([A-Za-z]:)", "%1"):gsub("^file://", "")
+  return (path:gsub("%%(%x%x)", function(hex)
+    return string.char(tonumber(hex, 16))
+  end))
+end
+
+---A command that outlived its `WaitMsBeforeAsync` and runs on in the
+---background. Its result step is written once, `status: RUNNING` (1.5.13):
+---"Tool is running as a background task with task id: <conversation>/task-<n>",
+---"Task logs are available at: file://…/tasks/task-<n>.log", and, when it had
+---printed something, "Log output:" with it.
+---@param text string|nil The result, timestamps stripped.
+---@return { id: string, path: string|nil, output: string }|nil id: `task-<n>`, unique within the conversation.
+function M.background_task(text)
+  if type(text) ~= "string" then
+    return nil
+  end
+  local full = text:match("running as a background task with task id: (%S+)")
+  if not full then
+    return nil
+  end
+  return {
+    id = full:match("([^/]+)$"),
+    path = M.uri_to_path(text:match("Task logs are available at: (%S+)")),
+    output = text:match("\nLog output:\n(.*)$") or "",
+  }
+end
+
+---How a background task ended, from the message the CLI sends the
+---conversation (sender `<conversation>/task-<n>`; 1.5.13): "finished with
+---result:" and the command's exit, or "was canceled with result:" when it was
+---killed (`manage_task` `kill`).
+---@param sender string|nil
+---@param content string|nil
+---@return { id: string, status: "completed"|"failed"|"killed", exit_code: integer|nil }|nil
+function M.task_end(sender, content)
+  local id = type(sender) == "string" and sender:match("^[^/]+/(task%-%d+)$") or nil
+  if not id or type(content) ~= "string" then
+    return nil
+  end
+  if content:find(" was canceled with result:", 1, true) then
+    return { id = id, status = "killed" }
+  end
+  if not content:find(" finished with result:", 1, true) then
+    return nil
+  end
+  local code = tonumber(content:match("Command exited with code (%-?%d+)"))
+  return { id = id, status = (code and code ~= 0) and "failed" or "completed", exit_code = code }
+end
+
 ---Parse `"starting at line N"` from Antigravity's `edit_file` result text.
 ---@param content string|nil
 ---@return integer|nil
@@ -250,17 +430,20 @@ function M.strip_result_timestamps(content)
   return cleaned
 end
 
----Whether a `write_file` call creates a user-facing Markdown artifact (e.g. a
----plan or report).
+---Whether a call writes or edits a Markdown artifact that asks for the user's
+---feedback (`ArtifactMetadata.RequestFeedback`): a plan waiting for an answer,
+---the counterpart of Claude Code's `ExitPlanMode`. The turn then ends in
+---`reviewing`. Artifacts that ask nothing (a walkthrough, a task list) are not
+---plans.
 ---@param raw_name string|nil
 ---@param args table
 ---@return boolean
 function M.is_plan_artifact(raw_name, args)
-  if raw_name ~= "write_file" or type(args) ~= "table" then
+  if (raw_name ~= "write_file" and raw_name ~= "edit_file") or type(args) ~= "table" then
     return false
   end
   local meta = args.ArtifactMetadata
-  if type(meta) ~= "table" or meta.UserFacing == false then
+  if type(meta) ~= "table" or meta.RequestFeedback ~= true or meta.UserFacing == false then
     return false
   end
   return type(args.Path) == "string" and args.Path:lower():sub(-3) == ".md"
@@ -411,13 +594,45 @@ function M.result(normalized, result_step, prev_content)
     },
       text,
       false
+  elseif normalized.name == "Read" then
+    local file = M.read_result(text, input.file_path)
+    if file then
+      return { type = "text", file = file }, text, false
+    end
   elseif normalized.name == "Bash" then
-    local output = text:match("Command output:\n(.*)$") or text
+    local task = result_step and result_step.status == "RUNNING" and M.background_task(text) or nil
+    if task then
+      -- Claude Code's background launch: the task id, and the sentence naming
+      -- where its output goes, which is how the agents view finds the file.
+      return {
+        stdout = task.output,
+        stderr = "",
+        interrupted = false,
+        backgroundTaskId = task.id,
+      },
+        "Command running in background with ID: "
+          .. task.id
+          .. "."
+          .. (task.path and (" Output is being written to: " .. task.path) or ""),
+        false
+    end
+    local output = text:match("Command output:\n(.*)$")
+    if not output then
+      output = text:find("No output from the command", 1, true) and "" or text
+    end
+    -- A command that exits non-zero is a failed call, as in Claude Code's own
+    -- transcripts; its output stays (the CLI marks the step `DONE` either way).
+    local code = tonumber(text:match("Command exited with code (%-?%d+)"))
     return {
       stdout = output,
       stderr = "",
       interrupted = false,
-    }, text, false
+    }, text, code ~= nil and code ~= 0
+  elseif normalized.name == "AskUserQuestion" then
+    local answers = M.question_answers(input.questions, text)
+    if answers then
+      return { questions = input.questions, answers = answers }, text, false
+    end
   elseif normalized.name == "Task" then
     local sub = M.parse_subagent_result(raw_content)
     if sub then

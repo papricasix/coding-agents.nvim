@@ -292,6 +292,192 @@ describe("Antigravity live event bridge", function()
     end)
   end)
 
+  describe("what the audit runs recorded (tui-audit)", function()
+    local function audit(marker)
+      local data = fixture("tui-audit")
+      for cid, steps in pairs(data.transcripts) do
+        if steps[1].content:find(marker, 1, true) then
+          return cid, steps
+        end
+      end
+    end
+
+    local function title(cid, state, at)
+      bridge.ingest_title(_G.json_encode({ conversation_id = cid, agent_state = state }), 1, "", LAUNCH, at)
+    end
+
+    it("reports a command that exited non-zero with its output", function()
+      local cid, steps = audit("PARENT_A")
+      serve(cid, steps, 10)
+      title(cid, "working", 1)
+      local post = events("PostToolUse")
+      local failed = post[#post]
+      expect(failed.tool_use_id).to_be("step-9")
+      assert_contains(failed.tool_response.stdout, "out")
+    end)
+
+    it("reports a command that went to the background as launched there", function()
+      local cid, steps = audit("PARENT_A")
+      serve(cid, steps, 13)
+      title(cid, "working", 1)
+      local post = events("PostToolUse")
+      local launched = post[#post]
+      expect(launched.tool_use_id).to_be("step-12")
+      expect(launched.tool_response.backgroundTaskId).to_be("task-12")
+    end)
+
+    it("reports the calls of the turn after a /rewind, against the files as the rewind left them", function()
+      local cid, steps = audit("PARENT_R1")
+      -- Both turns as they ran (steps 0-10), then the rewind to before the
+      -- second: its prompt again at step 4, and this time a call at step 6 —
+      -- the number the retracted turn's write to r2.lua had.
+      serve(cid, steps, 4)
+      title(cid, "working", 1)
+      title(cid, "idle", 2)
+      run_timers()
+      serve(cid, steps, 11)
+      title(cid, "working", 3)
+      title(cid, "idle", 4)
+      run_timers()
+      local again = vim.deepcopy(steps)
+      again[13] = {
+        step_index = 5,
+        type = "PLANNER_RESPONSE",
+        status = "DONE",
+        created_at = "2026-11-21T23:33:40Z",
+        tool_calls = {
+          { name = "write_file", args = { Path = "/work/project/r1.lua", Content = "uno\n", Overwrite = true } },
+        },
+      }
+      serve(cid, again, 13)
+      title(cid, "working", 5)
+
+      local writes = {}
+      for _, event in ipairs(events("PreToolUse")) do
+        if event.tool_use_id == "step-6" then
+          writes[#writes + 1] = event
+        end
+      end
+      expect(#writes).to_be(2)
+      -- r1.lua holds what the first turn wrote: the rewind undid the edit to "ONE".
+      expect(writes[2].tool_input.file_path).to_be("/work/project/r1.lua")
+      expect(writes[2].write_before).to_be("one\n")
+    end)
+
+    it("reports a subagent's permission prompt as the subagent's, and its end", function()
+      local cid, steps = audit("PARENT_B")
+      local child, child_steps = audit("CHILD_B")
+      -- What the subagent's own database says each poll: its write waits at
+      -- step 2 (status 9), then no longer does.
+      local waiting = { 2, nil }
+      local polls = 0
+      bridge._io.waiting_step = function(id, cb)
+        expect(id).to_be(child)
+        polls = polls + 1
+        cb(waiting[polls])
+      end
+      files[transcript_file(child)] = _G.json_encode(child_steps[1]) .. "\n" .. _G.json_encode(child_steps[2]) .. "\n"
+
+      -- The parent starts the subagent and ends its turn (steps 0-6).
+      serve(cid, steps, 7)
+      title(cid, "working", 1)
+      title(cid, "idle", 2)
+      run_timers(clock + bridge.SETTLE_MS)
+      local ended = trace()
+      expect(ended[#ended]).to_be("Stop")
+
+      -- First poll: the subagent waits at its write.
+      run_timers(clock + bridge.POLL_MS)
+      local asked = events("PermissionRequest")
+      expect(#asked).to_be(1)
+      expect(asked[1].agent_id).to_be(child)
+      expect(asked[1].session_id).to_be(cid)
+      expect(asked[1].tool_name).to_be("Write")
+      expect(asked[1].tool_use_id).to_be(child .. "/step-2")
+      expect(asked[1].tool_input.file_path).to_be("/work/project/child.lua")
+
+      -- Second poll: answered (or timed out): the call has moved on.
+      run_timers(clock + bridge.POLL_MS)
+      local post = events("PostToolUse")
+      expect(post[#post].agent_id).to_be(child)
+      expect(post[#post].tool_use_id).to_be(child .. "/step-2")
+
+      -- The parent hears the subagent went idle: polling stops, and the work
+      -- the subagent did after the turn's end is over.
+      serve(cid, steps, 8)
+      run_timers(clock + bridge.POLL_MS)
+      local before = polls
+      run_timers(clock + 10 * bridge.POLL_MS)
+      expect(polls).to_be(before)
+      local words = trace()
+      expect(words[#words]).to_be("Stop")
+    end)
+
+    it("shows a plan that asks for feedback when it is written and when it is edited, and nothing else", function()
+      local cid = "33333333-3333-4333-8333-333333333333"
+      local plan_path = "/home/dev/.gemini/antigravity-cli/brain/" .. cid .. "/implementation_plan.md"
+      local feedback = { RequestFeedback = true, UserFacing = true, Summary = "Plan" }
+      local steps = {
+        { step_index = 0, type = "USER_INPUT", status = "DONE", content = "plan it" },
+        {
+          step_index = 1,
+          type = "PLANNER_RESPONSE",
+          status = "DONE",
+          tool_calls = {
+            {
+              name = "write_file",
+              args = { Path = plan_path, Content = "# Plan\n\n1. First step\n", ArtifactMetadata = feedback },
+            },
+          },
+        },
+        { step_index = 2, type = "GENERIC", status = "DONE", content = "Created file." },
+        {
+          step_index = 3,
+          type = "PLANNER_RESPONSE",
+          status = "DONE",
+          tool_calls = {
+            {
+              name = "edit_file",
+              args = {
+                Path = plan_path,
+                Target = "1. First step",
+                Replacement = "1. First step, revised",
+                ArtifactMetadata = feedback,
+              },
+            },
+          },
+        },
+        {
+          step_index = 4,
+          type = "GENERIC",
+          status = "DONE",
+          content = "Made 1 replacement in " .. plan_path .. " starting at line 3 (+1/-1 lines).",
+        },
+        {
+          step_index = 5,
+          type = "PLANNER_RESPONSE",
+          status = "DONE",
+          tool_calls = {
+            {
+              name = "write_file",
+              args = {
+                Path = "/home/dev/.gemini/antigravity-cli/brain/" .. cid .. "/walkthrough.md",
+                Content = "# Walkthrough\n",
+                ArtifactMetadata = { RequestFeedback = false, UserFacing = true, Summary = "Done" },
+              },
+            },
+          },
+        },
+        { step_index = 6, type = "GENERIC", status = "DONE", content = "Created file." },
+      }
+      serve(cid, steps, #steps)
+      title(cid, "working", 1)
+      expect(#plans).to_be(2)
+      assert_contains(plans[1].md, "1. First step\n")
+      assert_contains(plans[2].md, "1. First step, revised")
+    end)
+  end)
+
   describe("with the bundled plugin's hooks", function()
     it("reports each call once, from the hooks, and still names the prompt's call", function()
       replay(fixture("tui-prompts-hooks"))

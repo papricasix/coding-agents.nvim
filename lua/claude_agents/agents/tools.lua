@@ -93,6 +93,7 @@ local FALLBACK_FIELDS = {
   "name",
   "path",
   "skill",
+  "message",
 }
 
 --- How much of a summary is worth keeping. The pane shortens it again to the
@@ -119,7 +120,9 @@ end
 ---@return string|nil
 local function first_of(input, fields)
   for _, field in ipairs(fields) do
-    local text = oneline(input[field])
+    -- Some CLIs name their arguments in PascalCase (Antigravity's `Description`,
+    -- `Prompt`, `Message`).
+    local text = oneline(input[field]) or oneline(input[field:sub(1, 1):upper() .. field:sub(2)])
     if text then
       return text
     end

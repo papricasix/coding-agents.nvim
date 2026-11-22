@@ -456,6 +456,15 @@ describe("agents.transcript", function()
       end
     end)
 
+    it("knows Antigravity's scratch folder, but not its artifacts", function()
+      -- `agy` 1.5.13 gives each conversation `brain/<id>/scratch/`.
+      expect(transcript.is_scratchpad("/home/me/.gemini/antigravity-cli/brain/" .. ID .. "/scratch/probe.py")).to_be_true()
+      expect(transcript.is_scratchpad("C:\\Users\\me\\.gemini\\antigravity-cli\\brain\\" .. ID .. "\\scratch\\a.txt")).to_be_true()
+      -- A plan or walkthrough is what the user reads, like Claude's plan files.
+      expect(transcript.is_scratchpad("/home/me/.gemini/antigravity-cli/brain/" .. ID .. "/implementation_plan.md")).to_be_false()
+      expect(transcript.is_scratchpad("/home/me/proj/brain/" .. ID .. "/scratch/a.txt")).to_be_false()
+    end)
+
     it("does not take a project folder that happens to be called scratchpad", function()
       -- Measured in a real store: a project with its own `scratchpad/` directory,
       -- written to 110 times. The session segment is what tells it apart.

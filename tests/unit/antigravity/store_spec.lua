@@ -650,6 +650,96 @@ describe("Antigravity virtual transcript store", function()
       expect(sum.last_reply_ts > 0).to_be_true()
     end)
 
+    ---The conversation of `tui-audit.json` whose first prompt carries `marker`.
+    local function audit(marker)
+      local data = fixture("tui-audit")
+      for cid, steps in pairs(data.transcripts) do
+        if steps[1].content:find(marker, 1, true) then
+          return cid, steps
+        end
+      end
+    end
+
+    it("draws reads as read rows with the lines they covered", function()
+      local cid, steps = audit("PARENT_A")
+      serve(cid, steps)
+      index_row(cid, { step_count = #steps })
+      local reads = {}
+      for _, event in ipairs(fold(cid).events) do
+        if event.kind == "read" then
+          reads[#reads + 1] = event
+        end
+      end
+      expect(#reads).to_be(2)
+      expect(reads[1].path).to_be("/work/project/a.lua")
+      expect(reads[1].start_line).to_be(1)
+      expect(reads[1].num_lines).to_be(3)
+      expect(reads[2].start_line).to_be(2)
+      expect(reads[2].num_lines).to_be(1)
+
+      -- A read of the whole file is the file at that moment: an anchor for
+      -- rebuilding what each edit found, as a Claude read is.
+      local hist
+      transcript.file_history(store.path(cid), "/work/project/a.lua", function(h)
+        hist = h
+      end)
+      expect(hist.read_anchor.content).to_be("l1\nl2\nl3\n")
+    end)
+
+    it("draws a command that exited non-zero as failed", function()
+      local cid, steps = audit("PARENT_A")
+      serve(cid, steps)
+      index_row(cid, { step_count = #steps })
+      local calls = by_tool_id(fold(cid))
+      expect(calls["step-9"].status).to_be("error")
+    end)
+
+    it("lists a background command as a Tasks shell, and ends it when it finishes or is killed", function()
+      local cid, steps = audit("PARENT_A")
+      serve(cid, steps)
+      index_row(cid, { step_count = #steps })
+      local sum = fold(cid)
+      local logs = "/home/dev/.gemini/antigravity-cli/brain/" .. cid .. "/.system_generated/tasks/"
+      local finished, killed = sum.tasks["task-12"], sum.tasks["task-14"]
+      expect(finished.task_type).to_be("shell")
+      expect(finished.tool_id).to_be("step-12")
+      expect(finished.output_path).to_be(logs .. "task-12.log")
+      expect(finished.description).to_be("Background")
+      expect(killed.output_path).to_be(logs .. "task-14.log")
+      expect(sum.task_notes["task-12"].status).to_be("completed")
+      expect(sum.task_notes["task-12"].exit_code).to_be(0)
+      expect(sum.task_notes["task-12"].tool_use_id).to_be("step-12")
+      expect(sum.task_notes["task-14"].status).to_be("killed")
+      -- The call itself returned at once: done, not running for the task's life.
+      expect(by_tool_id(sum)["step-12"].status).to_be("done")
+    end)
+
+    it("settles a bare flag when a question is answered, at the moment it was answered", function()
+      local cid, steps = audit("PARENT_B")
+      serve(cid, steps)
+      index_row(cid, { step_count = #steps })
+      -- Asked at 23:29:00, answered at 23:29:03 (the prompt was at 23:27:59).
+      expect(fold(cid).last_reply_ts).to_be(transcript._iso_to_epoch("2026-11-21T23:29:03Z"))
+    end)
+
+    it("leaves out the turn a /rewind took back", function()
+      local cid, steps = audit("PARENT_R1")
+      serve(cid, steps)
+      index_row(cid, { step_count = 6 })
+      local sum = fold(cid)
+      -- The second turn created r2.lua and edited r1.lua; the rewind took both back.
+      expect(sum.files["/work/project/r2.lua"]).to_be_nil()
+      expect(sum.files["/work/project/r1.lua"].added).to_be(1)
+      expect(sum.files["/work/project/r1.lua"].removed).to_be(0)
+      local rule
+      for _, event in ipairs(sum.events) do
+        if event.kind == "rewind" then
+          rule = event
+        end
+      end
+      expect(rule ~= nil).to_be_true()
+    end)
+
     it("lists a subagent under its conversation and a nested agy as a conversation of its own", function()
       local data = fixture("hooks-subagent")
       local parent, child, nested
