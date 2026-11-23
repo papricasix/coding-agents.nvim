@@ -33,6 +33,7 @@ local sink = stream:sub(-5) == ":sink"
 if sink then
   stream = stream:sub(1, -6)
 end
+local tail_mode = stream:sub(1, 5) == "tail:"
 local frame_ms = tonumber(argv[2]) or 250
 local lines_running = tonumber(argv[3]) or 20
 local lines_kept = tonumber(argv[4]) or 40
@@ -66,18 +67,20 @@ local id = ("%d-%.0f"):format(uv.os_getpid(), uv.hrtime())
 
 local src = uv.new_pipe(false)
 local dst
-if not sink and uv.guess_handle(1) == "pipe" then
-  dst = uv.new_pipe(false)
-  if not dst:open(1) then
-    dst = nil
+if not tail_mode then
+  if not sink and uv.guess_handle(1) == "pipe" then
+    dst = uv.new_pipe(false)
+    if not dst:open(1) then
+      dst = nil
+    end
   end
-end
-if not src:open(0) then
-  -- Not a pipe after all (the wrappers only start us on one): copy and leave.
-  while true do
-    local data = uv.fs_read(0, 65536, -1)
-    if not data or data == "" or (not sink and not uv.fs_write(1, data, -1)) then
-      os.exit(0)
+  if not src:open(0) then
+    -- Not a pipe after all (the wrappers only start us on one): copy and leave.
+    while true do
+      local data = uv.fs_read(0, 65536, -1)
+      if not data or data == "" or (not sink and not uv.fs_write(1, data, -1)) then
+        os.exit(0)
+      end
     end
   end
 end
@@ -273,24 +276,139 @@ local function on_read(err, data)
   end
 end
 
+local function resolve_fd_info(fd)
+  local ok_ffi, ffi = pcall(require, "ffi")
+  local os_name = jit and jit.os or ""
+  local path = nil
+  local append = false
+  if ok_ffi then
+    pcall(ffi.cdef, "int fcntl(int fd, int cmd, ...);")
+    local flags = ffi.C.fcntl(fd, 3) -- F_GETFL = 3 on macOS and Linux
+    if flags >= 0 then
+      local o_append = os_name == "OSX" and 0x0008 or 0x0400
+      append = math.floor(flags / o_append) % 2 == 1
+    end
+  end
+  if os_name == "OSX" and ok_ffi then
+    local buf = ffi.new("char[1024]")
+    if ffi.C.fcntl(fd, 50, buf) == 0 then -- F_GETPATH = 50 on macOS
+      path = ffi.string(buf)
+    end
+  else
+    path = uv.fs_readlink("/proc/self/fd/" .. tostring(fd))
+  end
+  pcall(uv.fs_close, fd)
+  if type(path) ~= "string" or path == "" or path:sub(1, 1) ~= "/" or path == "/dev/null" then
+    return nil, false
+  end
+  return path, append
+end
+
+local function send_hello()
+  local cwd = uv.cwd()
+  notify({
+    ev = "hello",
+    id = id,
+    name = name,
+    args = args,
+    stream = stream,
+    session = os.getenv("CLAUDE_CODE_SESSION_ID") or os.getenv("ANTIGRAVITY_CONVERSATION_ID") or "",
+    agent = os.getenv("CODING_AGENTS_AGENT_ID") or "",
+    tab = tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0,
+    cwd = cwd,
+    at = now(),
+    pid = uv.os_getpid(),
+  })
+end
+
+if tail_mode then
+  -- Read-only file tailing: resolve fd 8's path, close fd 8, then poll the file
+  -- read-only until the control pipe on stdin (fd 0) hits EOF when the command
+  -- exits. Zero write-path interposition so downstream readers never race.
+  local path, is_append = resolve_fd_info(8)
+  connect()
+  if not path or not chan then
+    os.exit(0)
+  end
+  local rfd = uv.fs_open(path, "r", 0)
+  if not rfd then
+    os.exit(0)
+  end
+  local offset = 0
+  if is_append then
+    local st = uv.fs_fstat(rfd)
+    if st and st.size > TAIL then
+      offset = st.size - TAIL
+      trimmed = true
+    end
+  end
+  local function drain_file()
+    local st = uv.fs_fstat(rfd)
+    if not st then
+      return
+    end
+    if st.size < offset then
+      offset = 0
+    end
+    while true do
+      local data = uv.fs_read(rfd, 65536, offset)
+      if not data or data == "" then
+        break
+      end
+      offset = offset + #data
+      keep(data)
+    end
+  end
+  send_hello()
+  drain_file()
+  local poller = uv.new_timer()
+  local poll_ms = math.max(20, math.min(frame_ms, 80))
+  poller:start(poll_ms, poll_ms, function()
+    if finished then
+      poller:stop()
+      return
+    end
+    drain_file()
+  end)
+  local ticker = uv.new_timer()
+  ticker:start(frame_ms, frame_ms, function()
+    if finished then
+      ticker:stop()
+      return
+    end
+    vim.schedule(frame)
+  end)
+  if src:open(0) then
+    src:read_start(function(err, data)
+      if finished then
+        return
+      end
+      if err or not data then
+        stop_reading()
+        poller:stop()
+        drain_file()
+        pcall(uv.fs_close, rfd)
+        finish()
+      end
+    end)
+  else
+    poller:stop()
+    drain_file()
+    pcall(uv.fs_close, rfd)
+    finish()
+  end
+  while true do
+    vim.wait(1e9, function()
+      return false
+    end)
+  end
+end
+
 -- Reading first: bytes flow whatever Neovim does.
 src:read_start(on_read)
 
 connect()
-local cwd = uv.cwd()
-notify({
-  ev = "hello",
-  id = id,
-  name = name,
-  args = args,
-  stream = stream,
-  session = os.getenv("CLAUDE_CODE_SESSION_ID") or "",
-  agent = os.getenv("CODING_AGENTS_AGENT_ID") or "",
-  tab = tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0,
-  cwd = cwd,
-  at = now(),
-  pid = uv.os_getpid(),
-})
+send_hello()
 
 if chan then
   local ticker = uv.new_timer()

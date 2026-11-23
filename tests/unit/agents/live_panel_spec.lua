@@ -39,6 +39,8 @@ describe("agents.live_panel", function()
     expect(lines[4]).to_be("")
     expect(#lines).to_be(4)
     expect(panel.build(out({ total = 1 }))[1]:find("· 1 line ", 1, true) ~= nil).to_be(true)
+    expect(panel.build(out({ stream = "tail:err" }))[1]:find("· redirected ·", 1, true) ~= nil).to_be(true)
+    expect(panel.build(out({ stream = "tty:both" }))[1]:find("· live ·", 1, true) ~= nil).to_be(true)
   end)
 
   it("takes no lines until there is output", function()
@@ -119,5 +121,59 @@ describe("agents.live_panel", function()
     expect(vim.api.nvim_buf_get_lines(buf, 0, -1, false)[5]).to_be("Compiling b")
     expect(deltas[2]).to_be(1)
     expect(handle.rows).to_be(4)
+  end)
+
+  it("shows the sandbox hint for a blocked Antigravity call and replaces it if a tap arrives", function()
+    local real_set_lines = vim.api.nvim_buf_set_lines
+    vim.api.nvim_buf_set_lines = function(b, first, last, _, replacement)
+      local current = vim._buffers[b] and vim._buffers[b].lines or {}
+      if last < 0 then
+        last = #current + 1 + last
+      end
+      local spliced = {}
+      for i = 1, first do
+        spliced[#spliced + 1] = current[i]
+      end
+      for _, line in ipairs(replacement or {}) do
+        spliced[#spliced + 1] = line
+      end
+      for i = last + 1, #current do
+        spliced[#spliced + 1] = current[i]
+      end
+      vim._buffers[b] = vim._buffers[b] or { options = {} }
+      vim._buffers[b].lines = spliced
+    end
+    finally(function()
+      vim.api.nvim_buf_set_lines = real_set_lines
+    end)
+
+    local clock = 1000
+    live._now = function()
+      return clock
+    end
+    live.note_call("agy-1", "step-1", "mise run test", { sandboxed = true })
+    clock = 1002
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "$ mise run test", "", "(still running)" })
+    local handle = panel.attach(buf, { row = 2, session_id = "agy-1", tool_id = "step-1" })
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    expect(handle.rows).to_be(3)
+    expect(lines[3]:find("blocked by Antigravity sandbox", 1, true) ~= nil).to_be(true)
+    expect(lines[4]:find("--sandbox", 1, true) ~= nil).to_be(true)
+
+    -- If a tap connects later, the hint is replaced by the streamed output.
+    live.ingest({
+      ev = "hello",
+      id = "t1",
+      name = "mise",
+      args = { "run", "test" },
+      stream = "tty:both",
+      session = "agy-1",
+    })
+    live.ingest({ ev = "frame", id = "t1", lines = { "running 10 tests" }, total = 1 })
+    lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    expect(lines[3]:find("mise run test · live · 1 line", 1, true) ~= nil).to_be(true)
+    expect(lines[4]).to_be("running 10 tests")
   end)
 end)

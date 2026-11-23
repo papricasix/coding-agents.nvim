@@ -458,15 +458,18 @@ local function dispatch_call(entry, call)
     return
   end
   call.pre_sent = true
-  entry.last_tool = call.norm.name
+  local norm = call.norm
+  entry.last_tool = norm.name
+  local sandboxed = norm.name == "Bash" and (type(norm.args) ~= "table" or norm.args.BypassSandbox ~= true) or nil
   dispatch(entry, {
     hook_event_name = "PreToolUse",
-    tool_name = call.norm.name,
+    tool_name = norm.name,
     tool_use_id = call.id,
-    tool_input = call.norm.input,
-    write_before = write_before(entry, call.norm),
+    tool_input = norm.input,
+    sandboxed = sandboxed,
+    write_before = write_before(entry, norm),
   })
-  maybe_show_plan(entry, call.norm)
+  maybe_show_plan(entry, norm)
 end
 
 --- Defined after `tail_transcript`, which a poll reads with.
@@ -532,6 +535,18 @@ local function fold_step(entry, step, compact)
     call.result, call.prev, call.has_prev = true, prev, true
     if norm.name == "Task" and type(tool_res) == "table" and type(tool_res.agentId) == "string" then
       watch_child(entry, tool_res.agentId)
+    end
+    if norm.name == "Bash" and type(tool_res) == "table" and type(tool_res.backgroundTaskId) == "string" then
+      if package.loaded["coding_agents.agents.live_output"] then
+        pcall(function()
+          require("coding_agents.agents.live_output").note_call(
+            entry.conversation_id,
+            call.id,
+            norm.input and norm.input.command or nil,
+            { background = true }
+          )
+        end)
+      end
     end
     if not is_err and type(path) == "string" then
       entry.contents[path] = tools.after_content(norm, prev, text)

@@ -63,6 +63,22 @@ vim.fn.writefile({
   ("exec '%s' --headless -u NONE -i NONE -n -l '%s'"):format(live.sh_path(vim.v.progpath), live.sh_path(yes_lua)),
 }, nyes)
 uv.fs_chmod(nyes, 493)
+local fake_mise = dir .. "/bin/mise"
+vim.fn.writefile({
+  "#!/bin/sh",
+  'if [ "$1" = "shell" ]; then',
+  '  echo "export MISE_SHELL_RAN=yes"',
+  "  exit 0",
+  "fi",
+  "i=1",
+  "while [ $i -le 12 ]; do",
+  '  echo "mise $1 $i"',
+  "  [ $((i % 4)) -eq 0 ] && sleep 0.03",
+  "  i=$((i + 1))",
+  "done",
+  "exit 0",
+}, fake_mise)
+uv.fs_chmod(fake_mise, 493)
 
 -- Windows is off until this check passes there; it is what turns it on.
 live._windows = true
@@ -71,7 +87,9 @@ local design = os.getenv("LIVE_OUTPUT_DESIGN")
 if design == "tee" or design == "direct" then
   live._design = design
 end
-live.setup({ agents = { enabled = true, live_output = { commands = { "gen", "spew", "nyes" }, frame_ms = 50 } } })
+live.setup({
+  agents = { enabled = true, live_output = { commands = { "gen", "spew", "nyes", "mise" }, frame_ms = 50 } },
+})
 io.write(("design: %s\n"):format(live.design()))
 
 local server = vim.v.servername
@@ -309,6 +327,107 @@ for _, shell in ipairs(shells) do
   if real then
     local theirs = run(shell, "gen | cat", { preamble = "gen() { echo mine; }" })
     check(theirs.out:gsub("%s+$", "") == "mine", k .. ": overrode the user's own function")
+  end
+
+  -- File-redirect read-only tailing and mise activate wrapping (direct design).
+  if real and live.design() ~= "tee" then
+    local err_log = dir .. "/redir-err-" .. k .. ".log"
+    local redir_err = run(
+      shell,
+      ("gen >/dev/null 2>%s; rc=$?; cnt=$(grep -c '^err ' %s); echo rc=$rc cnt=$cnt"):format(err_log, err_log)
+    )
+    check(
+      redir_err.out:find("rc=3 cnt=40", 1, true) ~= nil,
+      k .. ": stderr file redirect lost lines or exit code: " .. redir_err.out
+    )
+    local got_err = wait_ended(redir_err.tool_id)
+    check(got_err ~= nil, k .. ": tail:err never reported")
+    check(
+      got_err and got_err.stream == "tail:err",
+      k .. ": expected tail:err, got " .. tostring(got_err and got_err.stream)
+    )
+    check(
+      got_err and got_err.total == 40,
+      k .. ": tail:err counted " .. tostring(got_err and got_err.total) .. ", not 40"
+    )
+    check(
+      got_err and got_err.lines[#got_err.lines] == "err 40",
+      k .. ": tail:err last line is " .. tostring(got_err and got_err.lines[#got_err.lines])
+    )
+
+    local both_log = dir .. "/redir-both-" .. k .. ".log"
+    local redir_both = run(
+      shell,
+      ("gen >%s 2>&1; rc=$?; cnt=$(wc -l < %s | tr -d ' '); echo rc=$rc cnt=$cnt"):format(both_log, both_log)
+    )
+    check(
+      redir_both.out:find("rc=3 cnt=80", 1, true) ~= nil,
+      k .. ": 2>&1 file redirect lost lines or exit code: " .. redir_both.out
+    )
+    local got_both = wait_ended(redir_both.tool_id)
+    check(got_both ~= nil and got_both.stream == "tail:both", k .. ": tail:both never reported")
+    check(
+      got_both and got_both.total == 80,
+      k .. ": tail:both counted " .. tostring(got_both and got_both.total) .. ", not 80"
+    )
+
+    -- Simulated Claude Code Bash shell: initial stdout/stderr is already a regular
+    -- file (`tasks/<id>.output`). Unredirected `gen` stays untapped, while
+    -- `gen 2>/tmp/err.log` is detected as a user redirect and tailed.
+    local task_file = dir .. "/task-" .. k .. ".output"
+    local unredir_task = run(shell, "gen", { preamble = ("exec >%s 2>&1"):format(task_file) })
+    vim.wait(300, function()
+      return false
+    end)
+    check(live.get(session, unredir_task.tool_id) == nil, k .. ": tapped unredirected command on task file")
+
+    local task_err = dir .. "/task-err-" .. k .. ".log"
+    local redir_task = run(
+      shell,
+      ("gen 2>%s; grep -c '^err ' %s > %s.cnt"):format(task_err, task_err, task_err),
+      { preamble = ("exec >%s 2>&1"):format(task_file) }
+    )
+    check(
+      table.concat(vim.fn.readfile(task_err .. ".cnt"), ""):gsub("%s+", "") == "40",
+      k .. ": task-file stderr redirect truncated for grep"
+    )
+    local got_task_err = wait_ended(redir_task.tool_id)
+    check(got_task_err ~= nil and got_task_err.total == 40, k .. ": task-file stderr redirect not tailed")
+
+    -- `mise activate` pre-defines a `mise()` shell function: `mise run` must
+    -- still stream while `mise shell` runs in-process untouched.
+    local mise_activate_fn = table.concat({
+      "mise() {",
+      '  local command="${1:-}"',
+      '  [ "$#" = 0 ] && { command mise; return; }',
+      "  shift",
+      '  case "$command" in',
+      '    deactivate|shell|sh) eval "$(command mise "$command" "$@")"; return $? ;;',
+      "  esac",
+      '  command mise "$command" "$@"',
+      "}",
+    }, "\n")
+    local mise_run = run(shell, "mise run test | cat", { preamble = mise_activate_fn })
+    check(mise_run.out:find("mise run 12", 1, true) ~= nil, k .. ": mise run output missing: " .. mise_run.out)
+    local got_mise = wait_ended(mise_run.tool_id)
+    check(got_mise ~= nil and got_mise.name == "mise", k .. ": mise activate wrapper was not tapped")
+    check(
+      got_mise and got_mise.total == 12,
+      k .. ": mise run counted " .. tostring(got_mise and got_mise.total) .. ", not 12"
+    )
+    local mise_shell = run(shell, 'mise shell foo; echo "shell=$MISE_SHELL_RAN"', {
+      preamble = mise_activate_fn,
+      call = false,
+    })
+    check(
+      mise_shell.out:find("shell=yes", 1, true) ~= nil,
+      k .. ": mise shell did not run in-process: " .. mise_shell.out
+    )
+    local mise_custom = run(shell, "mise run test | cat", {
+      preamble = "mise() { echo custom-mise; }",
+      call = false,
+    })
+    check(mise_custom.out:gsub("%s+$", "") == "custom-mise", k .. ": overrode a custom non-activate mise function")
   end
 end
 

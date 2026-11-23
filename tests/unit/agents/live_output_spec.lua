@@ -76,21 +76,66 @@ describe("agents.live_output", function()
       expect(text:find("function npm {", 1, true) ~= nil).to_be(true)
     end)
 
-    it("taps only a piped stream, and one stream when 2>&1 shares the pipe", function()
+    it("taps piped and file-redirected streams using /dev/fd/*, and one stream when 2>&1 shares them", function()
       local text = live.functions_script("/usr/bin/nvim", "/tap.lua", { "cargo" })
-      expect(text:find("[ -p /dev/stdout ]", 1, true) ~= nil).to_be(true)
-      expect(text:find("[ /dev/stdout -ef /dev/stderr ]", 1, true) ~= nil).to_be(true)
+      expect(text:find("[ -p /dev/fd/1 ]", 1, true) ~= nil).to_be(true)
+      expect(text:find("[ /dev/fd/1 -ef /dev/fd/2 ]", 1, true) ~= nil).to_be(true)
       expect(text:find("both 250 20 40", 1, true) ~= nil).to_be(true)
       expect(text:find("out 250 20 40", 1, true) ~= nil).to_be(true)
       expect(text:find("err 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("tail:both 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("tail:out 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("tail:err 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("CODING_AGENTS_TAP_ACTIVE", 1, true) ~= nil).to_be(true)
+      expect(text:find("__claudecode_init_fd", 1, true) ~= nil).to_be(true)
       -- A tap that cannot start must not take the command's output with it.
       expect(text:find("2>/dev/null || exec cat)", 1, true) ~= nil).to_be(true)
       expect(text:find("[ ! -x '/usr/bin/nvim' ]", 1, true) ~= nil).to_be(true)
     end)
 
+    it("wraps mise activate's mise() function while leaving deactivate/shell/sh untouched", function()
+      local text = live.functions_script("/usr/bin/nvim", "/tap.lua", { "mise" })
+      expect(text:find("__claudecode_orig_mise", 1, true) ~= nil).to_be(true)
+      expect(text:find("deactivate|shell|sh) __claudecode_orig_mise", 1, true) ~= nil).to_be(true)
+      expect(text:find('__claudecode_tap mise "$@"', 1, true) ~= nil).to_be(true)
+    end)
+
+    it("taps unpiped TTY foreground commands in Antigravity while preserving exit status", function()
+      local text = live.functions_script("/usr/bin/nvim", "/tap.lua", { "mise" })
+      expect(text:find('ANTIGRAVITY_CONVERSATION_ID:-}" ] && [ -t 1 ]', 1, true) ~= nil).to_be(true)
+      expect(text:find("tty:both 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("tty:out 250 20 40", 1, true) ~= nil).to_be(true)
+      expect(text:find("${pipestatus[1]:-${PIPESTATUS[0]:-$?}}", 1, true) ~= nil).to_be(true)
+    end)
+
+    it("generates an Antigravity .zshenv that restores ZDOTDIR and chains the user's .zshenv", function()
+      local text = live.zshenv_script("/run/tap.sh")
+      expect(text:find('export ZDOTDIR="$__cc_orig_zdot"', 1, true) ~= nil).to_be(true)
+      expect(text:find("unset ZDOTDIR", 1, true) ~= nil).to_be(true)
+      expect(text:find("[ ! -r '/run/tap.sh' ] || . '/run/tap.sh'", 1, true) ~= nil).to_be(true)
+    end)
+
+    it("points an Antigravity launch at a ZDOTDIR while preserving the original ZDOTDIR", function()
+      local written = {}
+      live._write = function(path, text)
+        written[path] = text
+        return true
+      end
+      local env = { ZDOTDIR = "/home/u/.zsh" }
+      expect(live.antigravity_launch_env(env)).to_be(true)
+      expect(env.CODING_AGENTS_ORIG_ZDOTDIR).to_be("/home/u/.zsh")
+      expect(env.ZDOTDIR ~= "/home/u/.zsh").to_be(true)
+      expect(written[env.ZDOTDIR .. "/.zshenv"] ~= nil).to_be(true)
+
+      -- Re-injecting an already-injected ZDOTDIR does not loop.
+      local env2 = { ZDOTDIR = env.ZDOTDIR }
+      expect(live.antigravity_launch_env(env2)).to_be(true)
+      expect(env2.CODING_AGENTS_ORIG_ZDOTDIR).to_be(nil)
+    end)
+
     it("on Git Bash makes tee the writer into the agent's pipe and the tap a reader of its copy", function()
       local text = live.functions_script("/usr/bin/nvim", "/tap.lua", { "cargo" }, "tee")
-      expect(text:find("( exec > >(command tee >(", 1, true) ~= nil).to_be(true)
+      expect(text:find("exec > >(command tee >(", 1, true) ~= nil).to_be(true)
       expect(text:find("both:sink 250 20 40", 1, true) ~= nil).to_be(true)
       expect(text:find("out:sink 250 20 40", 1, true) ~= nil).to_be(true)
       expect(text:find("err:sink 250 20 40", 1, true) ~= nil).to_be(true)
@@ -216,6 +261,54 @@ describe("agents.live_output", function()
     it("ignores hook events for other tools", function()
       live.note({ hook_event_name = "PreToolUse", tool_name = "Read", tool_use_id = "toolu_r", session_id = "s1" })
       expect(live._state.calls.toolu_r).to_be(nil)
+    end)
+
+    it("reopens an ended call when marked background later and binds waiting taps", function()
+      live.note_call("s1", "step-1", "mise run test")
+      live.end_call("step-1", false)
+      clock = 1001
+      hello("t_late", { name = "mise", args = { "run", "test" } })
+      expect(live.get("s1", "step-1")).to_be(nil)
+      live.note_call("s1", "step-1", "mise run test", { background = true })
+      local got = live.get("s1", "step-1")
+      expect(got ~= nil and got.label == "mise run test").to_be(true)
+    end)
+  end)
+
+  describe("sandbox hint", function()
+    it("waits through the grace window, then reports blocked sandbox for listed commands", function()
+      live.note({
+        hook_event_name = "PreToolUse",
+        tool_name = "Bash",
+        tool_use_id = "step-1",
+        session_id = "agy-1",
+        tool_input = { command = "mise run test" },
+        sandboxed = true,
+      })
+      local hint, pending = live.sandbox_hint("agy-1", "step-1")
+      expect(hint).to_be(nil)
+      expect(pending).to_be(true)
+
+      clock = clock + 1
+      hint, pending = live.sandbox_hint("agy-1", "step-1")
+      expect(pending).to_be(false)
+      expect(hint ~= nil and hint.title:find("sandbox", 1, true) ~= nil).to_be(true)
+      expect(hint ~= nil and hint.detail:find("--sandbox", 1, true) ~= nil).to_be(true)
+    end)
+
+    it("does not show for unlisted commands, unsandboxed calls, or sessions where a tap connected", function()
+      live.note_call("agy-1", "step-ls", "ls -la", { sandboxed = true })
+      live.note_call("agy-1", "step-unsb", "mise run test", { sandboxed = false })
+      live.note_call("agy-2", "step-ok", "mise run test", { sandboxed = true })
+      clock = clock + 1
+      expect(live.sandbox_hint("agy-1", "step-ls")).to_be(nil)
+      expect(live.sandbox_hint("agy-1", "step-unsb")).to_be(nil)
+
+      -- Once any tap connects in agy-2, that session is proven unsandboxed.
+      hello("t-agy2", { name = "mise", session = "agy-2" })
+      live.note_call("agy-2", "step-next", "cargo test", { sandboxed = true })
+      clock = clock + 1
+      expect(live.sandbox_hint("agy-2", "step-next")).to_be(nil)
     end)
   end)
 

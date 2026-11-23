@@ -317,6 +317,9 @@ function M.build(cmd_args, ctx)
     if chained_title then
       env.CODING_AGENTS_ANTIGRAVITY_USER_TITLE_CMD = chained_title
     end
+    pcall(function()
+      require("coding_agents.agents.live_output").antigravity_launch_env(env)
+    end)
   elseif #user_settings_sources > 0 then
     cmd[#cmd + 1] = "--settings"
     cmd[#cmd + 1] = shell_word(user_settings_sources[#user_settings_sources])

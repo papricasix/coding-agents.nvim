@@ -43,11 +43,25 @@ local function hl(name)
   return ok and render.highlight(name) or "Comment"
 end
 
+---@param stream string|nil
+---@return string
+local function stream_label(stream)
+  if type(stream) == "string" then
+    if stream:sub(1, 5) == "tail:" then
+      return "redirected"
+    end
+    if stream:sub(1, 4) == "tty:" then
+      return "live"
+    end
+  end
+  return "before the pipe"
+end
+
 ---The panel's rule: which command, and how much it has printed.
 ---@param out ClaudeCodeLiveOutput
 ---@return string
 function M.header(out)
-  local parts = { utils.truncate(out.label:gsub("%s+", " "), LABEL_LIMIT), "before the pipe" }
+  local parts = { utils.truncate(out.label:gsub("%s+", " "), LABEL_LIMIT), stream_label(out.stream) }
   parts[#parts + 1] = out.total == 1 and "1 line" or (grouped(out.total) .. " lines")
   return tools.rule(table.concat(parts, " · "))
 end
@@ -72,6 +86,25 @@ function M.build(out)
     marks[#marks + 1] = { row = mark.row + 1, col = mark.col, end_col = mark.end_col, hl = mark.hl }
   end
   lines[#lines + 1] = ""
+  return lines, marks
+end
+
+---Quiet panel lines for a sandbox-blocked Antigravity command hint.
+---@param hint { title: string, detail: string }|nil
+---@return string[] lines
+---@return table[] marks
+function M.build_hint(hint)
+  if type(hint) ~= "table" or type(hint.title) ~= "string" then
+    return {}, {}
+  end
+  local quiet = hl("time")
+  local header = tools.rule(hint.title)
+  local detail = hint.detail or ""
+  local lines = { header, detail, "" }
+  local marks = {
+    { row = 0, col = 0, end_col = #header, hl = quiet },
+    { row = 1, col = 0, end_col = #detail, hl = quiet },
+  }
   return lines, marks
 end
 
@@ -122,16 +155,38 @@ function M.attach(buf, opts)
   local name = "live_panel:" .. attached
   local panel = { rows = 0 }
   local shown
+  local detached = false
+  local grace_armed = false
 
   function panel.detach()
+    detached = true
     live_output.on_change(name, nil)
   end
 
   local function paint()
-    if not vim.api.nvim_buf_is_valid(buf) then
+    if detached or not vim.api.nvim_buf_is_valid(buf) then
       return panel.detach()
     end
-    local lines, marks = M.build(live_output.get(opts.session_id, opts.tool_id, opts.hint))
+    local out = live_output.get(opts.session_id, opts.tool_id, opts.hint)
+    local lines, marks
+    if out and #out.lines > 0 then
+      lines, marks = M.build(out)
+    else
+      local sb_hint, pending = live_output.sandbox_hint(opts.session_id, opts.tool_id, opts.hint)
+      if sb_hint then
+        lines, marks = M.build_hint(sb_hint)
+      else
+        lines, marks = {}, {}
+        if pending and not grace_armed and vim.defer_fn then
+          grace_armed = true
+          vim.defer_fn(function()
+            if not detached then
+              paint()
+            end
+          end, math.ceil((live_output.SANDBOX_GRACE_S or 0.35) * 1000) + 50)
+        end
+      end
+    end
     local key = table.concat(lines, "\n")
     if key == shown then
       return
