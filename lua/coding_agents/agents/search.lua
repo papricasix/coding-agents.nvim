@@ -377,7 +377,7 @@ function M.render(state)
   end
 
   if not state.matcher then
-    local invite = " type to search " .. M.scope_blurb(state.scope) .. "   <Tab> widens"
+    local invite = " type to search " .. M.scope_blurb(state.scope)
     push(invite, { { from = 1, to = #invite, hl = hl("time") } }, nil)
     return lines, marks, rows
   end
@@ -456,26 +456,58 @@ function M.scope_blurb(scope)
   return "this project's conversations"
 end
 
----How a scope reads in the border, where there is room for one word.
+---Scope switcher chunks for the input window's bottom border.
 ---@param scope string|nil
----@return string
-local function scope_label(scope)
-  for _, spec in ipairs(M.SCOPES) do
-    if spec.key == (scope or DEFAULT_SCOPE) then
-      return spec.label
+---@return table[] chunks `{ text, hl_group }[]`
+function M.scope_footer(scope)
+  local active = scope or DEFAULT_SCOPE
+  local dim = hl("time")
+  local chunks = {
+    { " ", dim },
+    { "<Tab>", hl("key") },
+    { " ", dim },
+  }
+  for index, spec in ipairs(M.SCOPES) do
+    if index > 1 then
+      chunks[#chunks + 1] = { " · ", dim }
+    end
+    if spec.key == active then
+      chunks[#chunks + 1] = { "[" .. spec.label .. "]", hl("header") }
+    else
+      chunks[#chunks + 1] = { spec.label, dim }
     end
   end
-  return DEFAULT_SCOPE
+  chunks[#chunks + 1] = { " ", dim }
+  return chunks
 end
 
----What the list's border says: which scope is being read, how far the scan has
----got, and what it found.
+---Keybinding hint chunks for the results window's bottom border.
+---@param width integer|nil Inner window width; drops secondary keys on narrow windows.
+---@return table[] chunks `{ text, hl_group }[]`
+function M.help_footer(width)
+  local dim = hl("time")
+  local key = hl("key")
+  local chunks = { { " ", dim } }
+  if not width or width >= 56 then
+    chunks[#chunks + 1] = { "<C-n>/<C-p>", key }
+    chunks[#chunks + 1] = { " · ", dim }
+  end
+  chunks[#chunks + 1] = { "↑/↓", key }
+  chunks[#chunks + 1] = { " move · ", dim }
+  chunks[#chunks + 1] = { "<CR>", key }
+  chunks[#chunks + 1] = { " open · ", dim }
+  chunks[#chunks + 1] = { "<Esc>", key }
+  chunks[#chunks + 1] = { " cancel ", dim }
+  return chunks
+end
+
+---What the list's border says: how far the scan has got, and what it found.
 ---@param state table
 ---@return string
 local function status_title(state)
-  local scope = scope_label(state.scope)
   if not state.matcher then
-    return " " .. scope .. " · " .. tostring(#state.sessions) .. " conversations "
+    local n = #state.sessions
+    return " " .. tostring(n) .. (n == 1 and " conversation " or " conversations ")
   end
   local sessions, matches = 0, 0
   for _, result in pairs(state.results) do
@@ -484,19 +516,23 @@ local function status_title(state)
   end
   local found = sessions == 0 and "nothing yet" or (sessions .. " sessions · " .. matches .. " matches")
   if state.done then
-    return " " .. scope .. " · " .. (sessions == 0 and "no matches" or found) .. " "
+    return " " .. (sessions == 0 and "no matches" or found) .. " "
   end
-  return " " .. scope .. " · " .. found .. " · " .. state.scanned .. "/" .. #state.sessions .. " "
+  return " " .. found .. " · " .. state.scanned .. "/" .. #state.sessions .. " "
 end
 
 ---@param state table
 local function apply_title(state)
-  if not (state.list_win and vim.api.nvim_win_is_valid(state.list_win)) then
-    return
+  if state.list_win and vim.api.nvim_win_is_valid(state.list_win) then
+    local config = vim.deepcopy(state.list_config)
+    config.title = status_title(state)
+    pcall(vim.api.nvim_win_set_config, state.list_win, config)
   end
-  local config = vim.deepcopy(state.list_config)
-  config.title = status_title(state)
-  pcall(vim.api.nvim_win_set_config, state.list_win, config)
+  if state.input_win and vim.api.nvim_win_is_valid(state.input_win) and state.input_config then
+    local config = vim.deepcopy(state.input_config)
+    config.footer = M.scope_footer(state.scope)
+    pcall(vim.api.nvim_win_set_config, state.input_win, config)
+  end
 end
 
 ---Put the list's cursor back on the session it was on, or on the first row.
@@ -821,6 +857,8 @@ local function open_windows(state)
     border = "rounded",
     title = "",
     title_pos = "right",
+    footer = M.help_footer(width),
+    footer_pos = "center",
     zindex = 60,
     focusable = false,
   }
@@ -833,7 +871,7 @@ local function open_windows(state)
   utils.set_win_option(list_win, "wrap", false)
   float_highlight(list_win)
 
-  local ok_input, input_win = pcall(vim.api.nvim_open_win, state.input_buf, true, {
+  state.input_config = {
     relative = "editor",
     width = width,
     height = 1,
@@ -843,8 +881,11 @@ local function open_windows(state)
     border = "rounded",
     title = " Search conversations ",
     title_pos = "center",
+    footer = M.scope_footer(state.scope),
+    footer_pos = "left",
     zindex = 61,
-  })
+  }
+  local ok_input, input_win = pcall(vim.api.nvim_open_win, state.input_buf, true, state.input_config)
   if not ok_input or not input_win then
     return false
   end

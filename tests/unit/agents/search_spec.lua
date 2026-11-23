@@ -502,9 +502,45 @@ describe("agents.search", function()
     it("invites a query when there is none", function()
       local lines = search.render(state({ matcher = false, done = false }))
       assert.is_not_nil(lines[1]:find("type to search", 1, true))
-      -- And says what "there" means, plus the key that widens it: the scope is
-      -- otherwise invisible state, exactly like the list's own order.
-      assert.is_not_nil(lines[1]:find("<Tab>", 1, true))
+    end)
+
+    it("renders the scope switcher footer with the active scope marked", function()
+      local function flatten(chunks)
+        local parts = {}
+        for _, chunk in ipairs(chunks) do
+          parts[#parts + 1] = chunk[1]
+        end
+        return table.concat(parts, "")
+      end
+
+      local proj = flatten(search.scope_footer("project"))
+      assert.is_not_nil(proj:find("<Tab>", 1, true))
+      assert.is_not_nil(proj:find("[project]", 1, true))
+      assert.is_not_nil(proj:find("listed", 1, true))
+      assert.is_not_nil(proj:find("everywhere", 1, true))
+
+      local disk = flatten(search.scope_footer("disk"))
+      assert.is_not_nil(disk:find("[everywhere]", 1, true))
+      assert.is_nil(disk:find("[project]", 1, true))
+    end)
+
+    it("renders the help footer and trims secondary keys when narrow", function()
+      local function flatten(chunks)
+        local parts = {}
+        for _, chunk in ipairs(chunks) do
+          parts[#parts + 1] = chunk[1]
+        end
+        return table.concat(parts, "")
+      end
+
+      local wide = flatten(search.help_footer(70))
+      assert.is_not_nil(wide:find("<C-n>/<C-p>", 1, true))
+      assert.is_not_nil(wide:find("<CR> open", 1, true))
+      assert.is_not_nil(wide:find("<Esc> cancel", 1, true))
+
+      local narrow = flatten(search.help_footer(44))
+      assert.is_nil(narrow:find("<C-n>/<C-p>", 1, true))
+      assert.is_not_nil(narrow:find("<CR> open", 1, true))
     end)
 
     it("names the project a foreign conversation belongs to", function()
