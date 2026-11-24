@@ -342,8 +342,9 @@ end
 ---@param data string The raw tool-event JSON Claude piped to the hook.
 ---@param source_tab integer|string|nil Tabpage the triggering Claude was launched in.
 ---@param agent_id string|nil Agents-mode launch key, empty for every other launch.
+---@param is_bg boolean|nil True when the event came from a Claude background daemon job (`CLAUDE_JOB_DIR`).
 ---@return string Empty string (the remote call expects a return value).
-function M.ingest(data, source_tab, agent_id)
+function M.ingest(data, source_tab, agent_id, is_bg)
   if type(data) ~= "string" or data == "" then
     return ""
   end
@@ -351,10 +352,11 @@ function M.ingest(data, source_tab, agent_id)
   if not ok or type(event) ~= "table" then
     return ""
   end
-  local tab = tonumber(source_tab)
-  local agent = (type(agent_id) == "string" and agent_id ~= "") and agent_id or nil
+  local bg = is_bg == true
+  local tab = not bg and tonumber(source_tab) or nil
+  local agent = (not bg and type(agent_id) == "string" and agent_id ~= "") and agent_id or nil
   vim.schedule(function()
-    pcall(M.dispatch, event, tab, agent)
+    pcall(M.dispatch, event, tab, agent, bg and { background = true } or nil)
   end)
   return ""
 end
@@ -461,9 +463,11 @@ end
 ---@param event table Decoded hook payload.
 ---@param source_tab integer|nil Tabpage the triggering Claude was launched in.
 ---@param agent_id string|nil Agents-mode launch key, if this Claude is one.
-function M.dispatch(event, source_tab, agent_id)
+---@param dispatch_opts { background: boolean? }|nil
+function M.dispatch(event, source_tab, agent_id, dispatch_opts)
   local tool = event.tool_name
   local ehn = event.hook_event_name
+  local background = type(dispatch_opts) == "table" and dispatch_opts.background == true
 
   -- Per-tab activity status. Fed first and from every event kind (including the
   -- ones below that return early), since it is the only consumer that cares about
@@ -477,23 +481,30 @@ function M.dispatch(event, source_tab, agent_id)
       require("coding_agents.status").identify(event)
     end
   end)
-  pcall(function()
-    require("coding_agents.status").note(event, source_tab)
-  end)
+  if not background then
+    pcall(function()
+      require("coding_agents.status").note(event, source_tab)
+    end)
+  end
 
   -- Agents mode keys by conversation rather than tab, since several agents share
   -- its tabpage; it folds the same events into per-agent state and live counts.
   -- The launch key goes with it: a conversation id names the chat and `/clear`
   -- swaps it for another one mid-terminal, so this is what says which agent the
-  -- event came from once that has happened.
+  -- event came from once that has happened. A background daemon job does not own
+  -- the launching terminal, so it passes no launch key and never triggers rekey.
   pcall(function()
-    require("coding_agents.agents_view").note(event, source_tab, agent_id)
+    require("coding_agents.agents_view").note(event, background and nil or source_tab, background and nil or agent_id)
   end)
   -- The shell calls a piped command's tap is matched to (`agents/live_output`).
   if package.loaded["coding_agents.agents.live_output"] then
     pcall(function()
       require("coding_agents.agents.live_output").note(event)
     end)
+  end
+
+  if background then
+    return
   end
 
   -- Every hook payload names the session it came from. Recording it makes the

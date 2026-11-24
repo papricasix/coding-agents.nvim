@@ -1314,6 +1314,132 @@ describe("live_cursor", function()
       expect(calls.show).to_be(1)
     end)
   end)
+
+  describe("background daemon hook events (CLAUDE_JOB_DIR)", function()
+    local status_calls, identify_calls, session_calls, profile_calls, agent_calls, live_output_calls
+    local preview_calls, plan_show_calls, float_close_calls
+    local real_decode, orig_show
+
+    before_each(function()
+      status_calls, identify_calls, session_calls, profile_calls, agent_calls, live_output_calls =
+        {}, {}, {}, {}, {}, {}
+      preview_calls, plan_show_calls, float_close_calls = 0, 0, 0
+      real_decode = vim.json.decode
+      vim.json.decode = _G.json_decode
+      live_cursor.setup(base_config({ enabled = true, mode = "preview" }))
+      orig_show = live_cursor.show
+      live_cursor.show = function()
+        preview_calls = preview_calls + 1
+      end
+      package.loaded["coding_agents.status"] = {
+        is_enabled = function()
+          return true
+        end,
+        identify = function(ev)
+          identify_calls[#identify_calls + 1] = ev
+        end,
+        note = function(ev, tab)
+          status_calls[#status_calls + 1] = { ev = ev, tab = tab }
+        end,
+      }
+      package.loaded["coding_agents.session_state"] = {
+        note_session_id = function(tab, sid)
+          session_calls[#session_calls + 1] = { tab = tab, sid = sid }
+        end,
+      }
+      package.loaded["coding_agents.profiles"] = {
+        note_tab_session = function(tab, sid)
+          profile_calls[#profile_calls + 1] = { tab = tab, sid = sid }
+        end,
+      }
+      package.loaded["coding_agents.agents_view"] = {
+        note = function(ev, tab, agent_id)
+          agent_calls[#agent_calls + 1] = { ev = ev, tab = tab, agent_id = agent_id }
+        end,
+      }
+      package.loaded["coding_agents.agents.live_output"] = {
+        note = function(ev)
+          live_output_calls[#live_output_calls + 1] = ev
+        end,
+      }
+      package.loaded["coding_agents.plan_view"] = {
+        is_enabled = function()
+          return true
+        end,
+        is_open = function()
+          return false
+        end,
+        show = function()
+          plan_show_calls = plan_show_calls + 1
+        end,
+        close = function() end,
+      }
+      package.loaded["coding_agents.float"] = {
+        close_all = function()
+          float_close_calls = float_close_calls + 1
+        end,
+      }
+    end)
+
+    after_each(function()
+      live_cursor.show = orig_show
+      vim.json.decode = real_decode
+      package.loaded["coding_agents.status"] = nil
+      package.loaded["coding_agents.session_state"] = nil
+      package.loaded["coding_agents.profiles"] = nil
+      package.loaded["coding_agents.agents_view"] = nil
+      package.loaded["coding_agents.agents.live_output"] = nil
+      package.loaded["coding_agents.plan_view"] = nil
+      package.loaded["coding_agents.float"] = nil
+    end)
+
+    it("strips agent_id and tab ownership when is_bg is true so /fork never rekeys the parent terminal", function()
+      local payload = vim.json.encode({
+        hook_event_name = "SessionStart",
+        source = "fork",
+        session_id = "forked-session-id",
+      })
+      live_cursor.ingest(payload, 2, "1:orig-session-id", true)
+
+      expect(#agent_calls).to_be(1)
+      expect(agent_calls[1].ev.session_id).to_be("forked-session-id")
+      expect(agent_calls[1].agent_id).to_be_nil()
+      expect(agent_calls[1].tab).to_be_nil()
+      expect(#identify_calls).to_be(1)
+      expect(identify_calls[1].session_id).to_be("forked-session-id")
+      expect(#live_output_calls).to_be(1)
+      expect(live_output_calls[1].session_id).to_be("forked-session-id")
+      expect(#status_calls).to_be(0)
+      expect(#session_calls).to_be(0)
+      expect(#profile_calls).to_be(0)
+    end)
+
+    it("never opens a live-cursor preview, plan view, or closes floats for background daemon events", function()
+      local payload = vim.json.encode({
+        hook_event_name = "PreToolUse",
+        tool_name = "Read",
+        session_id = "forked-session-id",
+        tool_input = { file_path = "/proj/foo.lua" },
+      })
+      live_cursor.ingest(payload, 2, "1:orig-session-id", true)
+
+      local plan_payload = vim.json.encode({
+        hook_event_name = "PreToolUse",
+        tool_name = "ExitPlanMode",
+        session_id = "forked-session-id",
+        tool_input = { plan = "# Background plan" },
+      })
+      live_cursor.ingest(plan_payload, 2, "1:orig-session-id", true)
+
+      expect(#agent_calls).to_be(2)
+      expect(agent_calls[1].agent_id).to_be_nil()
+      expect(#status_calls).to_be(0)
+      expect(#session_calls).to_be(0)
+      expect(preview_calls).to_be(0)
+      expect(plan_show_calls).to_be(0)
+      expect(float_close_calls).to_be(0)
+    end)
+  end)
 end)
 
 describe("diff.is_live_for_file", function()

@@ -52,20 +52,26 @@ if not data or data == "" then
 end
 dbg("read " .. #data .. " bytes of stdin")
 
+-- A Claude background daemon session (`/fork`, `claude --bg`, parked sessions,
+-- spares) inherits the launching Neovim's `CODING_AGENTS_*` env and `--settings`
+-- flags while running in a separate daemon process with `CLAUDE_JOB_DIR` set.
+-- It does not own the parent tab or terminal launch key.
+local is_bg = (os.getenv("CLAUDE_JOB_DIR") or "") ~= ""
+
 -- The tabpage this Claude was launched in (0 = unknown). Strip to digits so it
 -- is always a safe integer.
-local tab = tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0
+local tab = is_bg and 0 or (tonumber((os.getenv("CODING_AGENTS_NVIM_TAB") or ""):match("%d+") or "0") or 0)
 
 -- Which agents-mode launch this Claude is (empty for every other launch). The
 -- conversation id in the payload names the chat, and `/clear` starts a new one
 -- in the same terminal, so this is the only stable name the plugin can key a
 -- running agent by.
-local agent = os.getenv("CODING_AGENTS_AGENT_ID") or ""
+local agent = is_bg and "" or (os.getenv("CODING_AGENTS_AGENT_ID") or "")
 
 -- TCP addresses look like `127.0.0.1:6789`; everything else (a Unix socket path
 -- or a Windows named pipe `\\.\pipe\nvim...`) is a "pipe" connection.
 local kind = server:match("^%d[%d%.]*:%d+$") and "tcp" or "pipe"
-dbg("connecting kind=" .. kind .. " tab=" .. tab)
+dbg("connecting kind=" .. kind .. " tab=" .. tab .. " bg=" .. tostring(is_bg))
 
 local ok, chan = pcall(vim.fn.sockconnect, kind, server, { rpc = true })
 if not ok or type(chan) ~= "number" or chan == 0 then
@@ -80,10 +86,10 @@ local req_ok, req_err = pcall(
   chan,
   "nvim_exec_lua",
   [[
-    local json, source_tab, agent_id = ...
-    return require("coding_agents.live_cursor").ingest(json, source_tab, agent_id)
+    local json, source_tab, agent_id, bg = ...
+    return require("coding_agents.live_cursor").ingest(json, source_tab, agent_id, bg)
   ]],
-  { data, tab, agent }
+  { data, tab, agent, is_bg }
 )
 if not req_ok then
   bail("rpcrequest failed: " .. tostring(req_err))
