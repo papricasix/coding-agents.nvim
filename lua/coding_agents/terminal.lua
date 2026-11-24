@@ -327,13 +327,52 @@ end
 
 M._no_proxy_with_loopback = no_proxy_with_loopback
 
+---Extract the executable/wrapper prefix from a configured Claude command,
+---dropping trailing Claude CLI flags (such as `--verbose` or `--model ...`)
+---while keeping multi-word wrappers like `npx @anthropic-ai/claude-code` or
+---`mise exec -- claude`.
+---@param base_cmd string
+---@return string
+local function claude_attach_prefix(base_cmd)
+  local words = utils.shell_split(base_cmd)
+  if #words == 0 then
+    return "claude"
+  end
+  local dashdash
+  for index, word in ipairs(words) do
+    if word == "--" then
+      dashdash = index
+      break
+    end
+  end
+  local prefix = {}
+  local start = 1
+  if dashdash then
+    for index = 1, dashdash do
+      prefix[#prefix + 1] = utils.shell_word(words[index])
+    end
+    start = dashdash + 1
+  end
+  for index = start, #words do
+    local word = words[index]
+    if index > start and word:sub(1, 1) == "-" then
+      break
+    end
+    prefix[#prefix + 1] = utils.shell_word(word)
+  end
+  if #prefix == 0 then
+    return "claude"
+  end
+  return table.concat(prefix, " ")
+end
+
 ---Gets the claude command string and necessary environment variables
 ---@param cmd_args string? Optional arguments to append to the command
 ---@param effective_config table? The built terminal config (for the spawn cwd)
 ---@param instance table? Server instance this launch should talk to. Defaults to
 ---       the current tab's; agents mode passes its own so each agent connects to
 ---       its own server rather than sharing the tab's.
----@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil, model: any, effort: string|nil, fork: boolean|nil }|nil
+---@param launch { profile: string|table|nil, session_id: string|nil, name: string|nil, model: any, effort: string|nil, fork: boolean|nil, attach: string|nil }|nil
 ---       Which launch profile to run under (`profiles.resolve`: else the one the
 ---       resumed conversation last used, else `profiles.default`); the
 ---       conversation an agent launch names, and what a new one is called —
@@ -351,6 +390,20 @@ local function get_claude_command_and_env(cmd_args, effective_config, instance, 
     base_cmd = "claude" -- Default if not configured
   else
     base_cmd = cmd_from_config
+  end
+
+  if launch and type(launch.attach) == "string" and launch.attach ~= "" then
+    -- `claude attach <job_id>` connects this terminal to an already-running
+    -- Claude background daemon session and accepts no launch flags
+    -- (`--settings`, `--mcp-config`, `--model`, or extra `terminal_cmd` flags).
+    -- Checked before server startup and `backend.resolve` so a non-Claude
+    -- default backend cannot hijack a Claude attach and no unused server starts.
+    local attach_cmd = claude_attach_prefix(base_cmd) .. " attach " .. utils.shell_word(launch.attach)
+    local attach_env = {}
+    for key, value in pairs(defaults.env) do
+      attach_env[key] = value
+    end
+    return attach_cmd, attach_env, nil
   end
 
   local cmd_string
@@ -1156,7 +1209,7 @@ end
 ---the providers hold exactly one terminal per tabpage, and agents mode runs
 ---several in one tab.
 ---@param cmd_args string? Extra arguments (e.g. "--resume <id>").
----@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, model: any, effort: string?, session_id: string?, name: string?, fork: boolean? }|nil
+---@param opts { overrides: table?, cwd: string?, instance: table?, profile: string|table|nil, model: any, effort: string?, session_id: string?, name: string?, fork: boolean?, attach: string? }|nil
 ---@return string cmd_string
 ---@return table env_table
 ---@return table effective_config The resolved terminal config, including the spawn cwd.
@@ -1174,6 +1227,7 @@ function M.build_launch(cmd_args, opts)
     session_id = opts.session_id,
     name = opts.name,
     fork = opts.fork,
+    attach = opts.attach,
   })
   return cmd_string, env_table, effective_config, profile
 end

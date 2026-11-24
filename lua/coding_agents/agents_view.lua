@@ -1367,6 +1367,7 @@ local function show_start_prompt(session_id)
   -- Which account it goes back to: the launch profile it last ran under, which
   -- is what starting it here uses.
   local profile = profiles.of(session_id)
+  local is_other_backend = false
   if profile then
     local at = #lines
     local mark = profiles.mark(profile)
@@ -1378,16 +1379,34 @@ local function show_start_prompt(session_id)
     local backends = require("coding_agents.backend")
     local own = backends.get(backends.of(session_id))
     if own and own.other then
+      is_other_backend = true
       local at = #lines
       local mark = backends.module(own.name).MARK
       table.insert(lines, at, "  " .. mark .. " " .. own.article .. " " .. own.label .. " conversation")
       marks[#marks + 1] = { row = at - 1, col = 2, end_col = 2 + #mark, hl = "CodingAgentsProfileMark" }
     end
   end
+  if not is_other_backend and profile then
+    local backends = require("coding_agents.backend")
+    local own = backends.get(backends.of(session_id))
+    is_other_backend = own ~= nil and own.other == true
+  end
+  local bg_job
+  if not foreign_state and not is_other_backend and opts().resume_mode ~= "fork" then
+    local ok_bg, found = pcall(function()
+      return require("coding_agents.claude.bg_sessions").find(session_id)
+    end)
+    if ok_bg and found and found.job_id then
+      bg_job = found
+    end
+  end
   local hints
   if foreign_state then
     lines[#lines + 1] = "  This conversation is running in another tab."
     hints = { { start_key, "jump to it" } }
+  elseif bg_job then
+    lines[#lines + 1] = "  This conversation is running in the background (" .. bg_job.job_id .. ")."
+    hints = { { start_key, "attach to it here" } }
   else
     lines[#lines + 1] = "  This conversation is not running."
     hints = { { start_key, "start it here" .. (profile and (" under " .. profile) or "") } }
@@ -3144,7 +3163,7 @@ function M.profile_of(session_id)
     return nil
   end
   local term = registry.get(session_id)
-  if term and not term.exited then
+  if term and not term.exited and not term.attached then
     return term.profile
   end
   return profiles.of(session_id)
@@ -3212,6 +3231,23 @@ function M.resume_as(session_id, name)
       vim.log.levels.WARN
     )
     return
+  end
+  if opts().resume_mode ~= "fork" then
+    local term = registry.get(session_id)
+    local is_bg = term ~= nil and not term.exited and term.attached ~= nil
+    if not is_bg then
+      local ok_bg, found = pcall(function()
+        return require("coding_agents.claude.bg_sessions").find(session_id, { fresh = true })
+      end)
+      is_bg = ok_bg and found ~= nil
+    end
+    if is_bg then
+      vim.notify(
+        "coding-agents: that conversation is running in the background; stop it first to switch profiles",
+        vim.log.levels.WARN
+      )
+      return
+    end
   end
 
   local row = model.row(session_id)
@@ -3430,7 +3466,9 @@ function M.stop_under_cursor()
   if not registry.is_live(session_id) then
     return
   end
-  local choice = vim.fn.confirm("Stop this agent?", "&Yes\n&No", 2)
+  local term = registry.get(session_id)
+  local prompt = (term and term.attached) and "Detach from this background agent?" or "Stop this agent?"
+  local choice = vim.fn.confirm(prompt, "&Yes\n&No", 2)
   if choice ~= 1 then
     return
   end
@@ -3550,7 +3588,14 @@ local function confirm_and_delete(session_ids)
     -- No row means the list has already moved on from it — nothing to delete and
     -- nothing worth reporting.
     if model.row(session_id) then
-      if registry.is_live(session_id) or model.foreign_state(session_id) then
+      local is_bg = model.bg_session and model.bg_session(session_id) ~= nil
+      if not is_bg then
+        local ok_bg, found = pcall(function()
+          return require("coding_agents.claude.bg_sessions").find(session_id)
+        end)
+        is_bg = ok_bg and found ~= nil
+      end
+      if registry.is_live(session_id) or model.foreign_state(session_id) or is_bg then
         blocked = blocked + 1
       else
         deletable[#deletable + 1] = session_id

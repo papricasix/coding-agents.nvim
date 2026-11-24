@@ -62,6 +62,7 @@ end
 ---@field cwd string|nil
 ---@field instance table|nil The server instance this agent talks to.
 ---@field resumed boolean Whether it was started with --resume.
+---@field attached string|nil Background job id when attached via `claude attach`.
 ---@field name string|nil What its conversation is called, as far as the launch knows: `--name`, then whatever `set_name` was told.
 ---@field started_at number When it began running the conversation it runs now — the launch, or the `/clear` that swapped it — in wall-clock seconds.
 ---@field profile string|nil The launch profile it runs under; nil for a plain launch.
@@ -214,11 +215,41 @@ function M.launch(session_id, opts)
 
   local tab = opts.tab or vim.api.nvim_get_current_tabpage()
   local claudecode = require("coding_agents")
-  local instance, inst_err = claudecode.start_agent_instance(session_id, tab)
-  if not instance then
-    -- Without a server of its own the CLI would scan lock files and attach to
-    -- some other editor, sending this agent's diffs and file opens there.
-    return nil, "could not start a server for this agent: " .. tostring(inst_err)
+  local backends = require("coding_agents.backend")
+  local backend = backends.of(session_id)
+  local desc = backends.get(backend)
+  local other = desc ~= nil and desc.other
+
+  -- When resuming a Claude conversation held by a live background daemon job,
+  -- attach directly (`claude attach <job_id>`) without starting an agent MCP
+  -- server: `claude attach` connects to the existing daemon PTY and never reads
+  -- `CLAUDE_CODE_SSE_PORT`, so a new server would leave an unused port and an
+  -- orphaned IDE lock file.
+  local bg_job_id
+  if not other and opts.resume and agents_opts().resume_mode ~= "fork" then
+    local ok_bg, bg = pcall(function()
+      return require("coding_agents.claude.bg_sessions").find(session_id, { fresh = true })
+    end)
+    if ok_bg and bg and bg.job_id then
+      bg_job_id = bg.job_id
+    end
+  end
+
+  local instance
+  if not bg_job_id then
+    local inst_err
+    instance, inst_err = claudecode.start_agent_instance(session_id, tab)
+    if not instance then
+      -- Without a server of its own the CLI would scan lock files and attach to
+      -- some other editor, sending this agent's diffs and file opens there.
+      return nil, "could not start a server for this agent: " .. tostring(inst_err)
+    end
+  end
+
+  local function release_instance()
+    if instance then
+      claudecode.stop_agent_instance(session_id)
+    end
   end
 
   local cwd = M._usable_cwd(opts.cwd)
@@ -228,10 +259,6 @@ function M.launch(session_id, opts)
 
   local terminal = require("coding_agents.terminal")
   local name = (not opts.resume and type(opts.name) == "string" and opts.name ~= "") and opts.name or nil
-  local backends = require("coding_agents.backend")
-  local backend = backends.of(session_id)
-  local desc = backends.get(backend)
-  local other = desc ~= nil and desc.other
   -- The conversation the process opens: this one, or for an OpenCode or Codex
   -- fork the copy the server makes of it (the agent is then rekeyed onto the
   -- copy when the launch reports it, as a Claude fork's SessionStart does).
@@ -245,10 +272,10 @@ function M.launch(session_id, opts)
       fork = agents_opts().resume_mode == "fork",
     })
     if args_err then
-      claudecode.stop_agent_instance(session_id)
+      release_instance()
       return nil, args_err
     end
-  else
+  elseif not bg_job_id then
     -- The CLI decides which conversation to open from these flags; passing them
     -- explicitly is also what makes session_state stand down for this launch.
     -- `--fork-session` resumes the conversation into a *new* one, leaving the
@@ -291,9 +318,10 @@ function M.launch(session_id, opts)
     session_id = target_id,
     name = other and desc.names_at_launch and name or nil,
     fork = fork_in_tui or nil,
+    attach = bg_job_id,
   })
   if not ok_cmd then
-    claudecode.stop_agent_instance(session_id)
+    release_instance()
     return nil,
       "could not build the " .. require("coding_agents.backend").label(backend) .. " command: " .. tostring(cmd_string)
   end
@@ -310,7 +338,7 @@ function M.launch(session_id, opts)
 
   local buf = vim.api.nvim_create_buf(false, true)
   if not buf or buf == 0 then
-    claudecode.stop_agent_instance(session_id)
+    release_instance()
     return nil, "could not create a terminal buffer"
   end
 
@@ -318,7 +346,7 @@ function M.launch(session_id, opts)
   local ok_attach = pcall(vim.api.nvim_win_set_buf, opts.win, buf)
   if not ok_attach then
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
-    claudecode.stop_agent_instance(session_id)
+    release_instance()
     return nil, "could not attach the terminal buffer to the window"
   end
 
@@ -338,7 +366,7 @@ function M.launch(session_id, opts)
   if not ok_spawn or not jobid or jobid == 0 then
     pcall(vim.api.nvim_win_set_buf, opts.win, previous_buf)
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
-    claudecode.stop_agent_instance(session_id)
+    release_instance()
     -- Say *why*. `termopen` reports a missing command, an unreadable directory
     -- and a bad shell quite differently, and swallowing all of them into one
     -- sentence left the user with nothing to act on.
@@ -376,6 +404,7 @@ function M.launch(session_id, opts)
     cwd = M._usable_cwd(effective and effective.cwd) or cwd,
     instance = instance,
     resumed = opts.resume == true,
+    attached = bg_job_id,
     name = name,
     started_at = M._clock(),
     profile = profile,
@@ -407,7 +436,11 @@ function M.launch(session_id, opts)
     pcall(vim.cmd, "startinsert")
   end
 
-  logger.debug("agents", "launched agent", session_id, "on port", tostring(instance.port))
+  if instance then
+    logger.debug("agents", "launched agent", session_id, "on port", tostring(instance.port))
+  else
+    logger.debug("agents", "attached agent", session_id, "to background job", tostring(bg_job_id))
+  end
   return term, nil
 end
 
@@ -469,9 +502,11 @@ function M.rekey(agent_key, session_id, opts)
       vim.b[term.bufnr].claudecode_agent_session = session_id
     end)
   end
-  pcall(function()
-    require("coding_agents").rekey_agent_instance(term.instance, session_id)
-  end)
+  if term.instance then
+    pcall(function()
+      require("coding_agents").rekey_agent_instance(term.instance, session_id)
+    end)
+  end
   pcall(function()
     require("coding_agents.float").retag(previous, session_id)
   end)
@@ -535,9 +570,11 @@ function M._on_exit(session_id, job_id, code)
   end_other_cli(session_id, term)
   -- The server outlives nothing: an agent that ended has no client, and leaving
   -- its port and lock file behind would advertise an editor that cannot answer.
-  pcall(function()
-    require("coding_agents").stop_agent_instance(session_id)
-  end)
+  if term.instance then
+    pcall(function()
+      require("coding_agents").stop_agent_instance(session_id)
+    end)
+  end
   logger.debug("agents", "agent", session_id, "exited with", tostring(code))
 end
 
@@ -555,9 +592,11 @@ function M.stop(session_id)
   if not term.exited then
     end_other_cli(session_id, term)
   end
-  pcall(function()
-    require("coding_agents").stop_agent_instance(session_id)
-  end)
+  if term.instance then
+    pcall(function()
+      require("coding_agents").stop_agent_instance(session_id)
+    end)
+  end
   if vim.api.nvim_buf_is_valid(term.bufnr) then
     pcall(vim.api.nvim_buf_delete, term.bufnr, { force = true })
   end

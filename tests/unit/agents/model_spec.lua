@@ -3059,4 +3059,65 @@ describe("agents.model", function()
       expect(table.concat(model.file_sources("/proj/a.lua"), "|")).to_be("/p/aaa.jsonl|" .. r1)
     end)
   end)
+
+  describe("Claude background sessions (/fork)", function()
+    local bg_map
+
+    before_each(function()
+      bg_map = {}
+      package.loaded["coding_agents.claude.bg_sessions"] = {
+        list = function()
+          return bg_map
+        end,
+      }
+      summaries.aaa = summary_for("aaa", { added = 2, removed = 1, last_ts = 200 })
+      summaries.bbb = summary_for("bbb", { added = 0, removed = 0, last_ts = 100 })
+    end)
+
+    after_each(function()
+      package.loaded["coding_agents.claude.bg_sessions"] = nil
+    end)
+
+    it("marks an unattached background session live and reflects its reported status", function()
+      bg_map["aaa"] = { job_id = "4f17a547", pid = 2001, kind = "bg", status = "shell" }
+      model.attach(1, "/proj")
+
+      local by_id = {}
+      for _, row in ipairs(model.rows()) do
+        by_id[row.session_id] = row
+      end
+      expect(by_id.aaa.live).to_be_true()
+      expect(by_id.aaa.state).to_be("busy")
+      expect(by_id.bbb.live).to_be(false)
+      expect(model.bg_session("AAA").job_id).to_be("4f17a547")
+    end)
+
+    it("keeps an older live background session inside the age window", function()
+      summaries.old = summary_for("old", { mtime = 1, last_ts = 1 })
+      bg_map["old"] = { job_id = "oldjob1", pid = 2002, kind = "bg", status = "idle" }
+      model.attach(1, "/proj")
+
+      expect(model.row("old")).not_to_be_nil()
+    end)
+
+    it("refuses to delete a live background session and keeps its provisional edits while running", function()
+      bg_map["aaa"] = { job_id = "4f17a547", pid = 2001, kind = "bg", status = "busy" }
+      model.attach(1, "/proj")
+
+      local removed, failed = model.delete_sessions({ "aaa" })
+      expect(#removed).to_be(0)
+      expect(#failed).to_be(1)
+      expect(failed[1].err:find("still running", 1, true) ~= nil).to_be_true()
+      expect(#deleted).to_be(0)
+
+      held["/p/aaa.jsonl"] = { added = 1, removed = 0, files = {}, order = {}, events = {} }
+      model.poll({ list_only = true })
+      expect(held["/p/aaa.jsonl"]).not_to_be_nil()
+
+      bg_map = {}
+      model.refresh_list()
+      model.poll({ list_only = true })
+      expect(held["/p/aaa.jsonl"]).to_be_nil()
+    end)
+  end)
 end)

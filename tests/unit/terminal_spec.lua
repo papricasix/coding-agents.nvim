@@ -1620,5 +1620,63 @@ describe("coding_agents.terminal (wrapper for Snacks.nvim)", function()
       assert.is_nil(explicit:find("sonnet", 1, true))
       assert.is_nil(explicit:find("high", 1, true))
     end)
+
+    it("builds a bare `claude attach <job_id>` command without launch flags when opts.attach is set", function()
+      terminal_wrapper.setup({}, "/custom/bin/claude --verbose", { CUSTOM_VAR = "1" })
+      local cmd, env = terminal_wrapper.build_launch(nil, { attach = "4f17a547", model = "sonnet" })
+      assert.are.equal("/custom/bin/claude attach 4f17a547", cmd)
+      assert.are.equal("1", env.CUSTOM_VAR)
+      assert.is_nil(cmd:find("--settings", 1, true))
+      assert.is_nil(cmd:find("--mcp-config", 1, true))
+      assert.is_nil(cmd:find("--verbose", 1, true))
+      assert.is_nil(cmd:find("--model", 1, true))
+    end)
+
+    it("preserves multi-word wrappers and quoted paths when building `claude attach`", function()
+      terminal_wrapper.setup({}, "npx @anthropic-ai/claude-code --verbose")
+      assert.are.equal(
+        "npx @anthropic-ai/claude-code attach 4f17a547",
+        terminal_wrapper.build_launch(nil, { attach = "4f17a547" })
+      )
+
+      terminal_wrapper.setup({}, "mise exec -- claude --verbose")
+      assert.are.equal(
+        "mise exec -- claude attach 4f17a547",
+        terminal_wrapper.build_launch(nil, { attach = "4f17a547" })
+      )
+
+      terminal_wrapper.setup({}, "'/path with spaces/claude' --model sonnet")
+      assert.are.equal(
+        "'/path with spaces/claude' attach 4f17a547",
+        terminal_wrapper.build_launch(nil, { attach = "4f17a547" })
+      )
+    end)
+
+    it(
+      "keeps `claude attach` on Claude and skips starting a tab server even with a non-Claude default profile",
+      function()
+        require("coding_agents.profiles").setup({
+          profiles = {
+            default = "oc",
+            list = {
+              { name = "oc", key = "o", backend = "opencode" },
+            },
+          },
+        })
+        local main = require("coding_agents")
+        local saved_get_instance = main.get_instance
+        local instance_calls = 0
+        main.get_instance = function()
+          instance_calls = instance_calls + 1
+          return { server = {}, port = 41234, auth_token = "tok" }
+        end
+        terminal_wrapper.setup({})
+        local cmd, _, _, profile = terminal_wrapper.build_launch(nil, { attach = "4f17a547" })
+        main.get_instance = saved_get_instance
+        assert.are.equal("claude attach 4f17a547", cmd)
+        assert.is_nil(profile)
+        assert.are.equal(0, instance_calls)
+      end
+    )
   end)
 end)

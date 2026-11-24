@@ -729,4 +729,59 @@ describe("agents.registry", function()
       expect(ended[1].id).to_be(PENDING)
     end)
   end)
+
+  describe("Claude background sessions (/fork)", function()
+    local bg_found, seen_bg_opts
+
+    before_each(function()
+      bg_found, seen_bg_opts = nil, nil
+      package.loaded["coding_agents.claude.bg_sessions"] = {
+        find = function(sid, opts)
+          seen_bg_opts = opts
+          return bg_found and bg_found[sid] or nil
+        end,
+      }
+    end)
+
+    after_each(function()
+      package.loaded["coding_agents.claude.bg_sessions"] = nil
+    end)
+
+    it("attaches via job_id without starting an agent server when resuming a background daemon session", function()
+      bg_found = { ["fork-1"] = { job_id = "4f17a547", pid = 9999, kind = "bg" } }
+      local seen_flag, seen_opts
+      package.loaded["coding_agents.terminal"].build_launch = function(cmd_args, opts)
+        seen_flag, seen_opts = cmd_args, opts
+        return "claude attach " .. opts.attach, {}, { cwd = opts and opts.cwd }, nil
+      end
+
+      local term = registry.launch("fork-1", { win = 1000, tab = 1, resume = true })
+      expect(term).not_to_be_nil()
+      expect(term.attached).to_be("4f17a547")
+      expect(term.instance).to_be_nil()
+      expect(instances["fork-1"]).to_be_nil()
+      expect(seen_bg_opts.fresh).to_be_true()
+      expect(seen_flag).to_be_nil()
+      expect(seen_opts.attach).to_be("4f17a547")
+      expect(table.concat(spawned[1].cmd, " ")).to_be("claude attach 4f17a547")
+
+      expect(registry.stop("fork-1")).to_be_true()
+      expect(#stopped_instances).to_be(0)
+    end)
+
+    it("still uses --resume --fork-session when resume_mode is fork", function()
+      package.loaded["coding_agents"].state = { config = { agents = { resume_mode = "fork" } } }
+      bg_found = { ["fork-1"] = { job_id = "4f17a547", pid = 9999, kind = "bg" } }
+      local seen_flag, seen_opts
+      package.loaded["coding_agents.terminal"].build_launch = function(cmd_args, opts)
+        seen_flag, seen_opts = cmd_args, opts
+        return "claude " .. (cmd_args or ""), {}, { cwd = opts and opts.cwd }, nil
+      end
+
+      local term = registry.launch("fork-1", { win = 1000, tab = 1, resume = true })
+      expect(term.attached).to_be_nil()
+      expect(seen_opts.attach).to_be_nil()
+      expect(seen_flag).to_be("--resume fork-1 --fork-session")
+    end)
+  end)
 end)

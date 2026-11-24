@@ -995,6 +995,7 @@ describe("agents_view", function()
       package.loaded["coding_agents.agents_view"] = nil
       package.loaded["coding_agents.profile_menu"] = nil
       package.loaded["coding_agents.agents.confirm"] = nil
+      package.loaded["coding_agents.claude.bg_sessions"] = nil
       require("coding_agents.profiles")._reset()
       require("coding_agents.profiles")._io = require("coding_agents.store_io")
     end)
@@ -1163,6 +1164,121 @@ describe("agents_view", function()
         local text = center_lines()
         expect(text:find("$ last ran under API key", 1, true) ~= nil).to_be_true()
         expect(text:find("start it here under API key", 1, true) ~= nil).to_be_true()
+      end)
+
+      it("offers to attach when the session is running in Claude's background daemon", function()
+        package.loaded["coding_agents.claude.bg_sessions"] = {
+          find = function(id)
+            if id == "aaa" then
+              return { job_id = "4f17a547", pid = 9999, kind = "bg" }
+            end
+            return nil
+          end,
+        }
+        open_view()
+        local text = center_lines()
+        expect(text:find("running in the background (4f17a547)", 1, true) ~= nil).to_be_true()
+        expect(text:find("attach to it here", 1, true) ~= nil).to_be_true()
+      end)
+
+      it("does not offer attach under resume_mode = fork or for non-Claude backends", function()
+        local find_calls = 0
+        package.loaded["coding_agents.claude.bg_sessions"] = {
+          find = function()
+            find_calls = find_calls + 1
+            return { job_id = "4f17a547", pid = 9999, kind = "bg" }
+          end,
+        }
+
+        agents_view.setup(base_config({ enabled = true, resume_mode = "fork" }))
+        open_view()
+        expect(center_lines():find("attach to it here", 1, true)).to_be_nil()
+        expect(find_calls).to_be(0)
+        agents_view.close()
+
+        rows = { { session_id = "ses_opencode", title = "OpenCode session" } }
+        agents_view.setup(base_config({ enabled = true }))
+        open_view()
+        expect(center_lines():find("attach to it here", 1, true)).to_be_nil()
+        expect(find_calls).to_be(0)
+      end)
+
+      it(
+        "preserves remembered profile_of while attached and refuses profile switches on background sessions",
+        function()
+          local warnings = {}
+          local orig_notify = vim.notify
+          vim.notify = function(msg, level)
+            warnings[#warnings + 1] = { msg = msg, level = level }
+          end
+          package.loaded["coding_agents.claude.bg_sessions"] = {
+            find = function(id)
+              if id == "aaa" then
+                return { job_id = "4f17a547", pid = 9999, kind = "bg" }
+              end
+              return nil
+            end,
+          }
+
+          local ok, err = pcall(function()
+            require("coding_agents.profiles").remember("aaa", "API key")
+            open_view()
+
+            -- Unattached background session: refuse profile switch.
+            agents_view.resume_as("aaa", "subscription")
+            expect(#launches).to_be(0)
+            expect(#relaunched).to_be(0)
+            expect(#warnings).to_be(1)
+            expect(warnings[1].msg:find("running in the background", 1, true) ~= nil).to_be_true()
+
+            -- Attached background session: profile_of falls back to remembered profile
+            -- and resume_as still refuses to switch profiles.
+            live.aaa = true
+            terminals.aaa = { profile = nil, attached = "4f17a547", bufnr = vim.api.nvim_create_buf(false, true) }
+            expect(agents_view.profile_of("aaa")).to_be("API key")
+
+            agents_view.resume_as("aaa", "subscription")
+            expect(#launches).to_be(0)
+            expect(#relaunched).to_be(0)
+            expect(#warnings).to_be(2)
+          end)
+          vim.notify = orig_notify
+          assert(ok, err)
+        end
+      )
+
+      it("asks to detach rather than stop when stopping an attached background session", function()
+        local prompts = {}
+        local stopped = {}
+        local orig_confirm = vim.fn.confirm
+        vim.fn.confirm = function(prompt)
+          prompts[#prompts + 1] = prompt
+          return 1
+        end
+        package.loaded["coding_agents.agents.registry"].stop = function(id)
+          stopped[#stopped + 1] = id
+          return true
+        end
+        live.aaa = true
+        terminals.aaa = { attached = "4f17a547", bufnr = vim.api.nvim_create_buf(false, true) }
+
+        local ok, err = pcall(function()
+          open_view()
+          local wins = agents_view._state().wins
+          vim.api.nvim_set_current_win(wins.sessions)
+          package.loaded["coding_agents.agents.render"].payload_at = function()
+            return { session_id = "aaa" }
+          end
+          agents_view.stop_under_cursor()
+          expect(prompts[1]).to_be("Detach from this background agent?")
+          expect(stopped[1]).to_be("aaa")
+
+          terminals.aaa.attached = nil
+          agents_view.stop_under_cursor()
+          expect(prompts[2]).to_be("Stop this agent?")
+        end)
+        vim.fn.confirm = orig_confirm
+        assert(ok, err)
       end)
 
       it("takes :ClaudeCodeProfile in its tab as the selected session's, or a new agent's", function()
@@ -2609,6 +2725,7 @@ describe("agents_view", function()
       for _, name in ipairs({ "render", "registry", "model", "confirm" }) do
         package.loaded["coding_agents.agents." .. name] = nil
       end
+      package.loaded["coding_agents.claude.bg_sessions"] = nil
       package.loaded["coding_agents.agents_view"] = nil
     end)
 
@@ -2629,6 +2746,20 @@ describe("agents_view", function()
     it("refuses while the agent is running, without asking", function()
       -- The CLI still has the transcript open; the row would come straight back.
       live.aaa = true
+      agents_view.delete_under_cursor()
+      expect(#asked).to_be(0)
+      expect(#deleted).to_be(0)
+    end)
+
+    it("refuses while the session is running in Claude's background daemon, without asking", function()
+      package.loaded["coding_agents.claude.bg_sessions"] = {
+        find = function(id)
+          if id == "aaa" then
+            return { job_id = "4f17a547", pid = 9999, kind = "bg" }
+          end
+          return nil
+        end,
+      }
       agents_view.delete_under_cursor()
       expect(#asked).to_be(0)
       expect(#deleted).to_be(0)

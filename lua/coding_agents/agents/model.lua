@@ -124,6 +124,9 @@ local function new_state()
     run_totals = {}, ---@type table<string, { added: integer, removed: integer }>
     -- Conversations whose runs are being counted, so the drain does not ask twice.
     runs_folding = {}, ---@type table<string, true>
+    -- Live Claude background daemon sessions (`claude/bg_sessions.lua`), keyed by
+    -- lowercase session id, refreshed on every `refresh_list`.
+    bg_sessions = {}, ---@type table<string, ClaudeCodeBgSession>
   }
 end
 
@@ -387,6 +390,7 @@ function M.detach()
   state.pinned = {}
   state.hidden = 0
   state.subagent_label = "description"
+  state.bg_sessions = {}
 end
 
 ---@return string|nil
@@ -512,12 +516,24 @@ local function foreign_index()
   return out
 end
 
+---@param session_id string|nil
+---@return ClaudeCodeBgSession|nil
+function M.bg_session(session_id)
+  if type(session_id) ~= "string" or session_id == "" then
+    return nil
+  end
+  return state.bg_sessions[session_id:lower()]
+end
+
 ---@param row table
 ---@param foreign table<string, table>|nil Prebuilt index; built on demand if absent.
 ---@return boolean
 local function is_live(row, foreign)
   local registry = require("coding_agents.agents.registry")
   if registry.is_live(row.session_id) then
+    return true
+  end
+  if state.bg_sessions[row.session_id:lower()] ~= nil then
     return true
   end
   if not opts().sessions or opts().sessions.foreign ~= false then
@@ -875,6 +891,14 @@ function M.refresh_list()
   for session_id in pairs(flags.all()) do
     keep[session_id] = true
   end
+  local bg_map = {}
+  local ok_bg, listed_bg = pcall(function()
+    return require("coding_agents.claude.bg_sessions").list({ fresh = true })
+  end)
+  if ok_bg and type(listed_bg) == "table" then
+    bg_map = listed_bg
+  end
+  state.bg_sessions = bg_map
 
   local hidden = 0
   local rows, by_id = {}, {}
@@ -886,7 +910,7 @@ function M.refresh_list()
   -- them costs a comparison.
   local replied = {}
   for _, entry in ipairs(listed) do
-    local wanted = keep[entry.id] == true
+    local wanted = keep[entry.id] == true or bg_map[entry.id:lower()] ~= nil
     local too_old = cutoff ~= nil and (entry.mtime or 0) < cutoff
     if not wanted and (too_old or #rows >= cap) then
       hidden = hidden + 1
@@ -1552,10 +1576,14 @@ function M.rows()
     -- changed nothing, which is exactly what that setting asks for.
     if include_empty or touched or live or not (row.folded and runs ~= nil) then
       local entry = state.status[row.session_id]
+      local bg = state.bg_sessions[row.session_id:lower()]
+      local bg_state = bg and (bg.status == "shell" and "busy" or bg.status) or nil
       -- Our own record of the conversation first; a Claude running in another tab
-      -- next; "it is up but we have heard nothing from it" last.
+      -- next; a Claude background daemon session's own reported status next;
+      -- "it is up but we have heard nothing from it" last.
       local session_state = (entry and entry.state)
         or (foreign[row.session_id] and foreign[row.session_id].state)
+        or bg_state
         or (live and "idle" or "none")
 
       local icon, group
