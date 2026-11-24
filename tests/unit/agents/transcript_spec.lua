@@ -515,6 +515,101 @@ describe("agents.transcript", function()
       expect(sum.title).to_be("generated")
     end)
 
+    it("prefers custom-title over a stale trailing agent-name re-appended later", function()
+      put("/p/a.jsonl", {
+        title_line("generated"),
+        vim.json.encode({ type = "custom-title", customTitle = "old-name", sessionId = "s" }),
+        name_line("old-name"),
+        vim.json.encode({ type = "custom-title", customTitle = "new-name", sessionId = "s" }),
+        name_line("new-name"),
+        -- Metadata re-append from a writer that refreshed custom-title from disk
+        -- but still held the old in-memory agentName.
+        vim.json.encode({ type = "custom-title", customTitle = "new-name", sessionId = "s" }),
+        name_line("old-name"),
+      })
+      local sum = fold("/p/a.jsonl")
+      expect(sum.name).to_be("new-name")
+    end)
+
+    it("reads custom-title even when no agent-name entry is present", function()
+      put("/p/a.jsonl", {
+        title_line("generated"),
+        vim.json.encode({ type = "custom-title", customTitle = "renamed-only", sessionId = "s" }),
+      })
+      expect(fold("/p/a.jsonl").name).to_be("renamed-only")
+    end)
+
+    it("keeps custom-title across incremental folds when a stale agent-name arrives later", function()
+      put("/p/a.jsonl", {
+        title_line("generated"),
+        vim.json.encode({ type = "custom-title", customTitle = "new-name", sessionId = "s" }),
+      })
+      expect(fold("/p/a.jsonl").name).to_be("new-name")
+
+      append("/p/a.jsonl", { name_line("old-name") })
+      expect(fold("/p/a.jsonl").name).to_be("new-name")
+    end)
+
+    it("clears the name when custom-title is empty, and falls back to custom-title when agent-name is empty", function()
+      put("/p/a.jsonl", {
+        name_line("old-name"),
+        vim.json.encode({ type = "custom-title", customTitle = "new-name", sessionId = "s" }),
+        vim.json.encode({ type = "custom-title", customTitle = "", sessionId = "s" }),
+      })
+      expect(fold("/p/a.jsonl").name).to_be_nil()
+
+      put("/p/b.jsonl", {
+        vim.json.encode({ type = "custom-title", customTitle = "kept-title", sessionId = "s" }),
+        name_line(""),
+      })
+      expect(fold("/p/b.jsonl").name).to_be("kept-title")
+    end)
+
+    it("ignores agentName, aiTitle, and customTitle on non-title entries without extra decodes", function()
+      put("/p/a.jsonl", {
+        prompt_line("initial prompt"),
+        title_line("settled title"),
+        name_line("session-name"),
+      })
+      fold("/p/a.jsonl")
+
+      decodes = 0
+      append("/p/a.jsonl", {
+        vim.json.encode({
+          type = "user",
+          agentName = "teammate-1",
+          timestamp = "2026-08-02T20:22:00.000Z",
+          message = { role = "user", content = 'discussing "aiTitle":"fake" and "customTitle":"fake"' },
+        }),
+      })
+      local sum = fold("/p/a.jsonl")
+      expect(sum.name).to_be("session-name")
+      expect(sum.title).to_be("settled title")
+      expect(decodes).to_be(0)
+    end)
+
+    it("keeps a rename that fell inside a stretch later rewound", function()
+      put("/p/a.jsonl", {
+        vim.json.encode({
+          type = "user",
+          uuid = "u1",
+          parentUuid = "root",
+          timestamp = "2026-08-02T20:00:00.000Z",
+          message = { role = "user", content = "first try" },
+        }),
+        vim.json.encode({ type = "custom-title", customTitle = "kept-name", sessionId = "s" }),
+        name_line("kept-name"),
+        vim.json.encode({
+          type = "user",
+          uuid = "u2",
+          parentUuid = "root",
+          timestamp = "2026-08-02T20:01:00.000Z",
+          message = { role = "user", content = "second try" },
+        }),
+      })
+      expect(fold("/p/a.jsonl").name).to_be("kept-name")
+    end)
+
     it("falls back to the first user message, and learns cwd and branch", function()
       put("/p/a.jsonl", { prompt_line("do the thing"), prompt_line("and another") })
       local sum = fold("/p/a.jsonl")

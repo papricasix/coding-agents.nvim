@@ -12,7 +12,8 @@
 ---
 --- Entry shapes we care about, all on `type:"user"` lines except the titles:
 ---
----   {"type":"agent-name","agentName":"agents-mode-ui"}           -- user's rename
+---   {"type":"custom-title","customTitle":"agents-mode-ui"}       -- user's rename (authoritative)
+---   {"type":"agent-name","agentName":"agents-mode-ui"}           -- fallback name
 ---   {"type":"ai-title","aiTitle":"Fix session restoration"}      -- last one wins
 ---   toolUseResult {filePath,oldString,newString,structuredPatch} -- Edit
 ---   toolUseResult {content,filePath,structuredPatch,type}        -- Write
@@ -209,7 +210,9 @@ local config = nil
 ---@class ClaudeCodeAgentsSummary
 ---@field id string Session uuid (the file's basename).
 ---@field path string Absolute path of the transcript.
----@field name string|nil The name the user renamed the session to (`agent-name`).
+---@field name string|nil Effective user-given name (`custom_title or agent_name`).
+---@field custom_title string|nil The user rename from `custom-title` (authoritative).
+---@field agent_name string|nil The fallback name from `agent-name`.
 ---@field title string|nil The CLI's own generated `ai-title`.
 ---@field first_prompt string|nil Fallback title: the first user message.
 ---@field cwd string|nil Directory the session ran in.
@@ -1966,6 +1969,62 @@ function M.worktree_of(sum)
   return nil
 end
 
+local CUSTOM_TITLE_TYPE = '"type":"custom-title"'
+local AGENT_NAME_TYPE = '"type":"agent-name"'
+local AI_TITLE_TYPE = '"type":"ai-title"'
+
+---Fold a session title/name metadata record (`custom-title`, `agent-name`,
+---`ai-title`).
+---
+---`custom-title` is the authoritative user rename in Claude Code (the CLI
+---re-reads `custom-title` from disk before metadata re-appends, while its
+---in-memory `agent-name` is not refreshed and can re-stamp an older name).
+---Prefiltering on the exact `"type":"..."` tag avoids decoding teammate or
+---quoted message lines carrying `"agentName"`/`"aiTitle"`/`"customTitle"`.
+---@param sum ClaudeCodeAgentsSummary
+---@param line string
+---@return boolean handled
+local function note_title_entry(sum, line)
+  if
+    not line:find(CUSTOM_TITLE_TYPE, 1, true)
+    and not line:find(AGENT_NAME_TYPE, 1, true)
+    and not line:find(AI_TITLE_TYPE, 1, true)
+  then
+    return false
+  end
+  local ok, entry = pcall(vim.json.decode, line)
+  if not ok or type(entry) ~= "table" then
+    return false
+  end
+  if entry.type == "custom-title" then
+    if type(entry.customTitle) == "string" and entry.customTitle ~= "" then
+      sum.custom_title = entry.customTitle
+      sum.name = sum.custom_title
+    else
+      sum.custom_title = nil
+      sum.agent_name = nil
+      sum.name = nil
+    end
+    return true
+  end
+  if entry.type == "agent-name" then
+    if type(entry.agentName) == "string" and entry.agentName ~= "" then
+      sum.agent_name = entry.agentName
+    else
+      sum.agent_name = nil
+    end
+    sum.name = sum.custom_title or sum.agent_name
+    return true
+  end
+  if entry.type == "ai-title" then
+    if type(entry.aiTitle) == "string" then
+      sum.title = entry.aiTitle
+    end
+    return true
+  end
+  return false
+end
+
 ---Fold one raw line. Prefilters on substrings so most lines are never decoded.
 ---@param sum ClaudeCodeAgentsSummary
 ---@param line string
@@ -1990,6 +2049,12 @@ function M._fold_line(sum, line)
   -- works is not something a rewind takes back, and the entry is no part of the
   -- conversation that one retracts.
   if #line <= WORKTREE_LINE_MAX and line:find(WORKTREE_STATE, 1, true) and note_worktree(sum, line) then
+    return
+  end
+
+  -- Session name/title metadata: also ahead of the rewind test, because `/rewind`
+  -- retracts conversation turns, never a session rename.
+  if #line <= WORKTREE_LINE_MAX and note_title_entry(sum, line) then
     return
   end
 
@@ -2144,26 +2209,6 @@ function M._fold_line(sum, line)
       end
       return
     end
-  end
-
-  if line:find('"aiTitle"', 1, true) then
-    local ok, entry = pcall(vim.json.decode, line)
-    if ok and type(entry) == "table" and type(entry.aiTitle) == "string" then
-      sum.title = entry.aiTitle -- repeated through the file; the last one is current
-    end
-    return
-  end
-
-  -- Renaming a session writes its own entry, and only sometimes also rewrites the
-  -- generated `aiTitle` (4 of 22 renamed transcripts here did) — so the user's name
-  -- has to be read on its own or most renames stay invisible. Repeated like the
-  -- title, and a session can be renamed more than once, so the last one is current.
-  if line:find('"agentName"', 1, true) then
-    local ok, entry = pcall(vim.json.decode, line)
-    if ok and type(entry) == "table" and type(entry.agentName) == "string" and entry.agentName ~= "" then
-      sum.name = entry.agentName
-    end
-    return
   end
 
   -- The tool calls themselves, which is where a shell command, a search or a
