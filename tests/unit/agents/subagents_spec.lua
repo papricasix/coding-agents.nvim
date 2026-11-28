@@ -238,7 +238,7 @@ describe("agents.subagents", function()
       expect(#rows()).to_be(0)
     end)
 
-    it("nests a subagent under the one that started it, in the order they started", function()
+    it("lists top-level runs newest first and nests children below their parent in start order", function()
       agent("root", { first = NOW - 300 })
       agent("late", { first = NOW - 100 })
       agent("child1", { parent = "root", type = "Explore", first = NOW - 250 })
@@ -250,27 +250,39 @@ describe("agents.subagents", function()
       for _, row in ipairs(out) do
         drawn[#drawn + 1] = row.prefix .. row.id
       end
-      expect(table.concat(drawn, "|")).to_be("root|├─child1|│ └─grandchild|└─child2|late")
-      expect(out[3].depth).to_be(2)
-      expect(out[2].agent_type).to_be("Explore")
+      expect(table.concat(drawn, "|")).to_be("late|root|├─child1|│ └─grandchild|└─child2")
+      expect(out[4].depth).to_be(2)
+      expect(out[3].agent_type).to_be("Explore")
     end)
 
     it("dates a run by its transcript's first line, not by when its descriptor was written", function()
       -- The CLI writes a descriptor again later (when a background run first
-      -- waits on a shell of its own, or long after), so its mtime put an early
-      -- run below one started after it.
+      -- waits on a shell of its own, or long after), so its mtime puts an early
+      -- run out of start order.
       agent("early", { first = NOW - 300, started = NOW - 50 })
       agent("later", { first = NOW - 200, started = NOW - 200 })
       -- Started from one message: first lines milliseconds apart, inside one
-      -- second, descriptors written in the same second.
-      agent("zeta", { first = NOW - 100.8, started = NOW - 99 })
-      agent("alpha", { first = NOW - 100.3, started = NOW - 99 })
+      -- second, descriptors written in the same second. Newer id sorts later
+      -- lexicographically so only sub-second precision puts `zeta` above `alpha`.
+      agent("alpha", { first = NOW - 100.8, started = NOW - 99 })
+      agent("zeta", { first = NOW - 100.3, started = NOW - 99 })
 
       local drawn = {}
       for _, row in ipairs(rows({ live = true })) do
         drawn[#drawn + 1] = row.id
       end
-      expect(table.concat(drawn, "|")).to_be("early|later|zeta|alpha")
+      expect(table.concat(drawn, "|")).to_be("zeta|alpha|later|early")
+    end)
+
+    it("breaks ties between top-level runs with the same start time by id", function()
+      agent("b", { first = NOW - 100 })
+      agent("a", { first = NOW - 100 })
+
+      local drawn = {}
+      for _, row in ipairs(rows({ live = true })) do
+        drawn[#drawn + 1] = row.id
+      end
+      expect(table.concat(drawn, "|")).to_be("a|b")
     end)
 
     it("says which runs were given a worktree of their own", function()
@@ -280,10 +292,10 @@ describe("agents.subagents", function()
       agent("isolated", { first = NOW - 200, worktree = "/proj/.claude/worktrees/agent-isolated" })
 
       local out = rows({ live = true })
-      expect(out[1].id).to_be("plain")
-      expect(out[1].worktree).to_be_nil()
-      expect(out[2].id).to_be("isolated")
-      expect(out[2].worktree).to_be("/proj/.claude/worktrees/agent-isolated")
+      expect(out[1].id).to_be("isolated")
+      expect(out[1].worktree).to_be("/proj/.claude/worktrees/agent-isolated")
+      expect(out[2].id).to_be("plain")
+      expect(out[2].worktree).to_be_nil()
     end)
 
     it("knows a run that works in the worktree of the run that started it", function()
@@ -374,18 +386,35 @@ describe("agents.subagents", function()
       for _, row in ipairs(out) do
         drawn[#drawn + 1] = row.kind == "checkpoint" and ("──" .. row.index) or (row.prefix .. row.id)
       end
-      -- One rule where nothing has started since: "nothing new" is what it was
-      -- taken to find out.
-      assert.same({ "root", "└─child", "──1", "late", "──2" }, drawn)
+      -- A checkpoint nothing has started since sits at the top, above newer-to-older runs.
+      assert.same({ "──2", "late", "──1", "root", "└─child" }, drawn)
+      expect(out[1].ts).to_be(NOW - 10)
+      expect(out[1].depth).to_be(0)
       expect(out[3].ts).to_be(NOW - 200)
       expect(out[3].depth).to_be(0)
     end)
 
-    it("draws a checkpoint older than every run at the top", function()
+    it("draws a checkpoint older than every run at the bottom", function()
       agent("root", { first = NOW - 300 })
       local out = rows({ live = true, checkpoints = { NOW - 400 } })
-      expect(out[1].kind).to_be("checkpoint")
-      expect(out[2].id).to_be("root")
+      expect(out[1].id).to_be("root")
+      expect(out[2].kind).to_be("checkpoint")
+    end)
+
+    it("places a run started in the checkpoint's own second below the rule", function()
+      -- Checkpoints record whole seconds (`os.time()`); runs started in that
+      -- second (including with millisecond fractions) count as before the rule,
+      -- matching Activity and Changes (`ts <= mark`).
+      agent("exact", { first = NOW - 200 })
+      agent("same_sec_ms", { first = NOW - 200 + 0.45 })
+      agent("after", { first = NOW - 199 })
+
+      local out = rows({ live = true, checkpoints = { NOW - 200 } })
+      local drawn = {}
+      for _, row in ipairs(out) do
+        drawn[#drawn + 1] = row.kind == "checkpoint" and "──1" or row.id
+      end
+      assert.same({ "after", "──1", "same_sec_ms", "exact" }, drawn)
     end)
   end)
 
@@ -802,7 +831,7 @@ describe("agents.subagents", function()
         -- The monitor's result names no output path; the shell's does, and it is the same directory.
         fs[TASKS .. "/bmon.output"] = { data = "ERROR one\n", mtime = NOW - 1, ino = 11 }
         local out = rows({ live = true })
-        local mon = out[2]
+        local mon = out[1]
         expect(mon.id).to_be("bmon")
         expect(mon.task_type).to_be("monitor")
         expect(mon.description).to_be("errors in log")
@@ -810,7 +839,7 @@ describe("agents.subagents", function()
         expect(mon.events).to_be(2)
         expect(mon.state).to_be("running")
         expect(mon.output_path).to_be(TASKS .. "/bmon.output")
-        expect(out[1].task_type).to_be("shell")
+        expect(out[2].task_type).to_be("shell")
       end)
 
       it("calls a monitor that expired stopped, and one whose script failed failed", function()

@@ -86,13 +86,10 @@ end
 
 ---When a run started: its transcript's first line, to the millisecond.
 ---
----Not its descriptor's mtime, which says when the CLI last wrote the descriptor.
----It writes it again later — measured against CLI 2.1.299 when a background run
----first waits on a shell of its own, 4.7s after its first line; in about a sixth
----of one store's runs, minutes to hours after it — replacing the file, so its
----birth time moves too. Dated that way, a run was listed below one started after
----it. The fraction keeps runs started from one message, milliseconds apart, in
----the order they were started.
+---Not its descriptor's mtime, which reflects when the CLI last rewrote the
+---descriptor (replacing the file moves birth time too, e.g. when a background
+---run later waits on a shell of its own). The millisecond fraction preserves
+---relative start order for runs launched from one message.
 ---@param path string The run's transcript.
 ---@param fallback number What to date it by while its transcript is not folded.
 ---@return number
@@ -1230,8 +1227,8 @@ function M.foreground_output(transcript_path, tool_id, at)
   return nil
 end
 
----The session's subagents and background tasks as a flattened tree, children
----under their parent in the order they started.
+---The session's subagents and background tasks as a flattened tree: top-level
+---runs newest first, children under their parent in the order they started.
 ---@param transcript_path string
 ---@param opts { live: boolean?, now: number?, checkpoints: number[]? }|nil `live`: the session is running; `checkpoints`: ascending, drawn as rules between the top-level runs.
 ---@return ClaudeCodeSubagentRow[]
@@ -1341,31 +1338,41 @@ function M.rows(transcript_path, opts)
     return a.id < b.id
   end
 
+  local function by_start_desc(a, b)
+    if a.started ~= b.started then
+      return a.started > b.started
+    end
+    return a.id < b.id
+  end
+
   local out, visited = {}, {}
   -- Checkpoints (`agents/checkpoints.lua`) are rules between the top-level runs:
-  -- a run started at or before one sits above it, one started after sits below.
-  -- The tree wins over the clock — a child started after the checkpoint stays
-  -- under its parent, since where it hangs is what the pane is for.
+  -- a run started after one sits above it, one started at or before sits below.
+  -- The tree wins over the clock: a child started after the checkpoint stays
+  -- under its parent.
   local marks = (opts and opts.checkpoints) or {}
-  local next_mark = 1
-  ---@param before number Emit every rule older than this start.
-  local function rules_before(before)
-    while next_mark <= #marks and marks[next_mark] < before do
+  local next_mark = #marks
+  ---@param after number Emit every rule at or newer than this start.
+  local function rules_above(after)
+    while next_mark >= 1 and marks[next_mark] >= after do
       out[#out + 1] =
         { kind = "checkpoint", ts = marks[next_mark], index = next_mark, count = #marks, depth = 0, prefix = "" }
-      next_mark = next_mark + 1
+      next_mark = next_mark - 1
     end
   end
   ---@param list table[] Subagents, and shell nodes (`kind = "shell"`).
   ---@param depth integer
   ---@param stem string Connectors inherited from the ancestors.
   local function walk(list, depth, stem)
-    table.sort(list, by_start)
+    table.sort(list, depth == 0 and by_start_desc or by_start)
     for position, agent in ipairs(list) do
       if not visited[agent.id] then
         visited[agent.id] = true
         if depth == 0 then
-          rules_before(agent.started or 0)
+          -- Checkpoints record whole seconds (`os.time()`); floor fractional
+          -- start times so a run started in the checkpoint's second sits below
+          -- the rule, matching Activity and Changes (`ts <= mark`).
+          rules_above(math.floor(agent.started or 0))
         end
         local last = position == #list
         local prefix = depth == 0 and "" or (stem .. (last and "└─" or "├─"))
@@ -1475,9 +1482,8 @@ function M.rows(transcript_path, opts)
     end
   end
   walk(roots, 0, "")
-  -- The rules nothing has started since sit at the bottom: "nothing new" is
-  -- what a checkpoint is taken to find out.
-  rules_before(math.huge)
+  -- Rules older than every run sit at the bottom: every run is newer than them.
+  rules_above(-math.huge)
   return out
 end
 

@@ -78,7 +78,7 @@ A rewind (`/rewind`, or `Esc Esc`) is drawn as a rule in Activity, and the calls
 
 ## Tasks
 
-Bottom left: the subagents the session started, as a tree, with its background shells (`$`), monitors (`~`) and workflow runs (`»`) under whoever started them. `●` is running, `✓` done, `✗` failed, `⊘` stopped.
+Bottom left: the subagents the session started, newest first at the top level with their children below them, alongside background shells (`$`), monitors (`~`) and workflow runs (`»`) under whoever started them. `●` is running, `✓` done, `✗` failed, `⊘` stopped.
 
 `<CR>` on a subagent opens its transcript: the prompt it got, what it said, and one line per tool call. Tool output is left out: `<CR>` on a call opens it, `<CR>` on a subagent this one started opens that one, and `<BS>` goes back up. `<CR>` on a shell or monitor shows its output, followed live while it runs. `g.` names the rows by agent type or command instead of description.
 

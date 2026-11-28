@@ -2391,6 +2391,18 @@ describe("agents_view", function()
           done(win)
         end,
       }
+      package.loaded["coding_agents.agents.subagent_view"] = {
+        open = function(opts, done)
+          opened[#opened + 1] = opts.agent_id
+          local win = opts.reuse
+          if not (win and vim.api.nvim_win_is_valid(win)) then
+            local buf = vim.api.nvim_create_buf(false, true)
+            vim.api.nvim_buf_set_option(buf, "buftype", "nofile")
+            win = vim.api.nvim_open_win(buf, false, { relative = "editor", width = 10, height = 5, row = 1, col = 1 })
+          end
+          done(win)
+        end,
+      }
 
       package.loaded["coding_agents.agents_view"] = nil
       agents_view = require("coding_agents.agents_view")
@@ -2406,7 +2418,7 @@ describe("agents_view", function()
 
     after_each(function()
       agents_view.close()
-      for _, name in ipairs({ "model", "tool_view" }) do
+      for _, name in ipairs({ "model", "tool_view", "subagent_view" }) do
         package.loaded["coding_agents.agents." .. name] = nil
       end
       package.loaded["coding_agents.agents_view"] = nil
@@ -2450,6 +2462,35 @@ describe("agents_view", function()
       table.insert(tasks, 2, task("s2"))
       agents_view.redraw()
       expect(cursor("subagents")).to_be(3)
+    end)
+
+    it("leaves a cursor on the top Tasks row watching the newest", function()
+      put_cursor("subagents", 1)
+      table.insert(tasks, 1, task("s0"))
+      agents_view.redraw()
+      expect(cursor("subagents")).to_be(1)
+      expect(key_at("subagents", 1)).to_be("subagent\0s0")
+    end)
+
+    it("holds the top Tasks row while a float is showing it and steps from it", function()
+      local wins = agents_view._state().wins
+      vim.api.nvim_set_current_win(wins.subagents)
+      put_cursor("subagents", 1)
+      agents_view.open_under_cursor()
+      expect(opened[1]).to_be("s1")
+
+      table.insert(tasks, 1, task("s0"))
+      agents_view.redraw()
+      -- Watching line 1 yields while a float is open on that row.
+      expect(cursor("subagents")).to_be(2)
+
+      vim._keymaps.n["<C-n>"].rhs()
+      expect(opened[2]).to_be("s3")
+      expect(cursor("subagents")).to_be(3)
+
+      vim._keymaps.n["<C-p>"].rhs()
+      expect(opened[3]).to_be("s1")
+      expect(cursor("subagents")).to_be(2)
     end)
 
     it("leaves the cursor on its line when another session is selected", function()

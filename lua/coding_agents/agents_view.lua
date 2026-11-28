@@ -2453,10 +2453,11 @@ end
 -- A repaint replaces a pane's lines wholesale, and Neovim keeps the cursor on the
 -- same *line* — so a row landing above it slides a different row under the cursor.
 -- In Activity that is every new event (the pane is newest first), in Changes a
--- file first read and then edited, in Tasks a shell started inside a subagent. The
--- cursor is the only selection these panes have, and `<CR>`, `.` and a float's
--- stepping all act on it, so each pane's cursor is held by its row's `key`
--- (`render` gives every payload one) and put back on that row after the paint.
+-- file first read and then edited, in Tasks every new top-level task or a child
+-- started inside an earlier one. The cursor is the only selection these panes
+-- have, and `<CR>`, `.` and a float's stepping all act on it, so each pane's
+-- cursor is held by its row's `key` (`render` gives every payload one) and put
+-- back on that row after the paint.
 --------------------------------------------------------------------------------
 
 ---The row a pane's cursor is on, before a repaint moves rows around it.
@@ -2730,6 +2731,14 @@ function M.redraw()
   local subagents_win = pane_win("subagents")
   if subagents_win and state.bufs.subagents then
     local held = same_session and cursor_row("subagents") or nil
+    local keep = same_session and float_rows("subagents") or {}
+    -- The top row is the newest, and a cursor left there watches whatever is
+    -- newest so new tasks stay visible at the top when the list outgrows the
+    -- pane. Any other row is one the user went to, and a top row a float is
+    -- showing is what `<C-n>` steps from.
+    if held and held.lnum == 1 and not keep[held.key] then
+      held = nil
+    end
     render.subagents(state.bufs.subagents, model.subagents(), {
       width = vim.api.nvim_win_get_width(subagents_win),
       label = subagent_label(),
